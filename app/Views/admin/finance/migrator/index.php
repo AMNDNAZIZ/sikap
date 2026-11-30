@@ -113,12 +113,17 @@ Migrator Data Bayaran ke ESPATA
               <input type="hidden" name="source_pass" value="<?= esc($config['pass'] ?? '') ?>">
               <input type="hidden" name="source_port" value="<?= esc($config['port'] ?? 3306) ?>">
 
+              <div class="alert alert-info border-0 shadow-sm p-3 mb-3 small rounded-3">
+                <div class="fw-bold mb-1"><i class="bi bi-shield-check me-1 text-primary"></i> Mode Sinkronisasi Cerdas Aktif:</div>
+                <div class="text-muted">Sistem menerapkan metode <strong>Upsert &amp; Anti-Duplikasi</strong>. Anda dapat menjalankan sinkronisasi kapan saja secara berulang tanpa khawatir data tagihan atau kuitansi pembayaran menjadi ganda. Status tagihan yang terbayar di aplikasi sumber akan otomatis diperbarui ke ESPATA.</div>
+              </div>
+
               <div class="form-check p-3 bg-danger bg-opacity-10 border border-danger border-opacity-25 rounded-3 mb-3">
                 <input class="form-check-input ms-0 me-2" type="checkbox" name="truncate_first" id="checkTruncate" value="1">
                 <label class="form-check-label small fw-bold text-danger" for="checkTruncate">
-                  Kosongkan Data Keuangan ESPATA Terlebih Dahulu (Fresh Import)
+                  Opsi Khusus: Kosongkan Data Keuangan ESPATA Terlebih Dahulu (Fresh Import)
                 </label>
-                <div class="text-danger small mt-1">Centang opsi ini jika Anda ingin mengganti total data keuangan di ESPATA dengan data dari database sumber. Jangan centang jika ingin menggabungkan tanpa menghapus.</div>
+                <div class="text-danger small mt-1">Hanya centang opsi ini jika Anda ingin mereset total seluruh data keuangan di ESPATA. Jika tidak dicentang (direkomendasikan), proses sinkronisasi cerdas akan berjalan aman tanpa menghapus data di ESPATA.</div>
               </div>
 
               <div class="d-grid">

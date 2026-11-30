@@ -64,7 +64,11 @@ class MigratorController extends BaseController
         $result = $this->migratorService->executeMigration($dbName, $truncate, $config);
 
         if ($result['success']) {
-            $msg = "Migrasi berhasil diselesaikan! {$result['migrated_pos']} Pos, {$result['migrated_jenis']} Jenis Bayar, {$result['migrated_tagihan']} Tagihan, {$result['migrated_bayar']} Pembayaran, {$result['migrated_tx_pos']} Arus Kas, {$result['migrated_kasbon']} Kasbon, {$result['migrated_angsuran']} Angsuran, dan {$result['migrated_student_records']} Riwayat Kelas Siswa Lampau telah disalin ke database ESPATA.";
+            if (!empty($result['truncate'])) {
+                $msg = "Migrasi ulang bersih (Fresh Import) berhasil diselesaikan! Database keuangan diisi ulang: {$result['migrated_pos']} Pos, {$result['migrated_jenis']} Jenis Bayar, {$result['inserted_tagihan']} Tagihan, {$result['inserted_bayar']} Pembayaran, {$result['inserted_tx_pos']} Arus Kas, {$result['inserted_kasbon']} Kasbon, {$result['inserted_angsuran']} Angsuran, dan {$result['migrated_student_records']} Riwayat Kelas Siswa.";
+            } else {
+                $msg = "Sinkronisasi cerdas berhasil diselesaikan! Data baru: {$result['inserted_tagihan']} tagihan, {$result['inserted_bayar']} kuitansi pembayaran, {$result['inserted_tx_pos']} arus kas, {$result['inserted_kasbon']} kasbon, {$result['inserted_angsuran']} angsuran. Pembaruan data: {$result['updated_tagihan']} tagihan disinkronkan statusnya, {$result['updated_kasbon']} status kasbon diperbarui. Data yang sudah ada sebelumnya ({$result['reused_tagihan']} tagihan &amp; {$result['reused_bayar']} pembayaran) dipertahankan tanpa duplikasi.";
+            }
             return redirect()->to('admin/finance/migrator')->with('message', $msg);
         }
 

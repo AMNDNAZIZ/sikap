@@ -250,9 +250,11 @@ class BayaranMigratorService
                 }
             }
 
-            // 3. Migrasi Tagihan Siswa
+            // 3. Migrasi Tagihan Siswa (Idempotent / Anti-Duplikasi Cerdas)
             $tagihanMap = [];
-            $migratedTagihan = 0;
+            $insertedTagihan = 0;
+            $updatedTagihan  = 0;
+            $reusedTagihan   = 0;
             $oldTagihanList = $sourceDb->table('tagihan_siswa')->get()->getResultArray();
             foreach ($oldTagihanList as $t) {
                 $newSiswaId = $studentMap[$t['siswa_id']] ?? null;
@@ -260,91 +262,198 @@ class BayaranMigratorService
                 $newTaId    = $taMap[$t['tahun_ajaran_id']] ?? null;
                 if (!$newSiswaId || !$newJenisId || !$newTaId) continue;
 
-                $this->targetDb->table('fin_tagihan_siswa')->insert([
-                    'student_id'       => $newSiswaId,
-                    'jenis_bayar_id'   => $newJenisId,
-                    'academic_year_id' => $newTaId,
-                    'tipe'             => $t['tipe'] ?? 'bulanan',
-                    'bulan'            => $t['bulan'] ?? null,
-                    'jumlah'           => $t['jumlah'],
-                    'terbayar'         => $t['terbayar'] ?? 0,
-                    'status'           => $t['status'] ?? 'belum',
-                    'cara_bayar'       => $t['cara_bayar'] ?? 'Tunai',
-                    'created_at'       => date('Y-m-d H:i:s'),
-                ]);
-                $tagihanMap[$t['id']] = $this->targetDb->insertID();
-                $migratedTagihan++;
+                $bulanVal = !empty($t['bulan']) ? (int)$t['bulan'] : null;
+
+                // Cari apakah tagihan untuk siswa, pos/jenis bayar, tahun ajaran, dan bulan ini sudah ada di ESPATA
+                $tagihanQuery = $this->targetDb->table('fin_tagihan_siswa')
+                    ->where('student_id', $newSiswaId)
+                    ->where('jenis_bayar_id', $newJenisId)
+                    ->where('academic_year_id', $newTaId);
+
+                if ($bulanVal !== null) {
+                    $tagihanQuery->where('bulan', $bulanVal);
+                } else {
+                    $tagihanQuery->where('bulan IS NULL', null, false);
+                }
+
+                $existTagihan = $tagihanQuery->get()->getRowArray();
+
+                if ($existTagihan) {
+                    $tagihanMap[$t['id']] = $existTagihan['id'];
+
+                    // Sinkronisasi pembaruan jika status / pembayaran berubah di database sumber
+                    $updateTagihan = [];
+                    if ((float)$existTagihan['terbayar'] != (float)($t['terbayar'] ?? 0)) {
+                        $updateTagihan['terbayar'] = (float)($t['terbayar'] ?? 0);
+                    }
+                    if ($existTagihan['status'] !== ($t['status'] ?? 'belum')) {
+                        $updateTagihan['status'] = $t['status'] ?? 'belum';
+                    }
+                    if ((float)$existTagihan['jumlah'] != (float)$t['jumlah']) {
+                        $updateTagihan['jumlah'] = (float)$t['jumlah'];
+                    }
+                    if (!empty($t['cara_bayar']) && $existTagihan['cara_bayar'] !== $t['cara_bayar']) {
+                        $updateTagihan['cara_bayar'] = $t['cara_bayar'];
+                    }
+
+                    if (!empty($updateTagihan)) {
+                        $updateTagihan['updated_at'] = date('Y-m-d H:i:s');
+                        $this->targetDb->table('fin_tagihan_siswa')->where('id', $existTagihan['id'])->update($updateTagihan);
+                        $updatedTagihan++;
+                    } else {
+                        $reusedTagihan++;
+                    }
+                } else {
+                    $this->targetDb->table('fin_tagihan_siswa')->insert([
+                        'student_id'       => $newSiswaId,
+                        'jenis_bayar_id'   => $newJenisId,
+                        'academic_year_id' => $newTaId,
+                        'tipe'             => $t['tipe'] ?? 'bulanan',
+                        'bulan'            => $bulanVal,
+                        'jumlah'           => $t['jumlah'],
+                        'terbayar'         => $t['terbayar'] ?? 0,
+                        'status'           => $t['status'] ?? 'belum',
+                        'cara_bayar'       => $t['cara_bayar'] ?? 'Tunai',
+                        'created_at'       => date('Y-m-d H:i:s'),
+                    ]);
+                    $tagihanMap[$t['id']] = $this->targetDb->insertID();
+                    $insertedTagihan++;
+                }
             }
 
-            // 4. Migrasi Pembayaran
-            $migratedBayar = 0;
+            // 4. Migrasi Pembayaran (Idempotent / Anti-Duplikasi Kuitansi)
+            $insertedBayar = 0;
+            $reusedBayar   = 0;
             $oldBayarList = $sourceDb->table('pembayaran')->get()->getResultArray();
             foreach ($oldBayarList as $b) {
                 $newTagihanId = $tagihanMap[$b['tagihan_id']] ?? null;
                 if (!$newTagihanId) continue;
 
-                $this->targetDb->table('fin_pembayaran')->insert([
-                    'tagihan_id'     => $newTagihanId,
-                    'tanggal'        => $b['tanggal'],
-                    'jumlah_bayar'   => $b['jumlah_bayar'],
-                    'cara_bayar'     => $b['metode'] ?? ($b['cara_bayar'] ?? 'Tunai'),
-                    'keterangan'     => $b['keterangan'] ?? null,
-                    'created_by'     => session('user.id') ?? 1,
-                    'created_at'     => $b['created_at'] ?? date('Y-m-d H:i:s'),
-                ]);
-                $migratedBayar++;
+                // Cek apakah transaksi pembayaran ini sudah pernah dicatat di ESPATA
+                $existBayar = $this->targetDb->table('fin_pembayaran')
+                    ->where('tagihan_id', $newTagihanId)
+                    ->where('tanggal', $b['tanggal'])
+                    ->where('jumlah_bayar', (float)$b['jumlah_bayar'])
+                    ->get()->getRowArray();
+
+                if ($existBayar) {
+                    $reusedBayar++;
+                } else {
+                    $this->targetDb->table('fin_pembayaran')->insert([
+                        'tagihan_id'     => $newTagihanId,
+                        'tanggal'        => $b['tanggal'],
+                        'jumlah_bayar'   => $b['jumlah_bayar'],
+                        'cara_bayar'     => $b['metode'] ?? ($b['cara_bayar'] ?? 'Tunai'),
+                        'keterangan'     => $b['keterangan'] ?? null,
+                        'created_by'     => session('user.id') ?? 1,
+                        'created_at'     => $b['created_at'] ?? date('Y-m-d H:i:s'),
+                    ]);
+                    $insertedBayar++;
+                }
             }
 
-            // 5. Migrasi Transaksi Pos (Arus Kas)
-            $migratedTxPos = 0;
+            // 5. Migrasi Transaksi Pos (Arus Kas - Anti-Duplikasi)
+            $insertedTxPos = 0;
+            $reusedTxPos   = 0;
             $oldTxPosList = $sourceDb->table('transaksi_pos')->get()->getResultArray();
             foreach ($oldTxPosList as $tp) {
                 $newPosId = $posMap[$tp['pos_bayar_id']] ?? null;
                 if (!$newPosId) continue;
 
-                $this->targetDb->table('fin_transaksi_pos')->insert([
-                    'pos_bayar_id' => $newPosId,
-                    'tanggal'      => $tp['tanggal'],
-                    'tipe'         => $tp['tipe'],
-                    'jumlah'       => $tp['jumlah'],
-                    'keterangan'   => $tp['keterangan'] ?? null,
-                    'created_by'   => session('user.id') ?? 1,
-                    'created_at'   => $tp['created_at'] ?? date('Y-m-d H:i:s'),
-                ]);
-                $migratedTxPos++;
+                $existTxPos = $this->targetDb->table('fin_transaksi_pos')
+                    ->where('pos_bayar_id', $newPosId)
+                    ->where('tanggal', $tp['tanggal'])
+                    ->where('tipe', $tp['tipe'])
+                    ->where('jumlah', (float)$tp['jumlah'])
+                    ->where('keterangan', $tp['keterangan'] ?? null)
+                    ->get()->getRowArray();
+
+                if ($existTxPos) {
+                    $reusedTxPos++;
+                } else {
+                    $this->targetDb->table('fin_transaksi_pos')->insert([
+                        'pos_bayar_id' => $newPosId,
+                        'tanggal'      => $tp['tanggal'],
+                        'tipe'         => $tp['tipe'],
+                        'jumlah'       => $tp['jumlah'],
+                        'keterangan'   => $tp['keterangan'] ?? null,
+                        'created_by'   => session('user.id') ?? 1,
+                        'created_at'   => $tp['created_at'] ?? date('Y-m-d H:i:s'),
+                    ]);
+                    $insertedTxPos++;
+                }
             }
 
-            // 6. Migrasi Kasbon & Angsuran
-            $migratedKasbon = 0;
+            // 6. Migrasi Kasbon & Angsuran (Idempotent / Anti-Duplikasi)
+            $insertedKasbon = 0;
+            $updatedKasbon  = 0;
+            $reusedKasbon   = 0;
             $kasbonMap = [];
             $oldKasbonList = $sourceDb->table('kasbon')->get()->getResultArray();
             foreach ($oldKasbonList as $k) {
-                $this->targetDb->table('fin_kasbon')->insert([
-                    'tanggal'    => $k['tanggal'],
-                    'nama'       => $k['nama'],
-                    'jumlah'     => $k['jumlah'],
-                    'dibayar'    => $k['dibayar'] ?? 0,
-                    'status'     => $k['status'] ?? 'belum',
-                    'created_at' => $k['created_at'] ?? date('Y-m-d H:i:s'),
-                ]);
-                $kasbonMap[$k['id']] = $this->targetDb->insertID();
-                $migratedKasbon++;
+                $existKasbon = $this->targetDb->table('fin_kasbon')
+                    ->where('tanggal', $k['tanggal'])
+                    ->where('nama', trim($k['nama']))
+                    ->where('jumlah', (float)$k['jumlah'])
+                    ->get()->getRowArray();
+
+                if ($existKasbon) {
+                    $kasbonMap[$k['id']] = $existKasbon['id'];
+
+                    $updateKasbon = [];
+                    if ((float)$existKasbon['dibayar'] != (float)($k['dibayar'] ?? 0)) {
+                        $updateKasbon['dibayar'] = (float)($k['dibayar'] ?? 0);
+                    }
+                    if ($existKasbon['status'] !== ($k['status'] ?? 'belum')) {
+                        $updateKasbon['status'] = $k['status'] ?? 'belum';
+                    }
+
+                    if (!empty($updateKasbon)) {
+                        $updateKasbon['updated_at'] = date('Y-m-d H:i:s');
+                        $this->targetDb->table('fin_kasbon')->where('id', $existKasbon['id'])->update($updateKasbon);
+                        $updatedKasbon++;
+                    } else {
+                        $reusedKasbon++;
+                    }
+                } else {
+                    $this->targetDb->table('fin_kasbon')->insert([
+                        'tanggal'    => $k['tanggal'],
+                        'nama'       => trim($k['nama']),
+                        'jumlah'     => $k['jumlah'],
+                        'dibayar'    => $k['dibayar'] ?? 0,
+                        'status'     => $k['status'] ?? 'belum',
+                        'created_at' => $k['created_at'] ?? date('Y-m-d H:i:s'),
+                    ]);
+                    $kasbonMap[$k['id']] = $this->targetDb->insertID();
+                    $insertedKasbon++;
+                }
             }
 
-            $migratedAngsuran = 0;
+            $insertedAngsuran = 0;
+            $reusedAngsuran   = 0;
             $oldAngsuranList = $sourceDb->table('kasbon_bayar')->get()->getResultArray();
             foreach ($oldAngsuranList as $kb) {
                 $newKasbonId = $kasbonMap[$kb['kasbon_id']] ?? null;
                 if (!$newKasbonId) continue;
 
-                $this->targetDb->table('fin_kasbon_bayar')->insert([
-                    'kasbon_id'  => $newKasbonId,
-                    'tanggal'    => $kb['tanggal'],
-                    'jumlah'     => $kb['jumlah'],
-                    'keterangan' => $kb['keterangan'] ?? null,
-                    'created_at' => $kb['created_at'] ?? date('Y-m-d H:i:s'),
-                ]);
-                $migratedAngsuran++;
+                $existAngsuran = $this->targetDb->table('fin_kasbon_bayar')
+                    ->where('kasbon_id', $newKasbonId)
+                    ->where('tanggal', $kb['tanggal'])
+                    ->where('jumlah', (float)$kb['jumlah'])
+                    ->get()->getRowArray();
+
+                if ($existAngsuran) {
+                    $reusedAngsuran++;
+                } else {
+                    $this->targetDb->table('fin_kasbon_bayar')->insert([
+                        'kasbon_id'  => $newKasbonId,
+                        'tanggal'    => $kb['tanggal'],
+                        'jumlah'     => $kb['jumlah'],
+                        'keterangan' => $kb['keterangan'] ?? null,
+                        'created_at' => $kb['created_at'] ?? date('Y-m-d H:i:s'),
+                    ]);
+                    $insertedAngsuran++;
+                }
             }
 
             // 7. Migrasi Riwayat Kelas Siswa Lampau (Penempatan Kelas Historis)
@@ -410,13 +519,26 @@ class BayaranMigratorService
 
             return [
                 'success'                  => true,
+                'truncate'                 => $truncateFirst,
                 'migrated_pos'             => count($posMap),
                 'migrated_jenis'           => count($jenisMap),
-                'migrated_tagihan'         => $migratedTagihan,
-                'migrated_bayar'           => $migratedBayar,
-                'migrated_tx_pos'          => $migratedTxPos,
-                'migrated_kasbon'          => $migratedKasbon,
-                'migrated_angsuran'        => $migratedAngsuran,
+                'inserted_tagihan'         => $insertedTagihan,
+                'updated_tagihan'          => $updatedTagihan,
+                'reused_tagihan'           => $reusedTagihan,
+                'migrated_tagihan'         => ($insertedTagihan + $updatedTagihan),
+                'inserted_bayar'           => $insertedBayar,
+                'reused_bayar'             => $reusedBayar,
+                'migrated_bayar'           => $insertedBayar,
+                'inserted_tx_pos'          => $insertedTxPos,
+                'reused_tx_pos'            => $reusedTxPos,
+                'migrated_tx_pos'          => $insertedTxPos,
+                'inserted_kasbon'          => $insertedKasbon,
+                'updated_kasbon'           => $updatedKasbon,
+                'reused_kasbon'            => $reusedKasbon,
+                'migrated_kasbon'          => ($insertedKasbon + $updatedKasbon),
+                'inserted_angsuran'        => $insertedAngsuran,
+                'reused_angsuran'          => $reusedAngsuran,
+                'migrated_angsuran'        => $insertedAngsuran,
                 'migrated_student_records' => $migratedStudentRecords,
             ];
 
