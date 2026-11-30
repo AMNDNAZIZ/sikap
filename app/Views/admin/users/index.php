@@ -144,6 +144,29 @@
                         <span class="badge bg-<?= $roleColor ?>-subtle text-<?= $roleColor ?> border border-<?= $roleColor ?>-subtle small">
                           <?= esc($u['role_name'] ?? 'Unknown') ?>
                         </span>
+                        <?php if (function_exists('is_school_swasta') && is_school_swasta()): ?>
+                          <div class="mt-1">
+                            <?php if ((int)$u['id'] === 1): ?>
+                              <span class="badge bg-danger" style="font-size:0.68rem;" title="Super Admin Utama (Akses Sistem & Keuangan Penuh)"><i class="bi bi-shield-lock-fill me-1"></i>Super Admin</span>
+                            <?php elseif ((int)$u['role_id'] === 1): ?>
+                              <?php if (($u['finance_role'] ?? 'none') === 'full'): ?>
+                                <span class="badge bg-success" style="font-size:0.68rem;" title="Admin Keuangan (Akses Penuh Keuangan)"><i class="bi bi-wallet2 me-1"></i>Admin Keu</span>
+                              <?php else: ?>
+                                <span class="badge bg-secondary-subtle text-muted border" style="font-size:0.68rem;" title="Admin Teknis (Tidak Memiliki Akses Keuangan)"><i class="bi bi-gear me-1"></i>Admin Teknis</span>
+                              <?php endif; ?>
+                            <?php elseif (!empty($u['finance_role']) && $u['finance_role'] !== 'none'): ?>
+                              <?php if ($u['finance_role'] === 'full'): ?>
+                                <span class="badge bg-success" style="font-size:0.68rem;" title="Staf Utama Keuangan"><i class="bi bi-shield-lock-fill me-1"></i>Keu: Penuh</span>
+                              <?php elseif ($u['finance_role'] === 'bulanan'): ?>
+                                <span class="badge bg-primary" style="font-size:0.68rem;" title="Kasir SPP Bulanan"><i class="bi bi-calendar3 me-1"></i>Keu: Bulanan</span>
+                              <?php elseif ($u['finance_role'] === 'bebas'): ?>
+                                <span class="badge bg-info text-dark" style="font-size:0.68rem;" title="Kasir Bebas"><i class="bi bi-cash-stack me-1"></i>Keu: Bebas</span>
+                              <?php elseif ($u['finance_role'] === 'readonly'): ?>
+                                <span class="badge bg-secondary" style="font-size:0.68rem;" title="Yayasan / Read-Only"><i class="bi bi-eye me-1"></i>Keu: Yayasan</span>
+                              <?php endif; ?>
+                            <?php endif; ?>
+                          </div>
+                        <?php endif; ?>
                       </td>
                     <?php endif; ?>
                     <td>
@@ -168,6 +191,11 @@
                              class="btn btn-outline-secondary" title="Reset Password"
                              onclick="return confirm('Reset password user ini ke 123456?');">
                             <i class="bi bi-key"></i>
+                          </a>
+                          <a href="<?= base_url('admin/users/reset-login/' . $u['id']) ?>"
+                             class="btn btn-outline-info" title="Reset Sesi Login Perangkat"
+                             onclick="return confirm('Reset sesi login perangkat user <?= esc(addslashes($u['fullname'] ?: $u['username'])) ?>?');">
+                            <i class="bi bi-arrow-repeat"></i>
                           </a>
                           <form action="<?= base_url('admin/users/delete/' . $u['id']) ?>" method="post" class="d-inline" onsubmit="return confirm('Yakin hapus user <?= esc(addslashes($u['fullname'] ?: $u['username'])) ?>?');">
                             <?= csrf_field() ?>

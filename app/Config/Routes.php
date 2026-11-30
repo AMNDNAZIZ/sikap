@@ -80,6 +80,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->post('session-clean', 'User::sessionClean', $auth1);
     $routes->post('users/delete/(:num)', 'User::delete/$1', $auth12);
     $routes->get('users/reset-password/(:num)', 'User::resetPassword/$1', $auth12);
+    $routes->get('users/reset-login/(:num)', 'User::resetLogin/$1', $auth12);
 
     // Audit Trail
     $routes->get('audit-logs', 'AuditLog::index', $auth12);
@@ -413,10 +414,10 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->post('settings/seal/upload', 'SettingsController::uploadSeal', $auth127);
     $routes->post('settings/signature-prefs/save', 'SettingsController::saveSignaturePrefs', $auth127);
 
-    // Integrasi Pembayaran (Admin Only)
-    $routes->get('settings/payment', 'SettingsController::payment', $auth1);
-    $routes->post('settings/payment/save', 'SettingsController::savePayment', $auth1);
-    $routes->post('settings/payment/test', 'SettingsController::testPayment', $auth1);
+    // Integrasi Pembayaran (Admin Only - Khusus Swasta)
+    $routes->get('settings/payment', 'SettingsController::payment', ['filter' => 'privateschool']);
+    $routes->post('settings/payment/save', 'SettingsController::savePayment', ['filter' => 'privateschool']);
+    $routes->post('settings/payment/test', 'SettingsController::testPayment', ['filter' => 'privateschool']);
 
     // Cache CBT Settings (Admin Only)
     $routes->get('settings/session', 'SessionSettings::index', $auth1);
@@ -1059,8 +1060,8 @@ $routes->group('siswa', ['namespace' => 'App\Controllers\Siswa', 'filter' => 'au
     $routes->get('profile', 'Profile::index');
     $routes->post('profile/update', 'Profile::update');
 
-    // Pembayaran (integrasi web pembayaran eksternal)
-    $routes->get('payment', 'Payment::index');
+    // Pembayaran (integrasi web pembayaran - Khusus Sekolah Swasta)
+    $routes->get('payment', 'Payment::index', ['filter' => 'privateschool']);
 
     // Kirim Tugas
     $routes->get('tugas', 'Tugas::index');
@@ -1199,6 +1200,9 @@ $routes->group('forum', ['filter' => 'auth', 'namespace' => 'App\Controllers'], 
 // ==================== API ROUTES ====================
 // API untuk Bridge Sync dari Dapodik Lokal ke Online
 $routes->group('api', ['namespace' => 'App\Controllers\Api'], function ($routes) {
+    // Inbound Payment Info API (Khusus Sekolah Swasta)
+    $routes->get('payment-info', 'PaymentApi::paymentInfo', ['filter' => 'privateschool']);
+
     // Dapodik Sync API - Receive data from bridge agent
     $routes->post('dapodik/receive', 'DapodikApi::receive');
 
@@ -1208,4 +1212,115 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], function ($routes)
     $routes->get('ai-copilot/morning-briefing', 'AiCopilot::morningBriefing', ['filter' => 'auth']);
     $routes->get('ai-copilot/conversation/(:any)', 'AiCopilot::getConversationHistory/$1', ['filter' => 'auth']);
     $routes->post('ai-copilot/conversation/new', 'AiCopilot::newConversation', ['filter' => 'auth']);
+});
+
+// ==================== PUBLIC PAYMENT CHECK ROUTE ====================
+// Halaman publik cek tagihan siswa (Khusus Sekolah Swasta)
+$routes->get('cek-tagihan', 'PublicPayment::index', ['filter' => 'privateschool']);
+
+// ==================== ADMIN FINANCE ROUTES ====================
+// Modul Keuangan & SPP Sekolah Swasta (Roles 1=Superadmin, 2=Admin, 7=Staf/Bendahara)
+$routes->group('admin/finance', ['filter' => ['auth:1,2,7', 'privateschool'], 'namespace' => 'App\Controllers\Admin\Finance'], function ($routes) {
+    // Dashboard Keuangan
+    $routes->get('/', 'FinanceDashboardController::index');
+    $routes->get('dashboard', 'FinanceDashboardController::index');
+
+    // Kasir Loket Pembayaran
+    $routes->get('pembayaran', 'PembayaranController::index');
+    $routes->post('pembayaran/bayar', 'PembayaranController::bayar');
+    $routes->post('pembayaran/void/(:num)', 'PembayaranController::void/$1');
+    $routes->get('pembayaran/cetak/(:num)', 'PembayaranController::cetak/$1');
+    $routes->get('pembayaran/cetak-banyak', 'PembayaranController::cetakBanyak');
+    $routes->get('pembayaran/cetak-bukti', 'PembayaranController::cetakBukti');
+    $routes->get('pembayaran/cetak-bukti/(:num)', 'PembayaranController::cetakBukti/$1');
+    $routes->post('pembayaran/kirim-wa-bukti', 'PembayaranController::kirimWaBukti');
+    $routes->get('pembayaran/search-siswa', 'PembayaranController::searchSiswa');
+
+    // Pengaturan Notifikasi & Gateway WhatsApp
+    $routes->get('wa-settings', 'WaSettingsController::index');
+    $routes->post('wa-settings/save', 'WaSettingsController::save');
+    $routes->post('wa-settings/test-send', 'WaSettingsController::testSend');
+
+    // Pos Pembayaran
+    $routes->get('pos-bayar', 'PosBayarController::index');
+    $routes->post('pos-bayar/save', 'PosBayarController::save');
+    $routes->post('pos-bayar/delete/(:num)', 'PosBayarController::delete/$1');
+
+    // Jenis Bayar
+    $routes->get('jenis-bayar', 'JenisBayarController::index');
+    $routes->post('jenis-bayar/save', 'JenisBayarController::save');
+    $routes->post('jenis-bayar/delete/(:num)', 'JenisBayarController::delete/$1');
+
+    // Tagihan & Tarif Siswa
+    $routes->get('tagihan', 'TagihanController::index');
+    $routes->get('tagihan/index', 'TagihanController::index');
+    $routes->get('tagihan/seting', 'TagihanController::index');
+    $routes->get('tagihan/seting/(:num)', 'TagihanController::seting/$1');
+    $routes->post('tagihan/generate/(:num)', 'TagihanController::generateClass/$1');
+    $routes->post('tagihan/generate-class/(:num)', 'TagihanController::generateClass/$1');
+    $routes->post('tagihan/generate-siswa/(:num)/(:num)', 'TagihanController::generateSiswa/$1/$2');
+    $routes->post('tagihan/update-tarif', 'TagihanController::updateTarif');
+    $routes->post('tagihan/delete-siswa/(:num)/(:num)', 'TagihanController::deleteSiswa/$1/$2');
+
+    // Arus Kas & Transaksi Pos
+    $routes->get('transaksi-pos', 'TransaksiPosController::index');
+    $routes->post('transaksi-pos/sinkron', 'TransaksiPosController::sinkron');
+    $routes->get('transaksi-pos/detail/(:num)', 'TransaksiPosController::detail/$1');
+    $routes->post('transaksi-pos/keluar', 'TransaksiPosController::keluar');
+    $routes->post('transaksi-pos/masuk', 'TransaksiPosController::masuk');
+    $routes->post('transaksi-pos/delete/(:num)', 'TransaksiPosController::delete/$1');
+    $routes->get('transaksi-pos/export/(:num)', 'TransaksiPosController::export/$1');
+
+    // Kasbon Pegawai
+    $routes->get('kasbon', 'KasbonController::index');
+    $routes->post('kasbon/save', 'KasbonController::save');
+    $routes->post('kasbon/bayar', 'KasbonController::bayar');
+    $routes->get('kasbon/riwayat/(:num)', 'KasbonController::riwayat/$1');
+    $routes->post('kasbon/hapus-angsuran/(:num)', 'KasbonController::hapusAngsuran/$1');
+    $routes->post('kasbon/delete/(:num)', 'KasbonController::delete/$1');
+    $routes->get('kasbon/cetak/(:num)', 'KasbonController::cetak/$1');
+    $routes->get('kasbon/laporan', 'KasbonController::laporan');
+
+    // Laporan Keuangan & SPP Yayasan
+    $routes->get('laporan', 'LaporanController::index');
+    $routes->get('laporan/index', 'LaporanController::index');
+    $routes->get('laporan/harian', 'LaporanController::harian');
+    $routes->get('laporan/harian/print', 'LaporanController::harianPrint');
+    $routes->get('laporan/harian/export', 'LaporanController::harianExport');
+    $routes->get('laporan/periode', 'LaporanController::periode');
+    $routes->get('laporan/periode/print', 'LaporanController::periodePrint');
+    $routes->get('laporan/periode/export', 'LaporanController::periodeExport');
+    $routes->get('laporan/yayasan', 'LaporanController::yayasan');
+    $routes->get('laporan/yayasan/print', 'LaporanController::yayasanPrint');
+    $routes->get('laporan/yayasan/export', 'LaporanController::yayasanExport');
+    $routes->post('laporan/update-persentase-yayasan', 'LaporanController::updatePersentaseYayasan');
+    $routes->get('laporan/tagihan', 'LaporanController::tagihan');
+    $routes->get('laporan/tagihan/cetak/(:num)', 'LaporanController::cetakTagihan/$1');
+    $routes->get('laporan/tagihan/detail/(:num)', 'LaporanController::tagihanDetail/$1');
+    $routes->get('laporan/tagihan-detail/(:num)', 'LaporanController::tagihanDetail/$1');
+    $routes->get('laporan/tagihan-detail-kelas/(:num)', 'LaporanController::tagihanDetailKelas/$1');
+    $routes->get('laporan/tagihan/print', 'LaporanController::tagihanPrint');
+    $routes->get('laporan/tagihan/export', 'LaporanController::tagihanExport');
+    $routes->get('laporan/filter-tagihan', 'LaporanController::filterTagihan');
+    $routes->get('laporan/filter-tagihan/print', 'LaporanController::printFilterTagihan');
+    $routes->get('laporan/filter-tagihan/excel', 'LaporanController::excelTagihan');
+    $routes->get('laporan/rekap-tunggakan', 'LaporanController::rekapTunggakan');
+    $routes->get('laporan/rekap-tunggakan/print', 'LaporanController::rekapTunggakanPrint');
+    $routes->get('laporan/rekap-tunggakan/print-siswa', 'LaporanController::rekapTunggakanSiswaPrint');
+    $routes->post('laporan/kirim-wa-tunggakan', 'LaporanController::kirimWaTunggakan');
+    $routes->post('laporan/kirim-wa-massal', 'LaporanController::kirimWaMassal');
+
+    // Laporan Lain (Per Tahun, Per Bulan, Rentang)
+    $routes->get('laporan-lain', 'LaporanLainController::index');
+    $routes->get('laporan-lain/per-tahun', 'LaporanLainController::terimaPerTahun');
+    $routes->get('laporan-lain/per-bulan', 'LaporanLainController::terimaBulanan');
+    $routes->get('laporan-lain/rentang', 'LaporanLainController::terimaRentang');
+    $routes->get('laporan-lain/export-per-tahun', 'LaporanLainController::exportPerTahun');
+    $routes->get('laporan-lain/export-per-bulan', 'LaporanLainController::exportPerBulan');
+    $routes->get('laporan-lain/export-rentang', 'LaporanLainController::exportRentang');
+
+    // Migrator Data dari Aplikasi Bayaran Sibling
+    $routes->get('migrator', 'MigratorController::index');
+    $routes->get('migrator/preview', 'MigratorController::preview');
+    $routes->post('migrator/execute', 'MigratorController::execute');
 });

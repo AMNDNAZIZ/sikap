@@ -84,12 +84,12 @@ Agen hanya boleh **membaca dan memeriksa** berkas-berkas berikut, dilarang mengu
 6. `app/Models/LicenseModel.php`
 7. `app/Config/.security_hash` dan `app/Config/.lic_hash`
 
-### B. Zona Sub-Aplikasi (Status Pemisahan / Penghapusan)
-1. Direktori `bayaran/` (Modul Keuangan/SPP): **TELAH DIHAPUS PERMANEN** pada 2026-11-16 atas mandat resmi Human Owner (Opsi C).
+### B. Zona Sub-Aplikasi (Status Pemisahan / Penyatuan)
+1. Modul Keuangan / SPP (`bayaran`): **TELAH DIINTEGRASIKAN KEMBALI SECARA PENUH** ke dalam aplikasi inti ESPATA pada 2026-11-29 atas mandat resmi Human Owner sebagai fitur khusus sekolah swasta (`is_school_swasta()`). Modul ini dilindungi filter `privateschool` dan memiliki portal publik `/cek-tagihan` serta inbound/outbound API.
 2. Direktori `cbtku/` (Varian Standalone CBT): **TELAH DIHAPUS PERMANEN** pada 2026-11-16 atas mandat resmi Human Owner (Opsi C).
 
 > **Catatan Status:**  
-> Seluruh kode sumber dan file kedua sub-aplikasi tersebut telah dibersihkan dari repositori fisik `siakad`. Proyek kini 100% fokus pada aplikasi inti ESPATA dan Asis AI.
+> Repositori `siakad` kini menampung seluruh fitur inti ESPATA, CBT, Asis AI, serta modul Keuangan & SPP Sekolah Swasta secara mandiri dan terintegrasi penuh.
 
 ---
 

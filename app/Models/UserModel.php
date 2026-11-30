@@ -24,6 +24,7 @@ class UserModel extends Model
         'fullname',
         'email',
         'role_id',
+        'finance_role',
         'related_id',
         'related_type',
         'must_change_password',

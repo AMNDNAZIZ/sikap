@@ -510,6 +510,93 @@ class MenuRegistry
                 ]
             ],
 
+            'keuangan' => [
+                'title'       => 'Keuangan & Pembayaran',
+                'id'          => 'menuKeuanganDyn',
+                'icon'        => 'bi bi-cash-coin',
+                'swasta_only' => true,
+                'active_urls' => ['admin/finance*', 'admin/settings/payment*'],
+                'items'       => [
+                    [
+                        'label'       => 'Dashboard Keuangan',
+                        'url'         => 'admin/finance',
+                        'icon'        => 'bi bi-speedometer2 me-1',
+                        'permission'  => ['finance.view', 'finance.manage'],
+                        'active_rule' => 'admin/finance',
+                    ],
+                    [
+                        'label'       => 'Loket Pembayaran Siswa',
+                        'url'         => 'admin/finance/pembayaran',
+                        'icon'        => 'bi bi-wallet2 me-1',
+                        'permission'  => ['finance.payment', 'finance.manage'],
+                        'active_rule' => 'admin/finance/pembayaran*',
+                    ],
+                    [
+                        'label'       => 'Pos Bayar',
+                        'url'         => 'admin/finance/pos-bayar',
+                        'icon'        => 'bi bi-collection me-1',
+                        'permission'  => ['finance.billing', 'finance.manage'],
+                        'active_rule' => 'admin/finance/pos-bayar*',
+                    ],
+                    [
+                        'label'       => 'Jenis Bayar & Tagihan',
+                        'url'         => 'admin/finance/jenis-bayar',
+                        'icon'        => 'bi bi-receipt-cutoff me-1',
+                        'permission'  => ['finance.billing', 'finance.manage'],
+                        'active_rule' => 'admin/finance/jenis-bayar*',
+                    ],
+                    [
+                        'label'       => 'Arus Kas Pos Bayar',
+                        'url'         => 'admin/finance/transaksi-pos',
+                        'icon'        => 'bi bi-currency-exchange me-1',
+                        'permission'  => ['finance.cashflow', 'finance.manage'],
+                        'active_rule' => 'admin/finance/transaksi-pos*',
+                    ],
+                    [
+                        'label'       => 'Utang Piutang / Kasbon',
+                        'url'         => 'admin/finance/kasbon',
+                        'icon'        => 'bi bi-journal-minus me-1',
+                        'permission'  => ['finance.kasbon', 'finance.manage'],
+                        'active_rule' => 'admin/finance/kasbon*',
+                    ],
+                    [
+                        'label'       => 'Laporan Harian',
+                        'url'         => 'admin/finance/laporan/harian',
+                        'icon'        => 'bi bi-calendar-day me-1',
+                        'permission'  => ['finance.reports', 'finance.manage'],
+                        'active_rule' => 'admin/finance/laporan/harian*',
+                    ],
+                    [
+                        'label'       => 'Laporan Periode',
+                        'url'         => 'admin/finance/laporan/periode',
+                        'icon'        => 'bi bi-calendar-range me-1',
+                        'permission'  => ['finance.reports', 'finance.manage'],
+                        'active_rule' => 'admin/finance/laporan/periode*',
+                    ],
+                    [
+                        'label'       => 'Tagihan & Tunggakan + WA',
+                        'url'         => 'admin/finance/laporan/tagihan',
+                        'icon'        => 'bi bi-whatsapp me-1',
+                        'permission'  => ['finance.reports', 'finance.manage'],
+                        'active_rule' => 'admin/finance/laporan/tagihan*',
+                    ],
+                    [
+                        'label'       => 'Laporan SPP Yayasan',
+                        'url'         => 'admin/finance/laporan/yayasan',
+                        'icon'        => 'bi bi-building-check me-1',
+                        'permission'  => ['finance.reports', 'finance.manage'],
+                        'active_rule' => 'admin/finance/laporan/yayasan*',
+                    ],
+                    [
+                        'label'       => 'Pengaturan Pembayaran',
+                        'url'         => 'admin/settings/payment',
+                        'icon'        => 'bi bi-sliders me-1',
+                        'permission'  => ['finance.settings', 'finance.manage'],
+                        'active_rule' => 'admin/settings/payment*',
+                    ],
+                ]
+            ],
+
             'sistem' => [
                 'title'       => 'Pengaturan Sistem',
                 'id'          => 'menuSistemDyn',
@@ -586,6 +673,10 @@ class MenuRegistry
         $filtered = [];
 
         foreach ($all as $groupKey => $group) {
+            if (!empty($group['swasta_only']) && (!function_exists('is_school_swasta') || !is_school_swasta())) {
+                continue;
+            }
+
             $permittedItems = [];
 
             foreach ($group['items'] as $item) {

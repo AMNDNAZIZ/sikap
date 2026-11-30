@@ -56,23 +56,56 @@ class Auth extends BaseController
             }
 
             // Single-Device Login Enforcement for Students (role_id = 5)
+            // Pemblokiran login ketat hanya diterapkan saat siswa sedang aktif mengerjakan Ujian CBT
+            // untuk mencegah pengerjaan bersamaan dari dua perangkat.
+            // Di luar ujian CBT aktif, berlaku sistem session takeover yang aman:
+            // login dari perangkat baru langsung diizinkan dan menghasilkan token baru,
+            // sementara perangkat lama otomatis dikeluarkan (invalidated) oleh AuthFilter.
             $userRoleId = (int) ($user['role_id'] ?? 0);
             if ($userRoleId === 5 && !empty($user['active_session_id'])) {
                 $clientDeviceToken = $session->get('device_token');
                 if ($clientDeviceToken !== $user['active_session_id']) {
-                    $lastActTs = (int) ($user['last_activity'] ?? 0);
-                    $isRecentlyActive = ($lastActTs > 0) && ((time() - $lastActTs) < 1800);
                     $hasActiveCbt = false;
-                    if (!empty($user['related_id'])) {
-                        $hasActiveCbt = (bool) db_connect()->table('cbt_sessions')
-                            ->where('student_id', (int) $user['related_id'])
-                            ->where('status', 'active')
-                            ->countAllResults();
+                    $studentId = (int) ($user['related_id'] ?? 0);
+                    if ($studentId <= 0) {
+                        $stRow = db_connect()->table('students')->select('id')->where('user_id', (int) $user['id'])->get()->getRowArray();
+                        $studentId = (int) ($stRow['id'] ?? 0);
                     }
 
-                    if ($isRecentlyActive || $hasActiveCbt) {
-                        log_message('warning', "[SingleDevice] Blocked login for student user ID {$user['id']} from IP {$ip}");
-                        return redirect()->back()->with('error', 'Akun Anda sedang aktif di perangkat lain. Silakan logout dari perangkat sebelumnya atau minta pengawas/admin melakukan Reset Login.');
+                    if ($studentId > 0) {
+                        $activeSession = db_connect()->table('cbt_sessions cs')
+                            ->select('cs.id, cs.started_at, cs.extra_time, t.duration, t.end_time')
+                            ->join('cbt_test_status t', 't.id = cs.test_id')
+                            ->where('cs.student_id', $studentId)
+                            ->where('cs.status', 'active')
+                            ->get()
+                            ->getRowArray();
+
+                        if ($activeSession) {
+                            $startTs = (int) $activeSession['started_at'];
+                            $durationSec = max(10, ((int) $activeSession['duration']) * 60);
+                            $extraSec = ((int) ($activeSession['extra_time'] ?? 0)) * 60;
+                            $sessionEndTs = $startTs + $durationSec + $extraSec;
+                            $testEndTs = !empty($activeSession['end_time']) ? strtotime($activeSession['end_time']) : 2147483647;
+                            $effectiveEndTs = min($sessionEndTs, $testEndTs);
+
+                            if (time() <= $effectiveEndTs) {
+                                $hasActiveCbt = true;
+                            } else {
+                                // Sesi ujian telah kedaluwarsa, auto-close agar siswa tidak terkunci
+                                db_connect()->table('cbt_sessions')
+                                    ->where('id', $activeSession['id'])
+                                    ->update([
+                                        'status'      => 'finished',
+                                        'finished_at' => $effectiveEndTs,
+                                    ]);
+                            }
+                        }
+                    }
+
+                    if ($hasActiveCbt) {
+                        log_message('warning', "[SingleDevice] Blocked login during active CBT for student user ID {$user['id']} from IP {$ip}");
+                        return redirect()->back()->with('error', 'Akun Anda sedang aktif mengikuti ujian di perangkat lain. Silakan selesaikan ujian atau minta pengawas ujian melakukan Reset Login.');
                     }
                 }
             }
@@ -92,6 +125,7 @@ class Auth extends BaseController
                 'id' => $user['id'],
                 'username' => $user['username'],
                 'role_id' => $user['role_id'],
+                'finance_role' => $user['finance_role'] ?? 'none',
                 'related_id' => $user['related_id'],
                 'must_change_password' => $user['must_change_password'] ?? 0,
             ];

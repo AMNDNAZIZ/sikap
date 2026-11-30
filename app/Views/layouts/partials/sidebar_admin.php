@@ -26,6 +26,7 @@
     $inCbt         = url_is('admin/cbt*') || url_is('admin/exam-schedule*') || url_is('admin/kartu-peserta*') || url_is('admin/administrasi-guru/soal-ai*');
     $inKonseling   = url_is('admin/bk*') || url_is('admin/counseling*') || url_is('admin/counseling-appointment*') || url_is('admin/counseling-summon*') || url_is('admin/student-notes*') || url_is('admin/behaviors*');
     $inTataUsaha   = url_is('admin/tata-usaha*') || url_is('admin/surat-masuk*') || url_is('admin/surat-keluar*') || url_is('admin/agenda-surat*') || url_is('admin/buku-tamu*') || url_is('admin/settings/kop-surat*');
+    $inKeuangan    = url_is('admin/finance*');
     $inKomunikasi  = url_is('admin/announcements*') || url_is('admin/chat*') || url_is('admin/staff-chat*');
     $inCms         = url_is('admin/cms*') || url_is('admin/changelogs*');
     $inSistem      = url_is('admin/users*') || url_is('admin/audit-logs*') || url_is('admin/role-permission*') || url_is('profile*') || url_is('admin/updater*') || url_is('admin/settings/session*') || url_is('admin/settings/payment*');
@@ -296,6 +297,35 @@
         </ul>
       </div>
     </li>
+
+    <?php if (function_exists('can_access_finance') ? can_access_finance() : is_school_swasta()): ?>
+    <!-- Keuangan & Pembayaran SPP (Khusus Sekolah Swasta) -->
+    <li class="nav-item">
+      <a class="nav-link d-flex align-items-center" data-bs-toggle="collapse" href="#menuKeuangan"
+        role="button" aria-expanded="<?= $inKeuangan ? 'true' : 'false' ?>" title="Keuangan & Pembayaran">
+        <i class="bi bi-wallet2 text-success"></i> <span class="label">Keuangan &amp; SPP</span>
+        <i class="bi bi-chevron-down chevron label ms-auto"></i>
+      </a>
+      <div class="collapse <?= $inKeuangan ? 'show' : '' ?>" id="menuKeuangan">
+        <ul class="nav flex-column ms-3">
+          <li><a class="nav-link <?= url_is('admin/finance/dashboard*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/dashboard') ?>"><i class="bi bi-speedometer2 me-1"></i> <span class="label">Dashboard Keuangan</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/finance/pembayaran*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/pembayaran') ?>"><i class="bi bi-cash-coin me-1"></i> <span class="label">Kasir Loket Pembayaran</span></a></li>
+          <?php if (function_exists('can_manage_finance_all') && can_manage_finance_all()): ?>
+            <li><a class="nav-link <?= url_is('admin/finance/tagihan*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/tagihan') ?>"><i class="bi bi-receipt-cutoff me-1"></i> <span class="label">Atur Tarif &amp; Tagihan</span></a></li>
+            <li><a class="nav-link <?= url_is('admin/finance/pos-bayar*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/pos-bayar') ?>"><i class="bi bi-tags me-1"></i> <span class="label">Pos Pembayaran</span></a></li>
+            <li><a class="nav-link <?= url_is('admin/finance/jenis-bayar*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/jenis-bayar') ?>"><i class="bi bi-bookmark-star me-1"></i> <span class="label">Jenis Bayar &amp; Tarif</span></a></li>
+          <?php endif; ?>
+          <li><a class="nav-link <?= url_is('admin/finance/transaksi-pos*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/transaksi-pos') ?>"><i class="bi bi-arrow-left-right me-1"></i> <span class="label">Arus Kas Pos</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/finance/kasbon*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/kasbon') ?>"><i class="bi bi-person-lines-fill me-1"></i> <span class="label">Kasbon &amp; Utang Pegawai</span></a></li>
+          <li><a class="nav-link <?= (url_is('admin/finance/laporan*') || url_is('admin/finance/laporan-lain*')) ? 'active' : '' ?>" href="<?= base_url('admin/finance/laporan') ?>"><i class="bi bi-file-earmark-bar-graph me-1"></i> <span class="label">Pusat Laporan Keuangan</span></a></li>
+          <?php if (function_exists('can_manage_finance_all') && can_manage_finance_all()): ?>
+            <li><a class="nav-link <?= url_is('admin/finance/wa-settings*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/wa-settings') ?>"><i class="bi bi-whatsapp me-1 text-success"></i> <span class="label">Notifikasi &amp; Gateway WA</span></a></li>
+            <li><a class="nav-link <?= url_is('admin/finance/migrator*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/migrator') ?>"><i class="bi bi-database-up me-1"></i> <span class="label">Migrator Data (Opsional)</span></a></li>
+          <?php endif; ?>
+        </ul>
+      </div>
+    </li>
+    <?php endif; ?>
 
     <!-- ══ KOMUNIKASI & PUBLIKASI ══ -->
     <li class="sidebar-category-header">

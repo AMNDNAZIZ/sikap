@@ -111,8 +111,8 @@ class EakbCatalogValidator
                 }
             }
 
-            // D. Perlindungan Out-of-Scope (bayaran & cbtku dilarang aktif)
-            if (preg_match('/bayaran|cbtku/i', $featureId) && $status !== 'OUT_OF_SCOPE') {
+            // D. Perlindungan Out-of-Scope (cbtku dilarang aktif)
+            if (preg_match('/cbtku/i', $featureId) && $status !== 'OUT_OF_SCOPE') {
                 $featureErrors[] = "Fitur '{$featureId}' merupakan subaplikasi yang telah dipisahkan dan dilarang berstatus selain OUT_OF_SCOPE.";
             }
 

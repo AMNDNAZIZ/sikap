@@ -76,13 +76,33 @@ class User extends BaseController
     public function store()
     {
         $data = $this->request->getPost();
+        $roleId = (int) ($data['role_id'] ?? 0);
+        
+        helper('finance');
+        $currentUser = session()->get('user');
+        $canManageFinanceCreds = is_super_admin($currentUser) || can_manage_finance_all();
+
+        $postFinanceRole = $data['finance_role'] ?? 'none';
+        if ($canManageFinanceCreds) {
+            if ($roleId === 2) {
+                $financeRole = 'readonly';
+            } elseif (in_array($roleId, [1, 7], true)) {
+                $financeRole = in_array($postFinanceRole, ['none', 'full', 'bulanan', 'bebas', 'readonly'], true) ? $postFinanceRole : 'none';
+            } else {
+                $financeRole = 'none';
+            }
+        } else {
+            // Admin teknis biasa yang menambah akun tidak bisa memberikan hak keuangan
+            $financeRole = ($roleId === 2) ? 'readonly' : 'none';
+        }
 
         $this->userModel->save([
-            'username' => $data['username'],
-            'password' => password_hash($data['password'], PASSWORD_DEFAULT),
-            'fullname' => $data['fullname'],
-            'email'    => $data['email'],
-            'role_id'  => $data['role_id'],
+            'username'     => $data['username'],
+            'password'     => password_hash($data['password'], PASSWORD_DEFAULT),
+            'fullname'     => $data['fullname'],
+            'email'        => $data['email'],
+            'role_id'      => $roleId,
+            'finance_role' => $financeRole,
         ]);
 
         return redirect()->to('/admin/users')->with('success', 'User berhasil ditambahkan');
@@ -110,11 +130,36 @@ class User extends BaseController
     public function update($id)
     {
         $data = $this->request->getPost();
+        $roleId = (int) ($data['role_id'] ?? 0);
+
+        helper('finance');
+        $currentUser = session()->get('user');
+        $canManageFinanceCreds = is_super_admin($currentUser) || can_manage_finance_all();
+
+        if ((int)$id === 1) {
+            // Super Admin Utama (ID 1) permanen selalu full dan tidak bisa di-downgrade
+            $financeRole = 'full';
+        } elseif ($canManageFinanceCreds) {
+            $postFinanceRole = $data['finance_role'] ?? 'none';
+            if ($roleId === 2) {
+                $financeRole = 'readonly';
+            } elseif (in_array($roleId, [1, 7], true)) {
+                $financeRole = in_array($postFinanceRole, ['none', 'full', 'bulanan', 'bebas', 'readonly'], true) ? $postFinanceRole : 'none';
+            } else {
+                $financeRole = 'none';
+            }
+        } else {
+            // Admin teknis / pengguna tanpa wewenang keuangan dilarang mengubah finance_role
+            $existing = $this->userModel->find($id);
+            $financeRole = $existing['finance_role'] ?? 'none';
+        }
+
         $updateData = [
-            'username' => $data['username'],
-            'fullname' => $data['fullname'],
-            'email'    => $data['email'],
-            'role_id'  => $data['role_id'],
+            'username'     => $data['username'],
+            'fullname'     => $data['fullname'],
+            'email'        => $data['email'],
+            'role_id'      => $roleId,
+            'finance_role' => $financeRole,
         ];
 
         if (!empty($data['password'])) {
@@ -140,6 +185,16 @@ class User extends BaseController
         ]);
 
         return redirect()->to('/admin/users')->with('success', 'Password user berhasil direset ke 123456');
+    }
+
+    public function resetLogin($id)
+    {
+        $this->userModel->update($id, [
+            'active_session_id' => null,
+            'last_activity'     => null,
+        ]);
+
+        return redirect()->to('/admin/users')->with('success', 'Sesi login perangkat user berhasil di-reset.');
     }
 
     /**

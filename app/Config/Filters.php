@@ -42,6 +42,7 @@ class Filters extends BaseFilters
         'maintenance' => \App\Filters\MaintenanceFilter::class,
         'ratelimit' => \App\Filters\RateLimitFilter::class,
         'sessiontimeout' => \App\Filters\SessionTimeoutFilter::class, // ✅ Session timeout check
+        'privateschool' => \App\Filters\PrivateSchoolFilter::class,
     ];
 
     /**

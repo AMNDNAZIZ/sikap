@@ -635,6 +635,11 @@
 
         <div class="d-flex align-items-center gap-2">
           <!-- Tautan Akses Layanan Publik Cepat -->
+          <?php if (function_exists('is_school_swasta') && is_school_swasta()): ?>
+            <a href="<?= base_url('cek-tagihan') ?>" class="badge bg-success text-white text-decoration-none px-2.5 py-1.5 rounded-pill fw-bold me-1 shadow-sm">
+              <i class="bi bi-wallet2 me-1"></i> Cek Tagihan SPP
+            </a>
+          <?php endif; ?>
           <a href="<?= base_url('buku-tamu') ?>" class="badge bg-warning text-dark text-decoration-none px-2.5 py-1.5 rounded-pill fw-bold me-1">
             <i class="bi bi-book me-1"></i> Buku Tamu Digital
           </a>
@@ -729,6 +734,12 @@
           <li class="nav-item">
             <a class="nav-link" href="<?= base_url('buku-tamu') ?>"><i class="bi bi-journal-bookmark me-1"></i> Buku Tamu</a>
           </li>
+
+          <?php if (function_exists('is_school_swasta') && is_school_swasta()): ?>
+            <li class="nav-item">
+              <a class="nav-link text-success fw-bold" href="<?= base_url('cek-tagihan') ?>"><i class="bi bi-wallet2 me-1"></i> Cek Tagihan</a>
+            </li>
+          <?php endif; ?>
 
           <li class="nav-item">
             <a class="nav-link" href="#kontak"><i class="bi bi-telephone me-1"></i> Kontak</a>
@@ -844,6 +855,20 @@
           </div>
         </a>
       </div>
+
+      <?php if (function_exists('is_school_swasta') && is_school_swasta()): ?>
+        <div class="col-6 col-lg-3" data-aos="fade-up" data-aos-delay="250">
+          <a href="<?= base_url('cek-tagihan') ?>" class="quick-pillar-card border-success border-opacity-25">
+            <div class="pillar-icon-box bg-success bg-opacity-10 text-success">
+              <i class="bi bi-wallet2"></i>
+            </div>
+            <div>
+              <h6 class="fw-bold mb-1 text-dark">Cek Tagihan SPP</h6>
+              <small class="text-muted d-block">Status Keuangan &amp; Bayaran</small>
+            </div>
+          </a>
+        </div>
+      <?php endif; ?>
 
       <div class="col-6 col-lg-3" data-aos="fade-up" data-aos-delay="300">
         <a href="#ekskul" class="quick-pillar-card">

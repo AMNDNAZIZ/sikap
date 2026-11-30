@@ -33,8 +33,23 @@ class Payment extends BaseController
 
         $nis = $student['nis'];
 
-        // Ambil konfigurasi API pembayaran dari settings
+        // Cek mode sumber data pembayaran (internal vs external)
         $settings = new SettingsModel();
+        $paymentMode = trim((string) $settings->getValue('payment_source_mode')) ?: 'internal';
+
+        if ($paymentMode === 'internal') {
+            $paymentService = new \App\Services\Finance\FinancePaymentService();
+            $payload = $paymentService->getStudentPaymentPayloadByNis($nis);
+
+            return view('siswa/payment/index', [
+                'title'   => 'Informasi Pembayaran Siswa',
+                'student' => $student,
+                'data'    => $payload,
+                'error'   => $payload ? null : 'Belum ada data tagihan untuk tahun ajaran aktif ini.',
+            ]);
+        }
+
+        // Mode External (panggil API cURL)
         $apiUrl = trim((string) $settings->getValue('payment_api_url'));
         $apiKey = trim((string) $settings->getValue('payment_api_key'));
 

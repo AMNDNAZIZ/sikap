@@ -189,9 +189,19 @@ class SettingsController extends BaseController
     public function payment()
     {
         $data = [
-            'title'           => 'Integrasi Pembayaran',
-            'payment_api_url' => $this->settingsModel->getValue('payment_api_url') ?? '',
-            'payment_api_key' => $this->settingsModel->getValue('payment_api_key') ?? '',
+            'title'                      => 'Pengaturan & Integrasi Pembayaran',
+            'payment_source_mode'        => $this->settingsModel->getValue('payment_source_mode') ?? 'internal',
+            'payment_api_url'            => $this->settingsModel->getValue('payment_api_url') ?? '',
+            'payment_api_key'            => $this->settingsModel->getValue('payment_api_key') ?? '',
+            'finance_inbound_api_key'    => $this->settingsModel->getValue('finance_inbound_api_key') ?? '',
+            'finance_persentase_yayasan' => (float)($this->settingsModel->getValue('finance_persentase_yayasan') ?? 0),
+            'finance_prakata'            => $this->settingsModel->getValue('finance_prakata') ?? '',
+            'finance_info_rekening'      => $this->settingsModel->getValue('finance_info_rekening') ?? '',
+            'finance_info_call_center'   => $this->settingsModel->getValue('finance_info_call_center') ?? '',
+            'finance_wa_token'           => $this->settingsModel->getValue('finance_wa_token') ?? '',
+            'finance_wa_sender'          => $this->settingsModel->getValue('finance_wa_sender') ?? '',
+            'finance_wa_template'        => $this->settingsModel->getValue('finance_wa_template') ?? '',
+            'finance_wa_template_pembayaran' => $this->settingsModel->getValue('finance_wa_template_pembayaran') ?? '',
         ];
 
         return view('admin/settings/payment', $data);
@@ -202,17 +212,37 @@ class SettingsController extends BaseController
      */
     public function savePayment()
     {
-        $apiUrl = trim((string)$this->request->getPost('payment_api_url'));
-        $apiKey = trim((string)$this->request->getPost('payment_api_key'));
+        $mode            = trim((string)$this->request->getPost('payment_source_mode')) ?: 'internal';
+        $apiUrl          = trim((string)$this->request->getPost('payment_api_url'));
+        $apiKey          = trim((string)$this->request->getPost('payment_api_key'));
+        $inboundKey      = trim((string)$this->request->getPost('finance_inbound_api_key'));
+        $persenYayasan   = (float)$this->request->getPost('finance_persentase_yayasan');
+        $prakata         = trim((string)$this->request->getPost('finance_prakata'));
+        $infoRekening    = trim((string)$this->request->getPost('finance_info_rekening'));
+        $callCenter      = trim((string)$this->request->getPost('finance_info_call_center'));
+        $waToken         = trim((string)$this->request->getPost('finance_wa_token'));
+        $waSender        = trim((string)$this->request->getPost('finance_wa_sender'));
+        $waTemplate      = trim((string)$this->request->getPost('finance_wa_template'));
+        $waTemplateBayar = trim((string)$this->request->getPost('finance_wa_template_pembayaran'));
 
+        $this->settingsModel->setValue('payment_source_mode', $mode);
         $this->settingsModel->setValue('payment_api_url', $apiUrl);
         $this->settingsModel->setValue('payment_api_key', $apiKey);
-
-        if (!empty($apiUrl) && empty($apiKey)) {
-            return redirect()->back()->with('warning', 'Pengaturan disimpan, tetapi API Key masih kosong. Aplikasi pembayaran kini mewajibkan API Key agar data siswa dapat diakses.');
+        $this->settingsModel->setValue('finance_inbound_api_key', $inboundKey);
+        $this->settingsModel->setValue('finance_persentase_yayasan', (string)$persenYayasan);
+        $this->settingsModel->setValue('finance_prakata', $prakata);
+        $this->settingsModel->setValue('finance_info_rekening', $infoRekening);
+        $this->settingsModel->setValue('finance_info_call_center', $callCenter);
+        $this->settingsModel->setValue('finance_wa_token', $waToken);
+        $this->settingsModel->setValue('finance_wa_sender', $waSender);
+        if ($waTemplate !== '') {
+            $this->settingsModel->setValue('finance_wa_template', $waTemplate);
+        }
+        if ($waTemplateBayar !== '') {
+            $this->settingsModel->setValue('finance_wa_template_pembayaran', $waTemplateBayar);
         }
 
-        return redirect()->back()->with('success', 'Pengaturan integrasi pembayaran berhasil disimpan.');
+        return redirect()->back()->with('success', 'Pengaturan sistem keuangan & integrasi pembayaran berhasil disimpan.');
     }
 
     /**

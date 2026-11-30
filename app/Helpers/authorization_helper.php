@@ -27,6 +27,17 @@ if (!function_exists('has_permission')) {
             return false;
         }
 
+        // Khusus permission keuangan (finance.* / payment.*):
+        // Jangan bypass otomatis untuk Admin jika akun tersebut adalah Admin Teknis (bukan Super Admin / Pengelola Keuangan)
+        if (str_starts_with($permission, 'finance.') || str_starts_with($permission, 'payment.')) {
+            if (function_exists('helper')) {
+                helper('finance');
+            }
+            if (function_exists('can_access_finance') && !can_access_finance()) {
+                return false;
+            }
+        }
+
         // Admin (role 1) always has full access as a safety net
         if ($roleId === 1) {
             return true;

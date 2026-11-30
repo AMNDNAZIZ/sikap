@@ -104,9 +104,9 @@ class EspataApplicationKnowledge
             'active_features'    => 68,
             'limited_features'   => 1,
             'inactive_features'  => 1,
-            'out_of_scope'       => ['bayaran', 'cbtku'],
+            'out_of_scope'       => ['cbtku'],
             'environment'        => 'PHP 8.1+ / CodeIgniter 4 / MySQL 8.x',
-            'last_verified_at'   => '2026-11-17T07:30:00+07:00',
+            'last_verified_at'   => '2026-11-29T21:45:00+07:00',
             'proof_hierarchy'    => '5-Tier End-to-End Proof (Routes, Controllers, Views, DB, RBAC)',
         ];
     }
