@@ -36,6 +36,9 @@ class TransaksiPosController extends BaseController
         $data = [];
 
         foreach ($posList as $pos) {
+            // Rekonsiliasi integritas data sinkronisasi pos
+            $this->reconcilePosSync((int) $pos['id']);
+
             $masuk = $db->table('fin_transaksi_pos')
                 ->where('pos_bayar_id', $pos['id'])
                 ->where('tipe', 'masuk')
@@ -76,33 +79,160 @@ class TransaksiPosController extends BaseController
             }
 
             $data[] = [
-                'pos'       => $pos,
-                'masuk'     => (float) $masuk,
-                'keluar'    => (float) $keluar,
-                'saldo'     => $saldo,
-                'unsynced'  => (float) $unsynced,
-                'isBulanan' => $isBulanan,
-                'isBebas'   => $isBebas,
-                'canManage' => $canManage,
+                'id'         => $pos['id'],
+                'nama'       => $pos['nama_pos'],
+                'keterangan' => $pos['keterangan'] ?? '',
+                'masuk'      => (float) $masuk,
+                'keluar'     => (float) $keluar,
+                'saldo'      => (float) $saldo,
+                'unsynced'   => (float) $unsynced,
+                'isBulanan'  => $isBulanan,
+                'isBebas'    => $isBebas,
+                'canManage'  => $canManage,
+                'pos'        => $pos,
             ];
         }
 
         return view('admin/finance/transaksi_pos/index', [
-            'title'   => 'Arus Kas Pos Bayar',
+            'title'   => 'Transaksi Pos Bayar',
             'posList' => $data,
         ]);
     }
 
-    public function sinkron($posId)
+    /**
+     * Rekonsiliasi otomatis integritas sinkronisasi pos:
+     * 1. Menghubungkan pembayaran siswa yang sudah tercatat di arus kas (fin_transaksi_pos) tetapi sinkron_id-nya masih null.
+     * 2. Mendeteksi & membersihkan transaksi sinkron duplikat di fin_transaksi_pos agar saldo tidak bertambah ganda.
+     */
+    protected function reconcilePosSync(int $posId): void
+    {
+        $db = \Config\Database::connect();
+        $jenisIds = $this->jenisBayarModel->where('pos_bayar_id', $posId)->findColumn('id');
+        if (empty($jenisIds)) {
+            return;
+        }
+
+        // Ambil semua tagihan untuk pos ini
+        $tagihanRows = $db->table('fin_tagihan_siswa')
+            ->whereIn('jenis_bayar_id', $jenisIds)
+            ->select('id')
+            ->get()
+            ->getResultArray();
+        $tagihanIds = array_column($tagihanRows, 'id');
+        if (empty($tagihanIds)) {
+            return;
+        }
+
+        // Ambil semua transaksi sinkron di fin_transaksi_pos untuk pos ini
+        $syncTrxList = $db->table('fin_transaksi_pos')
+            ->where('pos_bayar_id', $posId)
+            ->where('tipe', 'masuk')
+            ->groupStart()
+                ->where('sinkron_id IS NOT NULL')
+                ->orLike('keterangan', 'Sinkronisasi otomatis', 'after')
+            ->groupEnd()
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        // Ambil semua pembayaran untuk pos ini
+        $allPayments = $db->table('fin_pembayaran')
+            ->whereIn('tagihan_id', $tagihanIds)
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        if (empty($allPayments)) {
+            return;
+        }
+
+        $totalPaymentSum = array_sum(array_column($allPayments, 'jumlah_bayar'));
+        $totalSyncSum    = array_sum(array_column($syncTrxList, 'jumlah'));
+
+        // Kasus 1: Transaksi sinkron di fin_transaksi_pos DUPLIKAT (totalSyncSum > totalPaymentSum)
+        if (!empty($syncTrxList) && $totalSyncSum > ($totalPaymentSum + 0.01)) {
+            $syncDesc = array_reverse($syncTrxList);
+            $runningSyncSum = $totalSyncSum;
+
+            foreach ($syncDesc as $st) {
+                if ($runningSyncSum > ($totalPaymentSum + 0.01)) {
+                    $stJumlah = (float) $st['jumlah'];
+                    if (($runningSyncSum - $stJumlah) >= ($totalPaymentSum - 0.01)) {
+                        $db->table('fin_transaksi_pos')->where('id', $st['id'])->delete();
+                        $runningSyncSum -= $stJumlah;
+                    }
+                }
+            }
+
+            // Refresh daftar syncTrxList
+            $syncTrxList = $db->table('fin_transaksi_pos')
+                ->where('pos_bayar_id', $posId)
+                ->where('tipe', 'masuk')
+                ->groupStart()
+                    ->where('sinkron_id IS NOT NULL')
+                    ->orLike('keterangan', 'Sinkronisasi otomatis', 'after')
+                ->groupEnd()
+                ->orderBy('id', 'ASC')
+                ->get()
+                ->getResultArray();
+            $totalSyncSum = array_sum(array_column($syncTrxList, 'jumlah'));
+        }
+
+        // Kasus 2: Ada pembayaran yang sinkron_id-nya masih NULL padahal di fin_transaksi_pos sudah ada pembukuan sinkron
+        if (!empty($syncTrxList)) {
+            $primarySyncId = (int) $syncTrxList[0]['id'];
+
+            foreach ($syncTrxList as $st) {
+                if (empty($st['sinkron_id'])) {
+                    $db->table('fin_transaksi_pos')->where('id', $st['id'])->update(['sinkron_id' => $st['id']]);
+                }
+            }
+
+            if ($totalSyncSum >= ($totalPaymentSum - 0.01)) {
+                $db->table('fin_pembayaran')
+                    ->whereIn('tagihan_id', $tagihanIds)
+                    ->where('sinkron_id IS NULL')
+                    ->update([
+                        'sinkron_id'       => $primarySyncId,
+                        'sinkronisasi_pos' => date('Y-m-d H:i:s'),
+                    ]);
+            } else {
+                $allocated = 0;
+                $toSyncIds = [];
+                foreach ($allPayments as $p) {
+                    if ($p['sinkron_id']) {
+                        $allocated += (float) $p['jumlah_bayar'];
+                    } elseif ($allocated + (float) $p['jumlah_bayar'] <= ($totalSyncSum + 0.01)) {
+                        $allocated += (float) $p['jumlah_bayar'];
+                        $toSyncIds[] = (int) $p['id'];
+                    }
+                }
+                if (!empty($toSyncIds)) {
+                    $db->table('fin_pembayaran')
+                        ->whereIn('id', $toSyncIds)
+                        ->update([
+                            'sinkron_id'       => $primarySyncId,
+                            'sinkronisasi_pos' => date('Y-m-d H:i:s'),
+                        ]);
+                }
+            }
+        }
+    }
+
+    public function sinkron($posId = null)
     {
         if (is_finance_readonly()) {
             return redirect()->back()->with('error', 'Akses ditolak. Akun Anda berstatus Read-Only.');
         }
 
-        $posId = (int) $posId;
+        $posId = (int) ($posId ?: $this->request->getPost('pos_bayar_id'));
+        if ($posId <= 0) {
+            return redirect()->to(base_url('admin/finance/transaksi-pos'))->with('error', 'Pos Bayar tidak valid atau tidak ditentukan.');
+        }
+
         $pos = $this->posModel->find($posId);
         if (!$pos) {
-            return redirect()->back()->with('error', 'Pos Bayar tidak ditemukan.');
+            return redirect()->to(base_url('admin/finance/transaksi-pos'))->with('error', 'Pos Bayar tidak ditemukan.');
         }
 
         $db = \Config\Database::connect();
@@ -187,35 +317,141 @@ class TransaksiPosController extends BaseController
             return redirect()->to(base_url('admin/finance/transaksi-pos'))->with('error', 'Pos Bayar tidak ditemukan.');
         }
 
-        $start = trim((string) $this->request->getGet('start'));
-        $end   = trim((string) $this->request->getGet('end'));
-        $tipe  = trim((string) $this->request->getGet('tipe'));
+        $academicYearModel = new AcademicYearModel();
+        $semuaTahunAjaran  = $academicYearModel->orderBy('id', 'DESC')->findAll();
+        $activeYear        = $academicYearModel->getActiveYear();
+
+        $tahunAjaranId = (int) ($this->request->getGet('tahun_ajaran_id') ?: ($activeYear['id'] ?? ($semuaTahunAjaran[0]['id'] ?? 0)));
+        $filterBulan   = $this->request->getGet('bulan');
+        $filterBulan   = ($filterBulan !== null && $filterBulan !== '') ? (int) $filterBulan : '';
+        $start         = trim((string) $this->request->getGet('start'));
+        $end           = trim((string) $this->request->getGet('end'));
+        $search        = trim((string) $this->request->getGet('search'));
+        $tipe          = trim((string) $this->request->getGet('tipe'));
+
+        $bulanList = [
+            ['value' => 7, 'label' => 'Juli'],
+            ['value' => 8, 'label' => 'Agustus'],
+            ['value' => 9, 'label' => 'September'],
+            ['value' => 10, 'label' => 'Oktober'],
+            ['value' => 11, 'label' => 'November'],
+            ['value' => 12, 'label' => 'Desember'],
+            ['value' => 1, 'label' => 'Januari'],
+            ['value' => 2, 'label' => 'Februari'],
+            ['value' => 3, 'label' => 'Maret'],
+            ['value' => 4, 'label' => 'April'],
+            ['value' => 5, 'label' => 'Mei'],
+            ['value' => 6, 'label' => 'Juni'],
+        ];
 
         $db = \Config\Database::connect();
+
+        // Cari tanggal rentang tahun ajaran terpilih
+        $selectedTA = null;
+        foreach ($semuaTahunAjaran as $ta) {
+            if ((int) $ta['id'] === $tahunAjaranId) {
+                $selectedTA = $ta;
+                break;
+            }
+        }
+
+        $taStart = !empty($selectedTA['start_date']) ? $selectedTA['start_date'] : null;
+        $taEnd   = !empty($selectedTA['end_date']) ? $selectedTA['end_date'] : null;
+
+        // Query transaksi
         $builder = $db->table('fin_transaksi_pos tp')
-            ->select('tp.*, u.fullname as petugas_name')
+            ->select('tp.*, tp.sinkron_id as sinkronisasi, u.fullname as petugas_name')
             ->join('users u', 'u.id = tp.created_by', 'left')
             ->where('tp.pos_bayar_id', $posId);
 
         if ($start !== '') {
             $builder->where('tp.tanggal >=', $start);
+        } elseif ($taStart && $filterBulan === '') {
+            $builder->where('tp.tanggal >=', $taStart);
         }
+
         if ($end !== '') {
             $builder->where('tp.tanggal <=', $end);
+        } elseif ($taEnd && $filterBulan === '') {
+            $builder->where('tp.tanggal <=', $taEnd);
         }
+
+        if ($filterBulan !== '') {
+            $builder->where('MONTH(tp.tanggal)', (int) $filterBulan);
+            if ($selectedTA && !empty($selectedTA['year'])) {
+                $years = explode('/', $selectedTA['year']);
+                if (count($years) === 2) {
+                    $calYear = ((int) $filterBulan >= 7) ? trim($years[0]) : trim($years[1]);
+                    $builder->where('YEAR(tp.tanggal)', (int) $calYear);
+                }
+            }
+        }
+
+        if ($search !== '') {
+            $builder->like('tp.keterangan', $search);
+        }
+
         if (in_array($tipe, ['masuk', 'keluar'], true)) {
             $builder->where('tp.tipe', $tipe);
         }
 
-        $list = $builder->orderBy('tp.tanggal', 'DESC')->orderBy('tp.id', 'DESC')->get()->getResultArray();
+        $transaksi = $builder->orderBy('tp.tanggal', 'DESC')->orderBy('tp.id', 'DESC')->get()->getResultArray();
 
         $totalMasuk = 0;
         $totalKeluar = 0;
-        foreach ($list as $row) {
+        foreach ($transaksi as $row) {
             if ($row['tipe'] === 'masuk') {
                 $totalMasuk += (float) $row['jumlah'];
             } else {
                 $totalKeluar += (float) $row['jumlah'];
+            }
+        }
+
+        // Hitung Saldo Kumulatif Kronologis
+        $saldoList = [];
+        $runningBalance = 0;
+        $chronological = array_reverse($transaksi);
+        foreach ($chronological as $item) {
+            if ($item['tipe'] === 'masuk') {
+                $runningBalance += (float) $item['jumlah'];
+            } else {
+                $runningBalance -= (float) $item['jumlah'];
+            }
+            $saldoList[$item['id']] = $runningBalance;
+        }
+
+        // Hitung Ringkasan Bulanan untuk tahun ajaran terpilih
+        $ringkasanBulanan = [];
+        if ($selectedTA && !empty($selectedTA['year'])) {
+            $years = explode('/', $selectedTA['year']);
+            $y1 = trim($years[0] ?? date('Y'));
+            $y2 = trim($years[1] ?? (string) ((int) $y1 + 1));
+
+            foreach ($bulanList as $bl) {
+                $m = $bl['value'];
+                $calYear = ($m >= 7) ? (int) $y1 : (int) $y2;
+
+                $bRow = $db->table('fin_transaksi_pos')
+                    ->select("
+                        SUM(CASE WHEN tipe = 'masuk' THEN jumlah ELSE 0 END) as masuk,
+                        SUM(CASE WHEN tipe = 'keluar' THEN jumlah ELSE 0 END) as keluar
+                    ", false)
+                    ->where('pos_bayar_id', $posId)
+                    ->where('MONTH(tanggal)', $m)
+                    ->where('YEAR(tanggal)', $calYear)
+                    ->get()
+                    ->getRowArray();
+
+                $mMasuk = (float) ($bRow['masuk'] ?? 0);
+                $mKeluar = (float) ($bRow['keluar'] ?? 0);
+
+                if ($mMasuk > 0 || $mKeluar > 0 || $filterBulan === $m) {
+                    $ringkasanBulanan[] = [
+                        'nama_bulan'   => $bl['label'] . ' ' . $calYear,
+                        'total_masuk'  => $mMasuk,
+                        'total_keluar' => $mKeluar,
+                    ];
+                }
             }
         }
 
@@ -231,19 +467,34 @@ class TransaksiPosController extends BaseController
             $canManage = true;
         }
 
+        $summary = [
+            'masuk'  => $totalMasuk,
+            'keluar' => $totalKeluar,
+            'saldo'  => $totalMasuk - $totalKeluar,
+        ];
+
         return view('admin/finance/transaksi_pos/detail', [
-            'title'       => 'Detail Arus Kas: ' . $pos['nama_pos'],
-            'pos'         => $pos,
-            'list'        => $list,
-            'totalMasuk'  => $totalMasuk,
-            'totalKeluar' => $totalKeluar,
-            'saldo'       => $totalMasuk - $totalKeluar,
-            'start'       => $start,
-            'end'         => $end,
-            'tipe'        => $tipe,
-            'canManage'   => $canManage,
-            'isBulanan'   => $isBulanan,
-            'isBebas'     => $isBebas,
+            'title'            => 'Riwayat Transaksi Pos: ' . $pos['nama_pos'],
+            'pos'              => $pos,
+            'transaksi'        => $transaksi,
+            'list'             => $transaksi,
+            'saldoList'        => $saldoList,
+            'summary'          => $summary,
+            'totalMasuk'       => $totalMasuk,
+            'totalKeluar'      => $totalKeluar,
+            'saldo'            => $totalMasuk - $totalKeluar,
+            'semuaTahunAjaran' => $semuaTahunAjaran,
+            'tahunAjaranId'    => $tahunAjaranId,
+            'bulanList'        => $bulanList,
+            'filterBulan'      => $filterBulan,
+            'ringkasanBulanan' => $ringkasanBulanan,
+            'start'            => $start,
+            'end'              => $end,
+            'search'           => $search,
+            'tipe'             => $tipe,
+            'canManage'        => $canManage,
+            'isBulanan'        => $isBulanan,
+            'isBebas'          => $isBebas,
         ]);
     }
 
@@ -295,8 +546,7 @@ class TransaksiPosController extends BaseController
             'keterangan'   => $keterangan,
         ]);
 
-        return redirect()->to(base_url("admin/finance/transaksi-pos/detail/{$posId}"))
-            ->with('success', 'Pengeluaran kas berhasil dicatat.');
+        return redirect()->back()->with('success', 'Pengeluaran kas berhasil dicatat.');
     }
 
     public function masuk()
@@ -347,8 +597,7 @@ class TransaksiPosController extends BaseController
             'keterangan'   => $keterangan,
         ]);
 
-        return redirect()->to(base_url("admin/finance/transaksi-pos/detail/{$posId}"))
-            ->with('success', 'Pemasukan kas manual berhasil dicatat.');
+        return redirect()->back()->with('success', 'Pemasukan kas manual berhasil dicatat.');
     }
 
     public function delete($id)

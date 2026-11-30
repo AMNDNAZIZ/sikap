@@ -321,38 +321,8 @@ class BayaranMigratorService
                 }
             }
 
-            // 4. Migrasi Pembayaran (Idempotent / Anti-Duplikasi Kuitansi)
-            $insertedBayar = 0;
-            $reusedBayar   = 0;
-            $oldBayarList = $sourceDb->table('pembayaran')->get()->getResultArray();
-            foreach ($oldBayarList as $b) {
-                $newTagihanId = $tagihanMap[$b['tagihan_id']] ?? null;
-                if (!$newTagihanId) continue;
-
-                // Cek apakah transaksi pembayaran ini sudah pernah dicatat di ESPATA
-                $existBayar = $this->targetDb->table('fin_pembayaran')
-                    ->where('tagihan_id', $newTagihanId)
-                    ->where('tanggal', $b['tanggal'])
-                    ->where('jumlah_bayar', (float)$b['jumlah_bayar'])
-                    ->get()->getRowArray();
-
-                if ($existBayar) {
-                    $reusedBayar++;
-                } else {
-                    $this->targetDb->table('fin_pembayaran')->insert([
-                        'tagihan_id'     => $newTagihanId,
-                        'tanggal'        => $b['tanggal'],
-                        'jumlah_bayar'   => $b['jumlah_bayar'],
-                        'cara_bayar'     => $b['metode'] ?? ($b['cara_bayar'] ?? 'Tunai'),
-                        'keterangan'     => $b['keterangan'] ?? null,
-                        'created_by'     => session('user.id') ?? 1,
-                        'created_at'     => $b['created_at'] ?? date('Y-m-d H:i:s'),
-                    ]);
-                    $insertedBayar++;
-                }
-            }
-
-            // 5. Migrasi Transaksi Pos (Arus Kas - Anti-Duplikasi)
+            // 4. Migrasi Transaksi Pos (Arus Kas - Anti-Duplikasi & Pemetaan Sinkron)
+            $txPosMap = [];
             $insertedTxPos = 0;
             $reusedTxPos   = 0;
             $oldTxPosList = $sourceDb->table('transaksi_pos')->get()->getResultArray();
@@ -369,6 +339,7 @@ class BayaranMigratorService
                     ->get()->getRowArray();
 
                 if ($existTxPos) {
+                    $txPosMap[$tp['id']] = $existTxPos['id'];
                     $reusedTxPos++;
                 } else {
                     $this->targetDb->table('fin_transaksi_pos')->insert([
@@ -377,10 +348,57 @@ class BayaranMigratorService
                         'tipe'         => $tp['tipe'],
                         'jumlah'       => $tp['jumlah'],
                         'keterangan'   => $tp['keterangan'] ?? null,
+                        'sinkron_id'   => null,
                         'created_by'   => session('user.id') ?? 1,
                         'created_at'   => $tp['created_at'] ?? date('Y-m-d H:i:s'),
                     ]);
+                    $newTrxId = $this->targetDb->insertID();
+                    if (!empty($tp['sinkron_id'])) {
+                        $this->targetDb->table('fin_transaksi_pos')->where('id', $newTrxId)->update(['sinkron_id' => $newTrxId]);
+                    }
+                    $txPosMap[$tp['id']] = $newTrxId;
                     $insertedTxPos++;
+                }
+            }
+
+            // 5. Migrasi Pembayaran (Idempotent / Anti-Duplikasi Kuitansi & Kaitkan Sinkron Id)
+            $insertedBayar = 0;
+            $reusedBayar   = 0;
+            $oldBayarList = $sourceDb->table('pembayaran')->get()->getResultArray();
+            foreach ($oldBayarList as $b) {
+                $newTagihanId = $tagihanMap[$b['tagihan_id']] ?? null;
+                if (!$newTagihanId) continue;
+
+                $mappedSinkronId = !empty($b['sinkron_id']) ? ($txPosMap[$b['sinkron_id']] ?? null) : null;
+
+                // Cek apakah transaksi pembayaran ini sudah pernah dicatat di ESPATA
+                $existBayar = $this->targetDb->table('fin_pembayaran')
+                    ->where('tagihan_id', $newTagihanId)
+                    ->where('tanggal', $b['tanggal'])
+                    ->where('jumlah_bayar', (float)$b['jumlah_bayar'])
+                    ->get()->getRowArray();
+
+                if ($existBayar) {
+                    if (empty($existBayar['sinkron_id']) && $mappedSinkronId) {
+                        $this->targetDb->table('fin_pembayaran')->where('id', $existBayar['id'])->update([
+                            'sinkron_id'       => $mappedSinkronId,
+                            'sinkronisasi_pos' => $b['sinkronisasi_pos'] ?? date('Y-m-d H:i:s'),
+                        ]);
+                    }
+                    $reusedBayar++;
+                } else {
+                    $this->targetDb->table('fin_pembayaran')->insert([
+                        'tagihan_id'       => $newTagihanId,
+                        'tanggal'          => $b['tanggal'],
+                        'jumlah_bayar'     => $b['jumlah_bayar'],
+                        'cara_bayar'       => $b['metode'] ?? ($b['cara_bayar'] ?? 'Tunai'),
+                        'keterangan'       => $b['keterangan'] ?? null,
+                        'sinkron_id'       => $mappedSinkronId,
+                        'sinkronisasi_pos' => $b['sinkronisasi_pos'] ?? ($mappedSinkronId ? date('Y-m-d H:i:s') : null),
+                        'created_by'       => session('user.id') ?? 1,
+                        'created_at'       => $b['created_at'] ?? date('Y-m-d H:i:s'),
+                    ]);
+                    $insertedBayar++;
                 }
             }
 

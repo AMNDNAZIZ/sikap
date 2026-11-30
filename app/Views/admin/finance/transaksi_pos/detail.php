@@ -39,8 +39,8 @@ Riwayat Transaksi Pos: <?= esc($pos['nama_pos']) ?>
         <div class="col-md-3">
           <label class="form-label small fw-semibold">Tahun Ajaran</label>
           <select name="tahun_ajaran_id" class="form-select form-select-sm">
-            <?php foreach ($semuaTahunAjaran as $ta): ?>
-              <option value="<?= $ta['id'] ?>" <?= $tahunAjaranId == $ta['id'] ? 'selected' : '' ?>>
+            <?php foreach (($semuaTahunAjaran ?? []) as $ta): ?>
+              <option value="<?= $ta['id'] ?>" <?= (($tahunAjaranId ?? 0) == $ta['id']) ? 'selected' : '' ?>>
                 <?= esc($ta['year'] ?? ($ta['nama'] ?? '')) ?> <?= !empty($ta['is_active'] ?? $ta['aktif']) ? '(Aktif)' : '' ?>
               </option>
             <?php endforeach; ?>
@@ -50,8 +50,8 @@ Riwayat Transaksi Pos: <?= esc($pos['nama_pos']) ?>
           <label class="form-label small fw-semibold">Bulan</label>
           <select name="bulan" class="form-select form-select-sm">
             <option value="">-- Semua Bulan --</option>
-            <?php foreach ($bulanList as $bl): ?>
-              <option value="<?= $bl['value'] ?>" <?= ($filterBulan == $bl['value'] ? 'selected' : '') ?>>
+            <?php foreach (($bulanList ?? []) as $bl): ?>
+              <option value="<?= $bl['value'] ?>" <?= (($filterBulan ?? '') == $bl['value'] ? 'selected' : '') ?>>
                 <?= esc($bl['label']) ?>
               </option>
             <?php endforeach; ?>

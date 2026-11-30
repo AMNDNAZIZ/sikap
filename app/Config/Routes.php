@@ -1268,7 +1268,14 @@ $routes->group('admin/finance', ['filter' => ['auth:1,2,7', 'privateschool'], 'n
 
     // Arus Kas & Transaksi Pos
     $routes->get('transaksi-pos', 'TransaksiPosController::index');
+    $routes->post('transaksi-pos/sinkron/(:num)', 'TransaksiPosController::sinkron/$1');
     $routes->post('transaksi-pos/sinkron', 'TransaksiPosController::sinkron');
+    $routes->get('transaksi-pos/sinkron/(:num)', function ($posId) {
+        return redirect()->to(base_url("admin/finance/transaksi-pos/detail/{$posId}"));
+    });
+    $routes->get('transaksi-pos/sinkron', function () {
+        return redirect()->to(base_url('admin/finance/transaksi-pos'));
+    });
     $routes->get('transaksi-pos/detail/(:num)', 'TransaksiPosController::detail/$1');
     $routes->post('transaksi-pos/keluar', 'TransaksiPosController::keluar');
     $routes->post('transaksi-pos/masuk', 'TransaksiPosController::masuk');
