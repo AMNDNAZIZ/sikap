@@ -212,12 +212,17 @@ Riwayat Transaksi Pos: <?= esc($pos['nama_pos']) ?>
                   </td>
                   <td class="text-center">
                     <?php if (empty($row['sinkronisasi']) && !empty($canManage)): ?>
-                      <form action="<?= site_url("admin/finance/transaksi-pos/delete/{$row['id']}") ?>" method="post" style="display:inline;" onsubmit="return confirm('Yakin ingin menghapus catatan transaksi ini?')">
-                        <?= csrf_field() ?>
-                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">
-                          <i class="bi bi-trash"></i>
-                        </button>
-                      </form>
+                      <div class="d-inline-flex gap-1">
+                        <a href="<?= site_url("admin/finance/transaksi-pos/edit/{$row['id']}") ?>" class="btn btn-sm btn-outline-warning py-0 px-2" title="Edit Transaksi">
+                          <i class="bi bi-pencil-square"></i>
+                        </a>
+                        <form action="<?= site_url("admin/finance/transaksi-pos/delete/{$row['id']}") ?>" method="post" style="display:inline;" onsubmit="return confirm('Yakin ingin menghapus catatan transaksi ini?')">
+                          <?= csrf_field() ?>
+                          <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Hapus Transaksi">
+                            <i class="bi bi-trash"></i>
+                          </button>
+                        </form>
+                      </div>
                     <?php else: ?>
                       <span class="text-muted small">-</span>
                     <?php endif ?>

@@ -1279,6 +1279,8 @@ $routes->group('admin/finance', ['filter' => ['auth:1,2,7', 'privateschool'], 'n
     $routes->get('transaksi-pos/detail/(:num)', 'TransaksiPosController::detail/$1');
     $routes->post('transaksi-pos/keluar', 'TransaksiPosController::keluar');
     $routes->post('transaksi-pos/masuk', 'TransaksiPosController::masuk');
+    $routes->get('transaksi-pos/edit/(:num)', 'TransaksiPosController::edit/$1');
+    $routes->post('transaksi-pos/update/(:num)', 'TransaksiPosController::update/$1');
     $routes->post('transaksi-pos/delete/(:num)', 'TransaksiPosController::delete/$1');
     $routes->get('transaksi-pos/export/(:num)', 'TransaksiPosController::export/$1');
 

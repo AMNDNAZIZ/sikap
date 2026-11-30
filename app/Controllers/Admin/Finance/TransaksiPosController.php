@@ -39,21 +39,10 @@ class TransaksiPosController extends BaseController
             // Rekonsiliasi integritas data sinkronisasi pos
             $this->reconcilePosSync((int) $pos['id']);
 
-            $masuk = $db->table('fin_transaksi_pos')
-                ->where('pos_bayar_id', $pos['id'])
-                ->where('tipe', 'masuk')
-                ->selectSum('jumlah')
-                ->get()
-                ->getRowArray()['jumlah'] ?? 0;
-
-            $keluar = $db->table('fin_transaksi_pos')
-                ->where('pos_bayar_id', $pos['id'])
-                ->where('tipe', 'keluar')
-                ->selectSum('jumlah')
-                ->get()
-                ->getRowArray()['jumlah'] ?? 0;
-
-            $saldo = (float) $masuk - (float) $keluar;
+            $summary = $this->getPosSummary((int) $pos['id']);
+            $masuk   = $summary['masuk'];
+            $keluar  = $summary['keluar'];
+            $saldo   = $summary['saldo'];
 
             // Hitung pembayaran siswa yang belum disinkron
             $jenisIds = $this->jenisBayarModel->where('pos_bayar_id', $pos['id'])->findColumn('id') ?: [0];
@@ -317,143 +306,131 @@ class TransaksiPosController extends BaseController
             return redirect()->to(base_url('admin/finance/transaksi-pos'))->with('error', 'Pos Bayar tidak ditemukan.');
         }
 
-        $academicYearModel = new AcademicYearModel();
-        $semuaTahunAjaran  = $academicYearModel->orderBy('id', 'DESC')->findAll();
-        $activeYear        = $academicYearModel->getActiveYear();
-
-        $tahunAjaranId = (int) ($this->request->getGet('tahun_ajaran_id') ?: ($activeYear['id'] ?? ($semuaTahunAjaran[0]['id'] ?? 0)));
-        $filterBulan   = $this->request->getGet('bulan');
-        $filterBulan   = ($filterBulan !== null && $filterBulan !== '') ? (int) $filterBulan : '';
-        $start         = trim((string) $this->request->getGet('start'));
-        $end           = trim((string) $this->request->getGet('end'));
-        $search        = trim((string) $this->request->getGet('search'));
-        $tipe          = trim((string) $this->request->getGet('tipe'));
-
-        $bulanList = [
-            ['value' => 7, 'label' => 'Juli'],
-            ['value' => 8, 'label' => 'Agustus'],
-            ['value' => 9, 'label' => 'September'],
-            ['value' => 10, 'label' => 'Oktober'],
-            ['value' => 11, 'label' => 'November'],
-            ['value' => 12, 'label' => 'Desember'],
-            ['value' => 1, 'label' => 'Januari'],
-            ['value' => 2, 'label' => 'Februari'],
-            ['value' => 3, 'label' => 'Maret'],
-            ['value' => 4, 'label' => 'April'],
-            ['value' => 5, 'label' => 'Mei'],
-            ['value' => 6, 'label' => 'Juni'],
-        ];
+        // Rekonsiliasi integritas data sinkronisasi pos
+        $this->reconcilePosSync($posId);
 
         $db = \Config\Database::connect();
 
-        // Cari tanggal rentang tahun ajaran terpilih
-        $selectedTA = null;
-        foreach ($semuaTahunAjaran as $ta) {
-            if ((int) $ta['id'] === $tahunAjaranId) {
-                $selectedTA = $ta;
-                break;
-            }
+        // 1. Ringkasan Keseluruhan POS (Lifetime Summary) - Sesuai getPosSummary($posId) di aplikasi bayaran
+        $summary = $this->getPosSummary($posId);
+
+        // 2. Tahun Ajaran (Digunakan untuk acuan Ringkasan Bulanan)
+        $academicYearModel = new AcademicYearModel();
+        $semuaTahunAjaran  = $academicYearModel->orderBy('id', 'DESC')->findAll();
+        $tahunAjaranId     = $this->request->getGet('tahun_ajaran_id');
+
+        if ($tahunAjaranId) {
+            $tahunTerpilih = $academicYearModel->find($tahunAjaranId);
+        } else {
+            $tahunTerpilih = $academicYearModel->where('is_active', 1)->first() ?? ($semuaTahunAjaran[0] ?? null);
+            $tahunAjaranId = $tahunTerpilih['id'] ?? null;
         }
 
-        $taStart = !empty($selectedTA['start_date']) ? $selectedTA['start_date'] : null;
-        $taEnd   = !empty($selectedTA['end_date']) ? $selectedTA['end_date'] : null;
+        // Ambil tahun dari format "2024/2025"
+        $taName = $tahunTerpilih['year'] ?? ($tahunTerpilih['nama'] ?? '');
+        $parts  = explode('/', $taName);
+        if (count($parts) === 2) {
+            $tahunAwal  = (int) trim($parts[0]);
+            $tahunAkhir = (int) trim($parts[1]);
+        } else {
+            $tahunAwal  = (int) date('Y');
+            $tahunAkhir = $tahunAwal + 1;
+        }
 
-        // Query transaksi
-        $builder = $db->table('fin_transaksi_pos tp')
+        $bulanListAkademik = [
+            ['nama' => 'Juli',      'bulan' => '07', 'tahun' => $tahunAwal],
+            ['nama' => 'Agustus',   'bulan' => '08', 'tahun' => $tahunAwal],
+            ['nama' => 'September', 'bulan' => '09', 'tahun' => $tahunAwal],
+            ['nama' => 'Oktober',   'bulan' => '10', 'tahun' => $tahunAwal],
+            ['nama' => 'November',  'bulan' => '11', 'tahun' => $tahunAwal],
+            ['nama' => 'Desember',  'bulan' => '12', 'tahun' => $tahunAwal],
+            ['nama' => 'Januari',   'bulan' => '01', 'tahun' => $tahunAkhir],
+            ['nama' => 'Februari',  'bulan' => '02', 'tahun' => $tahunAkhir],
+            ['nama' => 'Maret',     'bulan' => '03', 'tahun' => $tahunAkhir],
+            ['nama' => 'April',     'bulan' => '04', 'tahun' => $tahunAkhir],
+            ['nama' => 'Mei',       'bulan' => '05', 'tahun' => $tahunAkhir],
+            ['nama' => 'Juni',      'bulan' => '06', 'tahun' => $tahunAkhir],
+        ];
+
+        // Ambil filter request
+        $filterBulan = trim((string) $this->request->getGet('bulan'));
+        $start       = trim((string) $this->request->getGet('start'));
+        $end         = trim((string) $this->request->getGet('end'));
+        $search      = trim((string) $this->request->getGet('search'));
+        $tipe        = trim((string) $this->request->getGet('tipe'));
+
+        // Jika filter bulan dipilih (format YYYY-MM), override start & end persis seperti bayaran
+        if (!empty($filterBulan)) {
+            $start = $filterBulan . '-01';
+            $end   = date('Y-m-t', strtotime($start));
+        }
+
+        // 3. Ringkasan bulanan (sesuai rentang tahun ajaran Juli s.d. Juni)
+        $startAjaran = "$tahunAwal-07-01";
+        $endAjaran   = "$tahunAkhir-06-30";
+
+        $ringkasanQuery = $db->table('fin_transaksi_pos')
+            ->select("
+                DATE_FORMAT(tanggal, '%Y-%m') AS bulan_tahun,
+                SUM(IF(tipe='masuk', jumlah, 0)) AS total_masuk,
+                SUM(IF(tipe='keluar', jumlah, 0)) AS total_keluar
+            ", false)
+            ->where('pos_bayar_id', $posId)
+            ->where('tanggal >=', $startAjaran)
+            ->where('tanggal <=', $endAjaran)
+            ->groupBy("DATE_FORMAT(tanggal, '%Y-%m')")
+            ->get()
+            ->getResultArray();
+
+        $ringkasanMap = [];
+        foreach ($ringkasanQuery as $r) {
+            $ringkasanMap[$r['bulan_tahun']] = $r;
+        }
+
+        $ringkasanBulanan = [];
+        $bulanList = []; // dropdown
+        foreach ($bulanListAkademik as $bln) {
+            $bt = $bln['tahun'] . '-' . $bln['bulan'];
+            $ringkasanBulanan[] = [
+                'nama_bulan'  => $bln['nama'] . ' ' . $bln['tahun'],
+                'bulan_tahun' => $bt,
+                'total_masuk' => (float) ($ringkasanMap[$bt]['total_masuk'] ?? 0),
+                'total_keluar'=> (float) ($ringkasanMap[$bt]['total_keluar'] ?? 0),
+            ];
+            $bulanList[] = [
+                'value' => $bt,
+                'label' => $bln['nama'] . ' ' . $bln['tahun'],
+            ];
+        }
+
+        // 4. Saldo Berjalan Kumulatif (Kronologis ASC) - persis seperti bayaran
+        $saldoQuery = $db->table('fin_transaksi_pos')->where('pos_bayar_id', $posId);
+        if ($start !== '')  $saldoQuery->where('tanggal >=', $start);
+        if ($end !== '')    $saldoQuery->where('tanggal <=', $end);
+        if ($search !== '') $saldoQuery->like('keterangan', $search);
+        if (in_array($tipe, ['masuk', 'keluar'], true)) $saldoQuery->where('tipe', $tipe);
+
+        $semuaTransaksi = $saldoQuery->orderBy('tanggal', 'asc')->orderBy('id', 'asc')->get()->getResultArray();
+
+        $saldoBerjalan = 0;
+        $saldoList = [];
+        foreach ($semuaTransaksi as $t) {
+            $jumlah = (float) $t['jumlah'];
+            $saldoBerjalan += ($t['tipe'] === 'masuk') ? $jumlah : -$jumlah;
+            $saldoList[$t['id']] = $saldoBerjalan;
+        }
+
+        // 5. Transaksi untuk tampilan tabel (DESC) - persis seperti bayaran
+        $transaksiQuery = $db->table('fin_transaksi_pos tp')
             ->select('tp.*, tp.sinkron_id as sinkronisasi, u.fullname as petugas_name')
             ->join('users u', 'u.id = tp.created_by', 'left')
             ->where('tp.pos_bayar_id', $posId);
+        if ($start !== '')  $transaksiQuery->where('tp.tanggal >=', $start);
+        if ($end !== '')    $transaksiQuery->where('tp.tanggal <=', $end);
+        if ($search !== '') $transaksiQuery->like('tp.keterangan', $search);
+        if (in_array($tipe, ['masuk', 'keluar'], true)) $transaksiQuery->where('tp.tipe', $tipe);
 
-        if ($start !== '') {
-            $builder->where('tp.tanggal >=', $start);
-        } elseif ($taStart && $filterBulan === '') {
-            $builder->where('tp.tanggal >=', $taStart);
-        }
-
-        if ($end !== '') {
-            $builder->where('tp.tanggal <=', $end);
-        } elseif ($taEnd && $filterBulan === '') {
-            $builder->where('tp.tanggal <=', $taEnd);
-        }
-
-        if ($filterBulan !== '') {
-            $builder->where('MONTH(tp.tanggal)', (int) $filterBulan);
-            if ($selectedTA && !empty($selectedTA['year'])) {
-                $years = explode('/', $selectedTA['year']);
-                if (count($years) === 2) {
-                    $calYear = ((int) $filterBulan >= 7) ? trim($years[0]) : trim($years[1]);
-                    $builder->where('YEAR(tp.tanggal)', (int) $calYear);
-                }
-            }
-        }
-
-        if ($search !== '') {
-            $builder->like('tp.keterangan', $search);
-        }
-
-        if (in_array($tipe, ['masuk', 'keluar'], true)) {
-            $builder->where('tp.tipe', $tipe);
-        }
-
-        $transaksi = $builder->orderBy('tp.tanggal', 'DESC')->orderBy('tp.id', 'DESC')->get()->getResultArray();
-
-        $totalMasuk = 0;
-        $totalKeluar = 0;
-        foreach ($transaksi as $row) {
-            if ($row['tipe'] === 'masuk') {
-                $totalMasuk += (float) $row['jumlah'];
-            } else {
-                $totalKeluar += (float) $row['jumlah'];
-            }
-        }
-
-        // Hitung Saldo Kumulatif Kronologis
-        $saldoList = [];
-        $runningBalance = 0;
-        $chronological = array_reverse($transaksi);
-        foreach ($chronological as $item) {
-            if ($item['tipe'] === 'masuk') {
-                $runningBalance += (float) $item['jumlah'];
-            } else {
-                $runningBalance -= (float) $item['jumlah'];
-            }
-            $saldoList[$item['id']] = $runningBalance;
-        }
-
-        // Hitung Ringkasan Bulanan untuk tahun ajaran terpilih
-        $ringkasanBulanan = [];
-        if ($selectedTA && !empty($selectedTA['year'])) {
-            $years = explode('/', $selectedTA['year']);
-            $y1 = trim($years[0] ?? date('Y'));
-            $y2 = trim($years[1] ?? (string) ((int) $y1 + 1));
-
-            foreach ($bulanList as $bl) {
-                $m = $bl['value'];
-                $calYear = ($m >= 7) ? (int) $y1 : (int) $y2;
-
-                $bRow = $db->table('fin_transaksi_pos')
-                    ->select("
-                        SUM(CASE WHEN tipe = 'masuk' THEN jumlah ELSE 0 END) as masuk,
-                        SUM(CASE WHEN tipe = 'keluar' THEN jumlah ELSE 0 END) as keluar
-                    ", false)
-                    ->where('pos_bayar_id', $posId)
-                    ->where('MONTH(tanggal)', $m)
-                    ->where('YEAR(tanggal)', $calYear)
-                    ->get()
-                    ->getRowArray();
-
-                $mMasuk = (float) ($bRow['masuk'] ?? 0);
-                $mKeluar = (float) ($bRow['keluar'] ?? 0);
-
-                if ($mMasuk > 0 || $mKeluar > 0 || $filterBulan === $m) {
-                    $ringkasanBulanan[] = [
-                        'nama_bulan'   => $bl['label'] . ' ' . $calYear,
-                        'total_masuk'  => $mMasuk,
-                        'total_keluar' => $mKeluar,
-                    ];
-                }
-            }
-        }
+        $transaksi = $transaksiQuery->orderBy('tp.tanggal', 'desc')->orderBy('tp.id', 'desc')->get()->getResultArray();
 
         $isBulanan = $db->table('fin_jenis_bayar')->where('pos_bayar_id', $pos['id'])->where('tipe', 'bulanan')->countAllResults() > 0;
         $isBebas   = $db->table('fin_jenis_bayar')->where('pos_bayar_id', $pos['id'])->where('tipe', 'bebas')->countAllResults() > 0;
@@ -467,22 +444,13 @@ class TransaksiPosController extends BaseController
             $canManage = true;
         }
 
-        $summary = [
-            'masuk'  => $totalMasuk,
-            'keluar' => $totalKeluar,
-            'saldo'  => $totalMasuk - $totalKeluar,
-        ];
-
         return view('admin/finance/transaksi_pos/detail', [
             'title'            => 'Riwayat Transaksi Pos: ' . $pos['nama_pos'],
             'pos'              => $pos,
+            'summary'          => $summary,
             'transaksi'        => $transaksi,
             'list'             => $transaksi,
             'saldoList'        => $saldoList,
-            'summary'          => $summary,
-            'totalMasuk'       => $totalMasuk,
-            'totalKeluar'      => $totalKeluar,
-            'saldo'            => $totalMasuk - $totalKeluar,
             'semuaTahunAjaran' => $semuaTahunAjaran,
             'tahunAjaranId'    => $tahunAjaranId,
             'bulanList'        => $bulanList,
@@ -598,6 +566,75 @@ class TransaksiPosController extends BaseController
         ]);
 
         return redirect()->back()->with('success', 'Pemasukan kas manual berhasil dicatat.');
+    }
+
+    public function edit($id)
+    {
+        require_permission('finance.cashflow', base_url('dashboard'));
+
+        $id = (int) $id;
+        $trx = $this->trxModel->find($id);
+        if (!$trx) {
+            return redirect()->back()->with('error', 'Data transaksi kas tidak ditemukan.');
+        }
+
+        // Transaksi hasil sinkronisasi loket kasir tidak boleh diedit secara manual
+        if (!empty($trx['sinkron_id'])) {
+            return redirect()->back()->with('error', 'Transaksi otomatis hasil sinkronisasi pembayaran siswa tidak dapat diedit langsung.');
+        }
+
+        $pos = $this->posModel->find($trx['pos_bayar_id']);
+        if (!$pos) {
+            return redirect()->back()->with('error', 'Pos Bayar tidak ditemukan.');
+        }
+
+        return view('admin/finance/transaksi_pos/edit', [
+            'title'     => 'Edit Transaksi Kas: ' . $pos['nama_pos'],
+            'transaksi' => $trx,
+            'pos'       => $pos,
+        ]);
+    }
+
+    public function update($id)
+    {
+        if (is_finance_readonly()) {
+            return redirect()->back()->with('error', 'Akses ditolak. Akun Anda berstatus Read-Only.');
+        }
+
+        $id = (int) $id;
+        $trx = $this->trxModel->find($id);
+        if (!$trx) {
+            return redirect()->back()->with('error', 'Data transaksi tidak ditemukan.');
+        }
+
+        if (!empty($trx['sinkron_id'])) {
+            return redirect()->back()->with('error', 'Transaksi hasil sinkronisasi tidak dapat diedit langsung.');
+        }
+
+        $posId      = (int) $this->request->getPost('pos_bayar_id');
+        $rawJml     = preg_replace('/[^0-9]/', '', (string) ($this->request->getPost('jumlah') ?? '0'));
+        $jumlah     = (float) $rawJml;
+        $tanggal    = trim((string) ($this->request->getPost('tanggal') ?? date('Y-m-d')));
+        $keterangan = trim(strip_tags((string) $this->request->getPost('keterangan')));
+
+        if ($jumlah <= 0 || $keterangan === '') {
+            return redirect()->back()->with('error', 'Nominal dan Keterangan wajib diisi.');
+        }
+
+        $this->trxModel->update($id, [
+            'tanggal'    => $tanggal,
+            'jumlah'     => $jumlah,
+            'keterangan' => $keterangan,
+        ]);
+
+        audit_log('finance_pos_update_trx', 'fin_transaksi_pos', (string) $id, $trx, [
+            'tanggal'    => $tanggal,
+            'jumlah'     => $jumlah,
+            'keterangan' => $keterangan,
+        ]);
+
+        return redirect()->to(base_url("admin/finance/transaksi-pos/detail/{$posId}"))
+            ->with('success', 'Transaksi kas berhasil diperbarui.');
     }
 
     public function delete($id)
@@ -720,5 +757,33 @@ class TransaksiPosController extends BaseController
         $writer = new Xlsx($spreadsheet);
         $writer->save('php://output');
         exit;
+    }
+
+    /**
+     * Menghitung total pemasukan, pengeluaran, dan saldo kumulatif sepanjang waktu (lifetime) untuk suatu Pos Bayar.
+     * Identik 100% dengan getPosSummary($posId) di aplikasi sumber bayaran.
+     */
+    private function getPosSummary(int $posId): array
+    {
+        $db = \Config\Database::connect();
+        $masuk = $db->table('fin_transaksi_pos')
+            ->where('pos_bayar_id', $posId)
+            ->where('tipe', 'masuk')
+            ->selectSum('jumlah')
+            ->get()
+            ->getRowArray()['jumlah'] ?? 0;
+
+        $keluar = $db->table('fin_transaksi_pos')
+            ->where('pos_bayar_id', $posId)
+            ->where('tipe', 'keluar')
+            ->selectSum('jumlah')
+            ->get()
+            ->getRowArray()['jumlah'] ?? 0;
+
+        return [
+            'masuk'  => (float) $masuk,
+            'keluar' => (float) $keluar,
+            'saldo'  => (float) $masuk - (float) $keluar,
+        ];
     }
 }
