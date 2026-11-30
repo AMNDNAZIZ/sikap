@@ -418,6 +418,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->get('settings/payment', 'SettingsController::payment', ['filter' => 'privateschool']);
     $routes->post('settings/payment/save', 'SettingsController::savePayment', ['filter' => 'privateschool']);
     $routes->post('settings/payment/test', 'SettingsController::testPayment', ['filter' => 'privateschool']);
+    $routes->post('settings/payment/test-wa', 'SettingsController::testWaSend', ['filter' => 'privateschool']);
 
     // Cache CBT Settings (Admin Only)
     $routes->get('settings/session', 'SessionSettings::index', $auth1);
@@ -1236,10 +1237,13 @@ $routes->group('admin/finance', ['filter' => ['auth:1,2,7', 'privateschool'], 'n
     $routes->post('pembayaran/kirim-wa-bukti', 'PembayaranController::kirimWaBukti');
     $routes->get('pembayaran/search-siswa', 'PembayaranController::searchSiswa');
 
-    // Pengaturan Notifikasi & Gateway WhatsApp
-    $routes->get('wa-settings', 'WaSettingsController::index');
-    $routes->post('wa-settings/save', 'WaSettingsController::save');
-    $routes->post('wa-settings/test-send', 'WaSettingsController::testSend');
+    // Pengaturan Notifikasi & Gateway WhatsApp (Redirect ke /admin/settings/payment untuk menghindari dualisme)
+    $routes->get('wa-settings', function () {
+        return redirect()->to(base_url('admin/settings/payment'));
+    });
+    $routes->post('wa-settings/save', function () {
+        return redirect()->to(base_url('admin/settings/payment'));
+    });
 
     // Pos Pembayaran
     $routes->get('pos-bayar', 'PosBayarController::index');

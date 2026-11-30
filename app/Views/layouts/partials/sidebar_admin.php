@@ -14,6 +14,9 @@
     </li>
 
     <?php
+    if (!function_exists('can_access_finance')) {
+        helper(['finance', 'authorization']);
+    }
     $inDataInduk   = url_is('admin/school*') || url_is('admin/academic-year*') || url_is('admin/holidays*') || url_is('admin/subjects*') || url_is('admin/ekskul*');
     $inKesiswaan   = (url_is('admin/students*') && !url_is('admin/student-map*')) || url_is('admin/classes*') || url_is('admin/active-classes*') || url_is('admin/placement*') || url_is('admin/promotions*') || url_is('admin/student-records*') || url_is('admin/student-mutation*') || url_is('admin/student-map*') || url_is('admin/alumni*');
     $inKepegawaian = url_is('admin/teachers*') || url_is('admin/teachingassignments*') || url_is('admin/dapodik*');
@@ -319,7 +322,6 @@
           <li><a class="nav-link <?= url_is('admin/finance/kasbon*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/kasbon') ?>"><i class="bi bi-person-lines-fill me-1"></i> <span class="label">Kasbon &amp; Utang Pegawai</span></a></li>
           <li><a class="nav-link <?= (url_is('admin/finance/laporan*') || url_is('admin/finance/laporan-lain*')) ? 'active' : '' ?>" href="<?= base_url('admin/finance/laporan') ?>"><i class="bi bi-file-earmark-bar-graph me-1"></i> <span class="label">Pusat Laporan Keuangan</span></a></li>
           <?php if (function_exists('can_manage_finance_all') && can_manage_finance_all()): ?>
-            <li><a class="nav-link <?= url_is('admin/finance/wa-settings*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/wa-settings') ?>"><i class="bi bi-whatsapp me-1 text-success"></i> <span class="label">Notifikasi &amp; Gateway WA</span></a></li>
             <li><a class="nav-link <?= url_is('admin/finance/migrator*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/migrator') ?>"><i class="bi bi-database-up me-1"></i> <span class="label">Migrator Data (Opsional)</span></a></li>
           <?php endif; ?>
         </ul>
@@ -404,8 +406,8 @@
           <li><a class="nav-link <?= url_is('admin/audit-logs*') ? 'active' : '' ?>" href="<?= base_url('admin/audit-logs') ?>"><i class="bi bi-fingerprint me-1"></i> <span class="label">Log Aktivitas</span></a></li>
           <li><a class="nav-link <?= url_is('profile*') ? 'active' : '' ?>" href="<?= base_url('profile') ?>"><i class="bi bi-person-gear me-1"></i> <span class="label">Pengaturan Profil</span></a></li>
           <li><a class="nav-link <?= url_is('admin/settings/session*') ? 'active' : '' ?>" href="<?= base_url('admin/settings/session') ?>"><i class="bi bi-hdd-network me-1"></i> <span class="label">Cache &amp; Sesi CBT</span></a></li>
-          <?php if (is_school_swasta()): ?>
-          <li><a class="nav-link <?= url_is('admin/settings/payment*') ? 'active' : '' ?>" href="<?= base_url('admin/settings/payment') ?>"><i class="bi bi-credit-card me-1"></i> <span class="label">Integrasi Pembayaran</span></a></li>
+          <?php if (is_school_swasta() && (function_exists('can_manage_finance_all') ? can_manage_finance_all() : true)): ?>
+          <li><a class="nav-link <?= url_is('admin/settings/payment*') ? 'active' : '' ?>" href="<?= base_url('admin/settings/payment') ?>"><i class="bi bi-wallet2 me-1 text-success"></i> <span class="label">Pengaturan Pembayaran &amp; WA</span></a></li>
           <?php endif; ?>
           <li>
             <a class="nav-link d-flex align-items-center justify-content-between <?= url_is('admin/updater*') ? 'active' : '' ?>" href="<?= base_url('admin/updater') ?>">

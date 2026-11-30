@@ -188,6 +188,37 @@ class SettingsController extends BaseController
      */
     public function payment()
     {
+        helper(['finance', 'authorization']);
+        $schoolName = (string) ($this->settingsModel->getValue('school_name') ?: 'ESPATA School');
+        $kontak     = (string) ($this->settingsModel->getValue('finance_info_call_center') ?: $this->settingsModel->getValue('school_phone') ?: '0812-3456-7890');
+
+        $tplTagihan = (string) ($this->settingsModel->getValue('finance_wa_template') ?: finance_default_wa_tagihan_template());
+        $tplBayar   = (string) ($this->settingsModel->getValue('finance_wa_template_pembayaran') ?: finance_default_wa_pembayaran_template());
+
+        $previewDataTagihan = [
+            'nama_sekolah'   => $schoolName,
+            'nama'           => 'Ahmad Budi Santoso',
+            'nis'            => '2024001',
+            'kelas'          => 'VII-A',
+            'bulan'          => 'November',
+            'rincian'        => "- SPP Bulanan (November): Rp 250.000\n- Buku & Modul: Rp 150.000",
+            'total'          => 400000,
+            'no_hp_sekolah'  => $kontak,
+        ];
+
+        $previewDataPembayaran = [
+            'nama_sekolah'   => $schoolName,
+            'nama'           => 'Ahmad Budi Santoso',
+            'nis'            => '2024001',
+            'kelas'          => 'VII-A',
+            'tanggal_bayar'  => date('d-m-Y'),
+            'rincian_bayar'  => "- SPP Bulanan (November): Rp 250.000 (Lunas)\n- Angsuran DSP: Rp 500.000",
+            'total_bayar'    => 750000,
+            'sisa_tagihan'   => 1200000,
+            'nama_kasir'     => session('user')['fullname'] ?? 'Bendahara Sekolah',
+            'no_hp_sekolah'  => $kontak,
+        ];
+
         $data = [
             'title'                      => 'Pengaturan & Integrasi Pembayaran',
             'payment_source_mode'        => $this->settingsModel->getValue('payment_source_mode') ?? 'internal',
@@ -200,8 +231,12 @@ class SettingsController extends BaseController
             'finance_info_call_center'   => $this->settingsModel->getValue('finance_info_call_center') ?? '',
             'finance_wa_token'           => $this->settingsModel->getValue('finance_wa_token') ?? '',
             'finance_wa_sender'          => $this->settingsModel->getValue('finance_wa_sender') ?? '',
-            'finance_wa_template'        => $this->settingsModel->getValue('finance_wa_template') ?? '',
-            'finance_wa_template_pembayaran' => $this->settingsModel->getValue('finance_wa_template_pembayaran') ?? '',
+            'finance_wa_template'        => $tplTagihan,
+            'finance_wa_template_pembayaran' => $tplBayar,
+            'schoolName'                 => $schoolName,
+            'kontak'                     => $kontak,
+            'previewDataTagihan'         => $previewDataTagihan,
+            'previewDataPembayaran'      => $previewDataPembayaran,
         ];
 
         return view('admin/settings/payment', $data);
@@ -311,6 +346,80 @@ class SettingsController extends BaseController
                 'message' => 'Gagal terhubung ke URL pembayaran: ' . $e->getMessage()
             ]);
         }
+    }
+
+    /**
+     * Uji coba kirim pesan WhatsApp via Fonnte Gateway dari halaman Pengaturan
+     */
+    public function testWaSend()
+    {
+        helper(['finance', 'authorization']);
+        if (!can_manage_finance_all()) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'success' => false,
+                'message' => 'Akses ditolak. Hanya Staf Utama / Admin Keuangan yang berhak melakukan tes pengiriman.',
+            ]);
+        }
+
+        $targetPhone = trim((string) $this->request->getPost('target_phone'));
+        $tipe        = trim((string) $this->request->getPost('tipe')); // 'tagihan' | 'pembayaran'
+        $customToken = trim((string) $this->request->getPost('token'));
+
+        if (empty($targetPhone)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Nomor WhatsApp tujuan wajib diisi.',
+            ]);
+        }
+
+        $schoolName = (string) ($this->settingsModel->getValue('school_name') ?: 'ESPATA School');
+        $kontak     = (string) ($this->settingsModel->getValue('finance_info_call_center') ?: $this->settingsModel->getValue('school_phone') ?: '-');
+
+        if ($tipe === 'pembayaran') {
+            $message = finance_build_wa_pembayaran_message([
+                'nama_sekolah'  => $schoolName,
+                'nama'          => 'Penerima Uji Coba',
+                'nis'           => 'SIMULASI-001',
+                'kelas'         => 'Kelas Simulasi',
+                'tanggal_bayar' => date('d-m-Y H:i'),
+                'rincian_bayar' => "- [UJI COBA] SPP Bulanan: Rp 200.000 (LUNAS)",
+                'total_bayar'   => 200000,
+                'sisa_tagihan'  => 0,
+                'nama_kasir'    => session('user')['fullname'] ?? 'Tester Sistem',
+                'no_hp_sekolah' => $kontak,
+            ]);
+        } else {
+            $message = finance_build_wa_tagihan_message([
+                'nama_sekolah'  => $schoolName,
+                'nama'          => 'Penerima Uji Coba',
+                'nis'           => 'SIMULASI-001',
+                'kelas'         => 'Kelas Simulasi',
+                'bulan'         => finance_month_name((int) date('n')),
+                'rincian'       => "- [UJI COBA] SPP Bulanan: Rp 200.000\n- [UJI COBA] Biaya Seragam: Rp 150.000",
+                'total'         => 350000,
+                'no_hp_sekolah' => $kontak,
+            ]);
+        }
+
+        $tokenToUse  = !empty($customToken) ? $customToken : (string) get_setting('finance_wa_token', '');
+        $senderToUse = (string) get_setting('finance_wa_sender', '');
+        $gateway     = new \App\Libraries\FinanceWaGateway($tokenToUse, $senderToUse);
+        $res         = $gateway->send($targetPhone, $message);
+
+        if ($res['status']) {
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => "Pesan uji coba ({$tipe}) berhasil dikirim ke {$targetPhone}!",
+                'detail'  => $res,
+                'pesan'   => $message,
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'success' => false,
+            'message' => $res['message'] ?? 'Gagal mengirim pesan WhatsApp via Fonnte.',
+            'detail'  => $res,
+        ]);
     }
 }
 

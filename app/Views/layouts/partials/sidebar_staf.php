@@ -14,10 +14,14 @@
     </li>
 
     <?php
+    if (!function_exists('can_access_finance')) {
+        helper(['finance', 'authorization']);
+    }
     $inTataUsaha   = url_is('admin/tata-usaha*') || url_is('admin/surat-masuk*') || url_is('admin/surat-keluar*') || url_is('admin/agenda-surat*') || url_is('admin/buku-tamu*') || url_is('admin/settings/kop-surat*');
     $inKesiswaan   = (url_is('admin/students*') && !url_is('admin/student-map*')) || url_is('admin/classes*') || url_is('admin/active-classes*') || url_is('admin/placement*') || url_is('admin/promotions*') || url_is('admin/student-records*') || url_is('admin/student-mutation*') || url_is('admin/alumni*');
     $inKepegawaian = url_is('admin/teachers*') || url_is('admin/teachingassignments*') || url_is('admin/dapodik*') || url_is('admin/teacher-attendance*') || url_is('admin/ekskul-absensi*');
     $inDataInduk   = url_is('admin/school*') || url_is('admin/academic-year*') || url_is('admin/holidays*') || url_is('admin/subjects*') || url_is('admin/mapel-master*');
+    $inKeuangan    = url_is('admin/finance*');
     ?>
 
     <!-- ══ TATA USAHA & PERSURATAN ══ -->
@@ -113,6 +117,38 @@
       </div>
     </li>
 
+    <?php if (function_exists('can_access_finance') ? can_access_finance() : is_school_swasta()): ?>
+    <!-- ══ KEUANGAN & PEMBAYARAN SPP (KHUSUS SEKOLAH SWASTA) ══ -->
+    <li class="sidebar-category-header">
+      <span class="label">Keuangan &amp; SPP</span>
+    </li>
+
+    <li class="nav-item">
+      <a class="nav-link d-flex align-items-center" data-bs-toggle="collapse" href="#menuKeuanganStaf"
+        role="button" aria-expanded="<?= $inKeuangan ? 'true' : 'false' ?>" title="Keuangan & Pembayaran">
+        <i class="bi bi-wallet2 text-success"></i> <span class="label">Keuangan &amp; SPP</span>
+        <i class="bi bi-chevron-down chevron label ms-auto"></i>
+      </a>
+      <div class="collapse <?= $inKeuangan ? 'show' : '' ?>" id="menuKeuanganStaf">
+        <ul class="nav flex-column ms-3">
+          <li><a class="nav-link <?= url_is('admin/finance/dashboard*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/dashboard') ?>"><i class="bi bi-speedometer2 me-1"></i> <span class="label">Dashboard Keuangan</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/finance/pembayaran*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/pembayaran') ?>"><i class="bi bi-cash-coin me-1"></i> <span class="label">Kasir Loket Pembayaran</span></a></li>
+          <?php if (function_exists('can_manage_finance_all') && can_manage_finance_all()): ?>
+            <li><a class="nav-link <?= url_is('admin/finance/tagihan*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/tagihan') ?>"><i class="bi bi-receipt-cutoff me-1"></i> <span class="label">Atur Tarif &amp; Tagihan</span></a></li>
+            <li><a class="nav-link <?= url_is('admin/finance/pos-bayar*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/pos-bayar') ?>"><i class="bi bi-tags me-1"></i> <span class="label">Pos Pembayaran</span></a></li>
+            <li><a class="nav-link <?= url_is('admin/finance/jenis-bayar*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/jenis-bayar') ?>"><i class="bi bi-bookmark-star me-1"></i> <span class="label">Jenis Bayar &amp; Tarif</span></a></li>
+          <?php endif; ?>
+          <li><a class="nav-link <?= url_is('admin/finance/transaksi-pos*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/transaksi-pos') ?>"><i class="bi bi-arrow-left-right me-1"></i> <span class="label">Arus Kas Pos</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/finance/kasbon*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/kasbon') ?>"><i class="bi bi-person-lines-fill me-1"></i> <span class="label">Kasbon &amp; Utang Pegawai</span></a></li>
+          <li><a class="nav-link <?= (url_is('admin/finance/laporan*') || url_is('admin/finance/laporan-lain*')) ? 'active' : '' ?>" href="<?= base_url('admin/finance/laporan') ?>"><i class="bi bi-file-earmark-bar-graph me-1"></i> <span class="label">Pusat Laporan Keuangan</span></a></li>
+          <?php if (function_exists('can_manage_finance_all') && can_manage_finance_all()): ?>
+            <li><a class="nav-link <?= url_is('admin/finance/migrator*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/migrator') ?>"><i class="bi bi-database-up me-1"></i> <span class="label">Migrator Data (Opsional)</span></a></li>
+          <?php endif; ?>
+        </ul>
+      </div>
+    </li>
+    <?php endif; ?>
+
     <!-- ══ PUSTAKA & KOMUNIKASI ══ -->
     <li class="sidebar-category-header">
       <span class="label">Lainnya</span>
@@ -134,7 +170,7 @@
     <!-- ══ MENU TAMBAHAN (DARI ROLE PERMISSION) ══ -->
     <?php
       $extraMenusStaf = \App\Libraries\MenuRegistry::getUserMenu();
-      $stafHandledGroups = ['tata_usaha', 'kesiswaan', 'kepegawaian', 'akademik', 'ebook'];
+      $stafHandledGroups = ['tata_usaha', 'kesiswaan', 'kepegawaian', 'akademik', 'ebook', 'finance'];
       $hasExtraStaf = false;
       foreach ($extraMenusStaf as $gKey => $gData) {
           if (!in_array($gKey, $stafHandledGroups) && !empty($gData['items'])) {

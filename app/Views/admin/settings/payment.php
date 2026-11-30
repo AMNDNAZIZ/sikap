@@ -121,40 +121,160 @@
                     </div>
                 </div>
 
-                <!-- 3. Gateway WhatsApp Fonnte & Notifikasi Tunggakan -->
+                <!-- 3. Gateway WhatsApp Fonnte & Template Pesan Dinamis -->
                 <div class="card border-0 shadow-sm rounded-4 mb-4">
-                    <div class="card-header bg-white py-3 fw-bold d-flex justify-content-between align-items-center">
-                        <div>
-                            <i class="bi bi-whatsapp me-2 text-success"></i>Gateway WhatsApp Fonnte &amp; Template Pesan
+                    <div class="card-header bg-white py-3 fw-bold d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-whatsapp me-1 text-success fs-5"></i>
+                            <span class="fs-6">Gateway WhatsApp Fonnte &amp; Template Pesan</span>
+                            <?php if (!empty($finance_wa_token)): ?>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 ms-1">
+                                    <i class="bi bi-check-circle-fill me-1"></i>Terkonfigurasi
+                                </span>
+                            <?php else: ?>
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 ms-1">
+                                    <i class="bi bi-exclamation-circle-fill me-1"></i>Belum Ada Token
+                                </span>
+                            <?php endif; ?>
                         </div>
                         <div>
-                            <a href="<?= base_url('admin/finance/wa-settings') ?>" class="btn btn-outline-success btn-sm rounded-pill">
-                                <i class="bi bi-sliders me-1"></i> Buka Editor Notifikasi Lengkap
-                            </a>
+                            <button type="button" class="btn btn-outline-success btn-sm rounded-pill fw-semibold"
+                                data-bs-toggle="modal" data-bs-target="#modalTestSend" <?= empty($finance_wa_token) ? 'disabled title="Simpan token terlebih dahulu"' : '' ?>>
+                                <i class="bi bi-send-check me-1"></i> Uji Coba Kirim Pesan (Test Send)
+                            </button>
                         </div>
                     </div>
                     <div class="card-body p-4">
-                        <div class="row g-3 mb-3">
+                        <p class="text-muted small mb-3">
+                            ESPATA menggunakan integrasi REST API resmi <strong>Fonnte</strong> untuk mengirimkan notifikasi tagihan dan kuitansi pembayaran langsung ke nomor WhatsApp wali murid.
+                        </p>
+
+                        <div class="row g-3 mb-4">
                             <div class="col-md-7">
-                                <label class="form-label fw-bold">Token Fonnte API</label>
-                                <input type="text" name="finance_wa_token" class="form-control font-monospace" value="<?= esc($finance_wa_token) ?>" placeholder="Token dari dashboard Fonnte">
+                                <label class="form-label fw-bold small text-muted">
+                                    Token Fonnte API <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-key-fill text-success"></i></span>
+                                    <input type="text" name="finance_wa_token" id="finance_wa_token" class="form-control border-start-0 font-monospace bg-light"
+                                        value="<?= esc($finance_wa_token) ?>" placeholder="Token dari dashboard Fonnte">
+                                </div>
+                                <small class="text-muted extra-small d-block mt-1">
+                                    Dapatkan token di <a href="https://fonnte.com" target="_blank" class="text-decoration-none">fonnte.com</a> &rarr; Masuk Dashboard &rarr; Devices &rarr; Salin Token.
+                                </small>
                             </div>
                             <div class="col-md-5">
-                                <label class="form-label fw-bold">Nomor Pengirim (Sender / Opsional)</label>
-                                <input type="text" name="finance_wa_sender" class="form-control" value="<?= esc($finance_wa_sender) ?>" placeholder="Contoh: 08123456789">
+                                <label class="form-label fw-bold small text-muted">
+                                    Nomor Pengirim (Sender / Opsional)
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-phone-fill text-primary"></i></span>
+                                    <input type="text" name="finance_wa_sender" id="finance_wa_sender" class="form-control border-start-0 bg-light"
+                                        value="<?= esc($finance_wa_sender) ?>" placeholder="Contoh: 628123456789">
+                                </div>
+                                <small class="text-muted extra-small d-block mt-1">
+                                    Nomor WhatsApp terdaftar pada device Fonnte.
+                                </small>
                             </div>
                         </div>
 
+                        <hr class="my-3">
+
+                        <!-- Nav Tabs Template -->
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Template Pesan Pengingat Tagihan / Tunggakan</label>
-                            <textarea name="finance_wa_template" class="form-control font-monospace small" rows="5"><?= esc($finance_wa_template) ?></textarea>
-                            <small class="text-muted d-block mt-1">Placeholder: <code>{nama_sekolah}</code>, <code>{nama}</code>, <code>{nis}</code>, <code>{kelas}</code>, <code>{bulan}</code>, <code>{rincian}</code>, <code>{total}</code>, <code>{no_hp_sekolah}</code>.</small>
+                            <label class="form-label fw-bold text-dark d-block mb-2">
+                                <i class="bi bi-chat-text-fill text-primary me-1"></i> Desain Template Pesan WhatsApp:
+                            </label>
+                            <ul class="nav nav-pills mb-3" id="waTemplateTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active rounded-pill px-3 py-2 fw-semibold" id="tab-tagihan" data-bs-toggle="tab" data-bs-target="#pane-tagihan" type="button" role="tab">
+                                        <i class="bi bi-receipt-cutoff me-1"></i> 1. Notifikasi Tagihan / Tunggakan
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link rounded-pill px-3 py-2 fw-semibold" id="tab-pembayaran" data-bs-toggle="tab" data-bs-target="#pane-pembayaran" type="button" role="tab">
+                                        <i class="bi bi-check2-circle me-1"></i> 2. Bukti Pembayaran Kasir
+                                    </button>
+                                </li>
+                            </ul>
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Template Pesan Kuitansi / Bukti Pembayaran Kasir</label>
-                            <textarea name="finance_wa_template_pembayaran" class="form-control font-monospace small" rows="5"><?= esc($finance_wa_template_pembayaran ?? '') ?></textarea>
-                            <small class="text-muted d-block mt-1">Placeholder: <code>{nama_sekolah}</code>, <code>{nama}</code>, <code>{nis}</code>, <code>{kelas}</code>, <code>{tanggal_bayar}</code>, <code>{rincian_bayar}</code>, <code>{total_bayar}</code>, <code>{sisa_tagihan}</code>, <code>{nama_kasir}</code>, <code>{no_hp_sekolah}</code>.</small>
+                        <div class="tab-content" id="waTemplateTabContent">
+                            <!-- TAB 1: TEMPLATE TAGIHAN -->
+                            <div class="tab-pane fade show active" id="pane-tagihan" role="tabpanel">
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-muted">
+                                        Placeholder Tersedia <small class="text-primary">(Klik badge untuk menyisipkan ke kursor)</small>
+                                    </label>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputTagihan', '{nama_sekolah}')">{nama_sekolah}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputTagihan', '{nama}')">{nama}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputTagihan', '{nis}')">{nis}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputTagihan', '{kelas}')">{kelas}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputTagihan', '{bulan}')">{bulan}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-success rounded-pill fw-bold" onclick="insertPlaceholder('inputTagihan', '{rincian}')">{rincian}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-danger rounded-pill fw-bold" onclick="insertPlaceholder('inputTagihan', '{total}')">{total}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill" onclick="insertPlaceholder('inputTagihan', '{no_hp_sekolah}')">{no_hp_sekolah}</button>
+                                    </div>
+                                    <div class="text-muted extra-small mt-1">
+                                        * <code>{rincian}</code> akan otomatis diisi baris rincian pos tagihan siswa yang menunggak.
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="inputTagihan" class="form-label small fw-bold text-muted">Format Template Teks</label>
+                                    <textarea name="finance_wa_template" id="inputTagihan"
+                                        class="form-control font-monospace bg-light small" rows="8"
+                                        placeholder="Tuliskan format pesan..."
+                                        oninput="updatePreviewTagihan()"><?= esc($finance_wa_template) ?></textarea>
+                                </div>
+
+                                <div>
+                                    <label class="form-label small fw-bold text-muted d-flex align-items-center">
+                                        <i class="bi bi-eye me-1 text-primary"></i> Pratinjau Tampilan di WhatsApp Wali Murid:
+                                    </label>
+                                    <div id="previewTagihanBox" class="p-3 bg-light border rounded-3 font-monospace small" style="white-space: pre-wrap; min-height: 120px; background-color: #efeae2 !important; border-color: #d1d7db !important;"></div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 2: TEMPLATE PEMBAYARAN -->
+                            <div class="tab-pane fade" id="pane-pembayaran" role="tabpanel">
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-muted">
+                                        Placeholder Tersedia <small class="text-primary">(Klik badge untuk menyisipkan ke kursor)</small>
+                                    </label>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{nama_sekolah}')">{nama_sekolah}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{nama}')">{nama}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{nis}')">{nis}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{kelas}')">{kelas}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{tanggal_bayar}')">{tanggal_bayar}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-success rounded-pill fw-bold" onclick="insertPlaceholder('inputPembayaran', '{rincian_bayar}')">{rincian_bayar}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-success rounded-pill fw-bold" onclick="insertPlaceholder('inputPembayaran', '{total_bayar}')">{total_bayar}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-danger rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{sisa_tagihan}')">{sisa_tagihan}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{nama_kasir}')">{nama_kasir}</button>
+                                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill" onclick="insertPlaceholder('inputPembayaran', '{no_hp_sekolah}')">{no_hp_sekolah}</button>
+                                    </div>
+                                    <div class="text-muted extra-small mt-1">
+                                        * Dikirimkan sebagai kuitansi/tanda terima digital setelah transaksi kasir pembayaran berhasil diproses.
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="inputPembayaran" class="form-label small fw-bold text-muted">Format Template Teks</label>
+                                    <textarea name="finance_wa_template_pembayaran" id="inputPembayaran"
+                                        class="form-control font-monospace bg-light small" rows="8"
+                                        placeholder="Tuliskan format pesan tanda terima..."
+                                        oninput="updatePreviewPembayaran()"><?= esc($finance_wa_template_pembayaran ?? '') ?></textarea>
+                                </div>
+
+                                <div>
+                                    <label class="form-label small fw-bold text-muted d-flex align-items-center">
+                                        <i class="bi bi-eye me-1 text-primary"></i> Pratinjau Tampilan Kuitansi WhatsApp:
+                                    </label>
+                                    <div id="previewPembayaranBox" class="p-3 bg-light border rounded-3 font-monospace small" style="white-space: pre-wrap; min-height: 120px; background-color: #efeae2 !important; border-color: #d1d7db !important;"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -220,7 +340,177 @@
     </form>
 </div>
 
+<!-- Modal Uji Coba Kirim WA (Test Send) -->
+<div class="modal fade" id="modalTestSend" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-success"><i class="bi bi-whatsapp me-2"></i>Uji Coba Kirim Pesan WA</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="text-muted small mb-3">
+                    Masukkan nomor WhatsApp pribadi Anda untuk memastikan gateway Fonnte berhasil mengirimkan notifikasi.
+                </p>
+
+                <div id="waTestAlert" class="alert d-none mb-3" role="alert"></div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">Nomor Tujuan WhatsApp</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light"><i class="bi bi-phone"></i></span>
+                        <input type="text" id="testTargetPhone" class="form-control" placeholder="Contoh: 08123456789 atau 628123456789">
+                    </div>
+                    <small class="text-muted extra-small">Boleh diawali 08... atau 628...</small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">Pilih Format Simulasi</label>
+                    <div class="d-flex gap-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="testTipe" id="tipeTagihan" value="tagihan" checked>
+                            <label class="form-check-label small" for="tipeTagihan">Template Tagihan</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="testTipe" id="tipePembayaran" value="pembayaran">
+                            <label class="form-check-label small" for="tipePembayaran">Template Bukti Bayar</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>
+                <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" id="btnExecuteWaTest" onclick="executeTestSend()">
+                    <span id="waTestSpinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    <i id="waTestIcon" class="bi bi-send-fill me-1"></i> Kirim Pesan Tes
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
+const DUMMY_TAGIHAN = <?= json_encode($previewDataTagihan ?? []) ?>;
+const DUMMY_PEMBAYARAN = <?= json_encode($previewDataPembayaran ?? []) ?>;
+
+function formatRupiahJs(number) {
+    return 'Rp ' + Number(number).toLocaleString('id-ID');
+}
+
+function insertPlaceholder(textareaId, placeholder) {
+    const el = document.getElementById(textareaId);
+    if (!el || el.readOnly) return;
+
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const text = el.value;
+
+    el.value = text.substring(0, start) + placeholder + text.substring(end);
+    el.selectionStart = el.selectionEnd = start + placeholder.length;
+    el.focus();
+
+    if (textareaId === 'inputTagihan') {
+        updatePreviewTagihan();
+    } else if (textareaId === 'inputPembayaran') {
+        updatePreviewPembayaran();
+    }
+}
+
+function renderPreview(template, dummy) {
+    let out = template;
+    for (const [key, val] of Object.entries(dummy)) {
+        let displayVal = val;
+        if (typeof val === 'number' && (key.includes('total') || key.includes('sisa') || key.includes('tarif'))) {
+            displayVal = formatRupiahJs(val);
+        }
+        const regex = new RegExp('{' + key + '}', 'g');
+        out = out.replace(regex, displayVal);
+    }
+    return out;
+}
+
+function updatePreviewTagihan() {
+    const el = document.getElementById('inputTagihan');
+    const box = document.getElementById('previewTagihanBox');
+    if (!el || !box) return;
+    box.textContent = renderPreview(el.value, DUMMY_TAGIHAN);
+}
+
+function updatePreviewPembayaran() {
+    const el = document.getElementById('inputPembayaran');
+    const box = document.getElementById('previewPembayaranBox');
+    if (!el || !box) return;
+    box.textContent = renderPreview(el.value, DUMMY_PEMBAYARAN);
+}
+
+function executeTestSend() {
+    const phone = document.getElementById('testTargetPhone').value.trim();
+    const tipeEl = document.querySelector('input[name="testTipe"]:checked');
+    const tipe = tipeEl ? tipeEl.value : 'tagihan';
+    const alertBox = document.getElementById('waTestAlert');
+    const spinner = document.getElementById('waTestSpinner');
+    const icon = document.getElementById('waTestIcon');
+    const btn = document.getElementById('btnExecuteWaTest');
+
+    if (!phone) {
+        alertBox.className = 'alert alert-warning border-0';
+        alertBox.textContent = 'Silakan masukkan nomor tujuan WhatsApp terlebih dahulu.';
+        alertBox.classList.remove('d-none');
+        return;
+    }
+
+    spinner.classList.remove('d-none');
+    icon.classList.add('d-none');
+    btn.disabled = true;
+    alertBox.classList.add('d-none');
+
+    const tplTagihan = document.getElementById('inputTagihan') ? document.getElementById('inputTagihan').value : '';
+    const tplBayar   = document.getElementById('inputPembayaran') ? document.getElementById('inputPembayaran').value : '';
+
+    const payload = new URLSearchParams();
+    payload.append('target_phone', phone);
+    payload.append('tipe', tipe);
+    payload.append('template_tagihan', tplTagihan);
+    payload.append('template_pembayaran', tplBayar);
+
+    fetch('<?= base_url('admin/settings/payment/test-wa') ?>', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: payload.toString()
+    })
+    .then(r => r.json())
+    .then(data => {
+        spinner.classList.add('d-none');
+        icon.classList.remove('d-none');
+        btn.disabled = false;
+
+        alertBox.classList.remove('d-none', 'alert-success', 'alert-danger');
+        if (data.success) {
+            alertBox.classList.add('alert-success');
+            alertBox.innerHTML = '<i class="bi bi-check-circle-fill me-2"></i>' + data.message;
+        } else {
+            alertBox.classList.add('alert-danger');
+            alertBox.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-2"></i>' + data.message;
+        }
+    })
+    .catch(err => {
+        spinner.classList.add('d-none');
+        icon.classList.remove('d-none');
+        btn.disabled = false;
+        alertBox.classList.remove('d-none', 'alert-success');
+        alertBox.classList.add('alert-danger');
+        alertBox.innerHTML = '<i class="bi bi-x-circle-fill me-2"></i>Gagal memproses permintaan tes kirim: ' + err.message;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    updatePreviewTagihan();
+    updatePreviewPembayaran();
+});
+
 function toggleModeFields() {
     const isExt = document.getElementById('modeExternal').checked;
     const extBox = document.getElementById('externalApiFields');

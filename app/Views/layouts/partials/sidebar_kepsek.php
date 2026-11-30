@@ -14,10 +14,14 @@
     </li>
 
     <?php
+    if (!function_exists('can_access_finance')) {
+        helper(['finance', 'authorization']);
+    }
     $inSupervisi  = url_is('admin/administrasi-guru*') || url_is('admin/grades/monitoring*') || url_is('admin/teachers*') || url_is('admin/teachingassignments*') || url_is('admin/teaching-journal*') || url_is('admin/schedules*') || url_is('admin/teacher-attendance*');
     $inKesiswaan  = url_is('admin/students*') || url_is('admin/classes*') || url_is('admin/attendance*') || url_is('admin/grades*') || url_is('admin/erapor*') || url_is('admin/cbt*') || url_is('admin/kokurikuler*') || url_is('admin/bk*') || url_is('admin/student-map*') || url_is('admin/alumni*') || url_is('admin/student-mutation*');
     $inLearning   = url_is('admin/materials*') || url_is('admin/tugas*') || url_is('learning*') || url_is('kalender*') || url_is('admin/ebook*');
     $inTataUsaha  = url_is('admin/tata-usaha*') || url_is('admin/surat-masuk*') || url_is('admin/surat-keluar*') || url_is('admin/agenda-surat*') || url_is('admin/buku-tamu*');
+    $inKeuangan   = url_is('admin/finance*');
     $inKomunikasi = url_is('admin/announcements*') || url_is('admin/chat*') || url_is('admin/staff-chat*');
     $inCms        = url_is('admin/cms*');
     ?>
@@ -124,6 +128,30 @@
         </ul>
       </div>
     </li>
+
+    <?php if (function_exists('can_access_finance') ? can_access_finance() : is_school_swasta()): ?>
+    <!-- ══ KEUANGAN & PEMBAYARAN SPP (MONITORING & LAPORAN) ══ -->
+    <li class="sidebar-category-header">
+      <span class="label">Keuangan &amp; SPP</span>
+    </li>
+
+    <li class="nav-item">
+      <a class="nav-link d-flex align-items-center" data-bs-toggle="collapse" href="#menuKeuanganKepsek"
+        role="button" aria-expanded="<?= $inKeuangan ? 'true' : 'false' ?>" title="Keuangan & Pembayaran">
+        <i class="bi bi-wallet2 text-success"></i> <span class="label">Keuangan &amp; SPP</span>
+        <i class="bi bi-chevron-down chevron label ms-auto"></i>
+      </a>
+      <div class="collapse <?= $inKeuangan ? 'show' : '' ?>" id="menuKeuanganKepsek">
+        <ul class="nav flex-column ms-3">
+          <li><a class="nav-link <?= url_is('admin/finance/dashboard*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/dashboard') ?>"><i class="bi bi-speedometer2 me-1"></i> <span class="label">Dashboard Keuangan</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/finance/pembayaran*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/pembayaran') ?>"><i class="bi bi-cash-coin me-1"></i> <span class="label">Data Pembayaran Siswa</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/finance/transaksi-pos*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/transaksi-pos') ?>"><i class="bi bi-arrow-left-right me-1"></i> <span class="label">Arus Kas Pos</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/finance/kasbon*') ? 'active' : '' ?>" href="<?= base_url('admin/finance/kasbon') ?>"><i class="bi bi-person-lines-fill me-1"></i> <span class="label">Kasbon &amp; Utang Pegawai</span></a></li>
+          <li><a class="nav-link <?= (url_is('admin/finance/laporan*') || url_is('admin/finance/laporan-lain*')) ? 'active' : '' ?>" href="<?= base_url('admin/finance/laporan') ?>"><i class="bi bi-file-earmark-bar-graph me-1"></i> <span class="label">Pusat Laporan Keuangan</span></a></li>
+        </ul>
+      </div>
+    </li>
+    <?php endif; ?>
 
     <!-- ══ KOMUNIKASI & PUBLIKASI ══ -->
     <li class="sidebar-category-header">
