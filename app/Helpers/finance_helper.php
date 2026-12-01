@@ -73,6 +73,31 @@ if (!function_exists('finance_academic_month_name')) {
     }
 }
 
+if (!function_exists('finance_academic_to_calendar_month')) {
+    /**
+     * Mengonversi indeks bulan tahun ajaran aplikasi bayaran (1=Juli ... 12=Juni)
+     * menjadi angka bulan kalender (7=Juli ... 12=Desember, 1=Januari ... 6=Juni) yang digunakan ESPATA.
+     */
+    function finance_academic_to_calendar_month(int $academicMonthIndex): int
+    {
+        $map = [
+            1  => 7,
+            2  => 8,
+            3  => 9,
+            4  => 10,
+            5  => 11,
+            6  => 12,
+            7  => 1,
+            8  => 2,
+            9  => 3,
+            10 => 4,
+            11 => 5,
+            12 => 6,
+        ];
+        return $map[$academicMonthIndex] ?? $academicMonthIndex;
+    }
+}
+
 if (!function_exists('finance_format_wa_phone')) {
     function finance_format_wa_phone(?string $phone): string
     {

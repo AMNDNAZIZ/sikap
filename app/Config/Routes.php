@@ -1235,6 +1235,7 @@ $routes->group('admin/finance', ['filter' => ['auth:1,2,7', 'privateschool'], 'n
     $routes->post('pembayaran/void/(:num)', 'PembayaranController::void/$1');
     $routes->get('pembayaran/cetak/(:num)', 'PembayaranController::cetak/$1');
     $routes->get('pembayaran/cetak-banyak', 'PembayaranController::cetakBanyak');
+    $routes->post('pembayaran/cetak-banyak', 'PembayaranController::cetakBanyak');
     $routes->get('pembayaran/cetak-bukti', 'PembayaranController::cetakBukti');
     $routes->get('pembayaran/cetak-bukti/(:num)', 'PembayaranController::cetakBukti/$1');
     $routes->post('pembayaran/kirim-wa-bukti', 'PembayaranController::kirimWaBukti');

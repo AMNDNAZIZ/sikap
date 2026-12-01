@@ -151,7 +151,11 @@ class FinancePaymentService
 
         foreach ($grouped['bebas'] as &$bebasGroup) {
             usort($bebasGroup['pembayaran'], function ($a, $b) {
-                return strtotime($a['tanggal']) <=> strtotime($b['tanggal']);
+                $cmp = strtotime($a['tanggal']) <=> strtotime($b['tanggal']);
+                if ($cmp !== 0) {
+                    return $cmp;
+                }
+                return ((int) ($a['angsuran_ke'] ?? $a['id'])) <=> ((int) ($b['angsuran_ke'] ?? $b['id']));
             });
         }
         unset($bebasGroup);
@@ -298,6 +302,9 @@ class FinancePaymentService
                 'success'       => true,
                 'message'       => 'Pembayaran berhasil dicatat.',
                 'pembayaran_id' => $pembayaranId,
+                'jumlah_bayar'  => $bayarNominal,
+                'cara_bayar'    => $caraBayar,
+                'keterangan'    => $insert['keterangan'],
             ];
         } catch (\Throwable $e) {
             $this->db->transRollback();
