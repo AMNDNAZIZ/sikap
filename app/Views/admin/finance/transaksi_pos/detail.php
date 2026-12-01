@@ -18,9 +18,10 @@ Riwayat Transaksi Pos: <?= esc($pos['nama_pos']) ?>
     </div>
   </div>
 
-  <?php if (session()->getFlashdata('message')): ?>
+  <?php $flashSuccess = session()->getFlashdata('success') ?? session()->getFlashdata('message'); ?>
+  <?php if ($flashSuccess): ?>
     <div class="alert alert-success alert-dismissible fade show" role="alert">
-      <?= session()->getFlashdata('message') ?>
+      <?= esc($flashSuccess) ?>
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
   <?php endif; ?>

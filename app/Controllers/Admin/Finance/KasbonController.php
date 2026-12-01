@@ -35,16 +35,16 @@ class KasbonController extends BaseController
             $builder->where('status', $status);
         }
 
-        $list = $builder->findAll();
-        $totalTunggakan = 0;
+        $list = $this->enrichKasbonRows($builder->findAll());
+        $totalTunggakan = 0.0;
         foreach ($list as $k) {
-            $totalTunggakan += max(0, (float) $k['jumlah'] - (float) $k['dibayar']);
+            $totalTunggakan += max(0.0, (float) $k['jumlah'] - (float) $k['dibayar']);
         }
 
         $teacherList = (new TeacherModel())->where('is_active', 1)->orderBy('name', 'ASC')->findAll();
 
         return view('admin/finance/kasbon/index', [
-            'title'          => 'Utang Piutang / Kasbon Pegawai',
+            'title'          => 'Data Kasbon Pegawai',
             'list'           => $list,
             'kasbon'         => $list,
             'canEdit'        => can_manage_finance_all(),
@@ -76,8 +76,8 @@ class KasbonController extends BaseController
             }
         }
 
-        if ($namaPeminjam === '' || $jumlah <= 0) {
-            return redirect()->back()->with('error', 'Nama Peminjam dan Nominal Pinjaman wajib diisi.');
+        if ($namaPeminjam === '' || $tanggal === '' || $jumlah <= 0) {
+            return redirect()->back()->withInput()->with('error', 'Tanggal, Nama Peminjam, dan Nominal pinjaman lebih dari 0 wajib diisi.');
         }
 
         $user = session()->get('user');
@@ -99,7 +99,7 @@ class KasbonController extends BaseController
             'jumlah' => $jumlah,
         ]);
 
-        return redirect()->to(base_url('admin/finance/kasbon'))->with('success', 'Pinjaman kasbon berhasil ditambahkan.');
+        return redirect()->to(base_url('admin/finance/kasbon'))->with('success', 'Kasbon berhasil ditambahkan.');
     }
 
     public function bayar()
@@ -115,16 +115,8 @@ class KasbonController extends BaseController
         $keterangan = trim(strip_tags((string) $this->request->getPost('keterangan')));
 
         if ($kasbonId <= 0 || $jumlah <= 0) {
-            return redirect()->back()->with('error', 'Nominal angsuran harus lebih dari 0.');
+            return redirect()->back()->withInput()->with('error', 'Jumlah pembayaran angsuran harus lebih dari 0.');
         }
-
-        $kasbon = $this->kasbonModel->find($kasbonId);
-        if (!$kasbon || $kasbon['status'] === 'lunas') {
-            return redirect()->back()->with('error', 'Kasbon tidak ditemukan atau sudah lunas.');
-        }
-
-        $sisa = max(0, (float) $kasbon['jumlah'] - (float) $kasbon['dibayar']);
-        $jumlahBayar = min($jumlah, $sisa);
 
         $user = session()->get('user');
         $userId = (int) ($user['id'] ?? 0);
@@ -132,15 +124,44 @@ class KasbonController extends BaseController
         $db = \Config\Database::connect();
         $db->transBegin();
         try {
+            $kasbon = $db->query('SELECT * FROM fin_kasbon WHERE id = ? FOR UPDATE', [$kasbonId])->getRowArray();
+            if (!$kasbon) {
+                $db->transRollback();
+                return redirect()->back()->with('error', 'Data kasbon tidak ditemukan.');
+            }
+
+            $angsuranRow = $db->table('fin_kasbon_bayar')
+                ->where('kasbon_id', $kasbonId)
+                ->select('COUNT(id) AS cnt, COALESCE(SUM(jumlah), 0) AS total_bayar')
+                ->get()
+                ->getRowArray();
+            $dibayarAktual = ((int) ($angsuranRow['cnt'] ?? 0) > 0)
+                ? (float) ($angsuranRow['total_bayar'] ?? 0)
+                : (float) ($kasbon['dibayar'] ?? 0);
+
+            $sisa = max(0.0, (float) $kasbon['jumlah'] - $dibayarAktual);
+            if ($sisa <= 0 || $kasbon['status'] === 'lunas') {
+                $db->transRollback();
+                return redirect()->back()->with('error', 'Kasbon ini sudah lunas.');
+            }
+
+            if ($jumlah > $sisa) {
+                $db->transRollback();
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    'Jumlah pembayaran melebihi sisa pinjaman (Sisa: ' . format_rupiah($sisa) . ').'
+                );
+            }
+
             $this->bayarModel->insert([
                 'kasbon_id'  => $kasbonId,
-                'tanggal'    => $tanggal,
-                'jumlah'     => $jumlahBayar,
-                'keterangan' => $keterangan ?: 'Angsuran Kasbon',
+                'tanggal'    => $tanggal ?: date('Y-m-d'),
+                'jumlah'     => $jumlah,
+                'keterangan' => $keterangan,
                 'created_by' => $userId > 0 ? $userId : null,
             ]);
 
-            $dibayarBaru = (float) $kasbon['dibayar'] + $jumlahBayar;
+            $dibayarBaru = $dibayarAktual + $jumlah;
             $statusBaru = ($dibayarBaru >= (float) $kasbon['jumlah']) ? 'lunas' : 'belum';
 
             $this->kasbonModel->update($kasbonId, [
@@ -151,15 +172,15 @@ class KasbonController extends BaseController
             $db->transCommit();
             audit_log('finance_kasbon_bayar', 'fin_kasbon_bayar', (string) $kasbonId, null, [
                 'kasbon_id' => $kasbonId,
-                'jumlah'    => $jumlahBayar,
+                'jumlah'    => $jumlah,
             ]);
 
             return redirect()->to(base_url("admin/finance/kasbon/riwayat/{$kasbonId}"))
-                ->with('success', 'Angsuran kasbon berhasil dicatat.');
+                ->with('success', 'Pembayaran angsuran berhasil dicatat.');
         } catch (\Throwable $e) {
             $db->transRollback();
             log_message('error', '[KasbonController::bayar] ' . $e->getMessage());
-            return redirect()->back()->with('error', 'Gagal memproses angsuran kasbon.');
+            return redirect()->back()->with('error', 'Terjadi kesalahan sistem saat memproses angsuran.');
         }
     }
 
@@ -183,9 +204,12 @@ class KasbonController extends BaseController
             ->get()
             ->getResultArray();
 
+        $kasbon = $this->enrichKasbonRows([$kasbon])[0];
+
         return view('admin/finance/kasbon/riwayat', [
-            'title'     => 'Riwayat Kasbon: ' . $kasbon['nama'],
+            'title'     => 'Riwayat Pembayaran Kasbon: ' . $kasbon['nama'],
             'kasbon'    => $kasbon,
+            'bayar'     => $bayarList,
             'bayarList' => $bayarList,
             'canEdit'   => can_manage_finance_all(),
         ]);
@@ -203,7 +227,8 @@ class KasbonController extends BaseController
             return redirect()->back()->with('error', 'Data angsuran tidak ditemukan.');
         }
 
-        $kasbon = $this->kasbonModel->find($angsuran['kasbon_id']);
+        $kasbonId = (int) $angsuran['kasbon_id'];
+        $kasbon = $this->kasbonModel->find($kasbonId);
         if (!$kasbon) {
             return redirect()->back()->with('error', 'Kasbon induk tidak ditemukan.');
         }
@@ -212,17 +237,26 @@ class KasbonController extends BaseController
         $db->transBegin();
         try {
             $this->bayarModel->delete($id);
-            $dibayarBaru = max(0, (float) $kasbon['dibayar'] - (float) $angsuran['jumlah']);
+
+            $angsuranRow = $db->table('fin_kasbon_bayar')
+                ->where('kasbon_id', $kasbonId)
+                ->select('COUNT(id) AS cnt, COALESCE(SUM(jumlah), 0) AS total_bayar')
+                ->get()
+                ->getRowArray();
+
+            $dibayarBaru = ((int) ($angsuranRow['cnt'] ?? 0) > 0)
+                ? (float) ($angsuranRow['total_bayar'] ?? 0)
+                : 0.0;
             $statusBaru = ($dibayarBaru >= (float) $kasbon['jumlah'] && (float) $kasbon['jumlah'] > 0) ? 'lunas' : 'belum';
 
-            $this->kasbonModel->update($kasbon['id'], [
+            $this->kasbonModel->update($kasbonId, [
                 'dibayar' => $dibayarBaru,
                 'status'  => $statusBaru,
             ]);
 
             $db->transCommit();
             audit_log('finance_kasbon_hapus_angsuran', 'fin_kasbon_bayar', (string) $id, $angsuran, null);
-            return redirect()->back()->with('success', 'Angsuran kasbon berhasil dibatalkan.');
+            return redirect()->back()->with('success', 'Angsuran berhasil dihapus.');
         } catch (\Throwable $e) {
             $db->transRollback();
             log_message('error', '[KasbonController::hapusAngsuran] ' . $e->getMessage());
@@ -238,8 +272,13 @@ class KasbonController extends BaseController
 
         $id = (int) $id;
         $kasbon = $this->kasbonModel->find($id);
-        if (!$kasbon || $kasbon['status'] !== 'lunas') {
-            return redirect()->back()->with('error', 'Kasbon belum lunas atau tidak ditemukan, tidak bisa dihapus.');
+        if (!$kasbon) {
+            return redirect()->back()->with('error', 'Kasbon tidak ditemukan.');
+        }
+
+        $kasbonEnriched = $this->enrichKasbonRows([$kasbon])[0];
+        if ($kasbonEnriched['status'] !== 'lunas') {
+            return redirect()->back()->with('error', 'Kasbon belum lunas, tidak bisa dihapus.');
         }
 
         $db = \Config\Database::connect();
@@ -250,7 +289,7 @@ class KasbonController extends BaseController
             $db->transCommit();
 
             audit_log('finance_kasbon_delete', 'fin_kasbon', (string) $id, $kasbon, null);
-            return redirect()->to(base_url('admin/finance/kasbon'))->with('success', 'Kasbon lunas berhasil dihapus.');
+            return redirect()->to(base_url('admin/finance/kasbon'))->with('success', 'Kasbon berhasil dihapus.');
         } catch (\Throwable $e) {
             $db->transRollback();
             log_message('error', '[KasbonController::delete] ' . $e->getMessage());
@@ -263,18 +302,23 @@ class KasbonController extends BaseController
         require_permission('finance.kasbon', base_url('dashboard'));
 
         $id = (int) $id;
-        $kasbon = $this->kasbonModel->find($id);
-        if (!$kasbon) {
-            return redirect()->back()->with('error', 'Kasbon tidak ditemukan.');
+        $cicilan = $this->bayarModel->find($id);
+        if (!$cicilan) {
+            return redirect()->back()->with('error', 'Data pembayaran angsuran kasbon tidak ditemukan.');
         }
 
-        $bayarList = $this->bayarModel->where('kasbon_id', $id)->orderBy('tanggal', 'ASC')->findAll();
+        $kasbon = $this->kasbonModel->find((int) $cicilan['kasbon_id']);
+        if (!$kasbon) {
+            return redirect()->back()->with('error', 'Data kasbon induk tidak ditemukan.');
+        }
+
         $school = (new SchoolModel())->first() ?: [];
 
         return view('admin/finance/kasbon/cetak', [
-            'kasbon'    => $kasbon,
-            'bayarList' => $bayarList,
-            'school'    => $school,
+            'guru'    => $kasbon,
+            'kasbon'  => $kasbon,
+            'cicilan' => $cicilan,
+            'school'  => $school,
         ]);
     }
 
@@ -285,15 +329,19 @@ class KasbonController extends BaseController
         $bulan = trim((string) $this->request->getGet('bulan'));
         $nama = trim((string) $this->request->getGet('nama'));
 
-        $builder = $this->kasbonModel->orderBy('tanggal', 'DESC');
+        $builder = $this->kasbonModel->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
         if ($bulan !== '') {
-            $builder->where("DATE_FORMAT(tanggal, '%Y-%m')", $bulan);
+            if (ctype_digit($bulan) && (int) $bulan >= 1 && (int) $bulan <= 12) {
+                $builder->where('MONTH(tanggal)', (int) $bulan);
+            } else {
+                $builder->where("DATE_FORMAT(tanggal, '%Y-%m')", $bulan);
+            }
         }
         if ($nama !== '') {
             $builder->like('nama', $nama);
         }
 
-        $list = $builder->findAll();
+        $list = $this->enrichKasbonRows($builder->findAll());
         $school = (new SchoolModel())->first() ?: [];
 
         return view('admin/finance/kasbon/laporan', [
@@ -304,5 +352,45 @@ class KasbonController extends BaseController
             'nama'   => $nama,
             'school' => $school,
         ]);
+    }
+
+    /**
+     * Hitung ulang nominal dibayar & status efektif berdasarkan akumulasi angsuran di fin_kasbon_bayar
+     * agar selalu selaras dengan kartu ringkasan Dashboard Keuangan.
+     */
+    protected function enrichKasbonRows(array $kasbonList): array
+    {
+        if (empty($kasbonList)) {
+            return [];
+        }
+
+        $kasbonIds = array_values(array_filter(array_map('intval', array_column($kasbonList, 'id'))));
+        $bayarMap = [];
+        if (!empty($kasbonIds)) {
+            $rows = \Config\Database::connect()->table('fin_kasbon_bayar')
+                ->select('kasbon_id, COUNT(id) AS cnt, COALESCE(SUM(jumlah), 0) AS total_bayar')
+                ->whereIn('kasbon_id', $kasbonIds)
+                ->groupBy('kasbon_id')
+                ->get()
+                ->getResultArray();
+            foreach ($rows as $r) {
+                $bayarMap[(int) $r['kasbon_id']] = $r;
+            }
+        }
+
+        foreach ($kasbonList as &$k) {
+            $kid = (int) ($k['id'] ?? 0);
+            $agg = $bayarMap[$kid] ?? null;
+            $dibayarAktual = ($agg && (int) $agg['cnt'] > 0)
+                ? (float) $agg['total_bayar']
+                : (float) ($k['dibayar'] ?? 0);
+
+            $jumlah = (float) ($k['jumlah'] ?? 0);
+            $k['dibayar'] = $dibayarAktual;
+            $k['status'] = ($jumlah > 0 && $dibayarAktual >= $jumlah) ? 'lunas' : 'belum';
+        }
+        unset($k);
+
+        return $kasbonList;
     }
 }

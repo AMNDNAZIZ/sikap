@@ -5,7 +5,7 @@ $bulanMap = [
   1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
   5 => 'Mei', 6 => 'Juni'
 ];
-$grouped = array_column($data, 'total', 'bulan');
+$grouped = is_array($data) ? array_column($data, 'total', 'bulan') : [];
 ?>
 
 <?= $this->extend('layouts/app') ?>
@@ -28,6 +28,7 @@ $grouped = array_column($data, 'total', 'bulan');
   </div>
 
   <?= $this->include('admin/finance/laporan/_nav') ?>
+  <?= $this->include('admin/finance/laporan_lain/_subnav') ?>
 
   <div class="card border-0 shadow-sm rounded-4 mb-4">
     <div class="card-body p-3">

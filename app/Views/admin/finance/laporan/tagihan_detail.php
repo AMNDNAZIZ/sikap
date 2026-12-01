@@ -203,6 +203,8 @@
 (function() {
     var btn = document.getElementById('btnKirimWa');
     if (!btn) return;
+    var csrfName = '<?= csrf_token() ?>';
+    var csrfHash = '<?= csrf_hash() ?>';
     btn.addEventListener('click', function() {
         var siswaId = this.dataset.id;
         var nama    = this.dataset.nama;
@@ -217,10 +219,11 @@
                 'Content-Type': 'application/x-www-form-urlencoded',
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            body: '<?= csrf_token() ?>=' + '<?= csrf_hash() ?>' + '&siswa_id=' + siswaId
+            body: csrfName + '=' + encodeURIComponent(csrfHash) + '&siswa_id=' + siswaId
         })
         .then(r => r.json())
         .then(function(res) {
+            if (res && res.csrf_hash) csrfHash = res.csrf_hash;
             alert(res.message);
         })
         .catch(function() {

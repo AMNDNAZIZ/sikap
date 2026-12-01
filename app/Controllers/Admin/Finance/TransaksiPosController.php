@@ -36,9 +36,6 @@ class TransaksiPosController extends BaseController
         $data = [];
 
         foreach ($posList as $pos) {
-            // Rekonsiliasi integritas data sinkronisasi pos
-            $this->reconcilePosSync((int) $pos['id']);
-
             $summary = $this->getPosSummary((int) $pos['id']);
             $masuk   = $summary['masuk'];
             $keluar  = $summary['keluar'];
@@ -88,126 +85,6 @@ class TransaksiPosController extends BaseController
         ]);
     }
 
-    /**
-     * Rekonsiliasi otomatis integritas sinkronisasi pos:
-     * 1. Menghubungkan pembayaran siswa yang sudah tercatat di arus kas (fin_transaksi_pos) tetapi sinkron_id-nya masih null.
-     * 2. Mendeteksi & membersihkan transaksi sinkron duplikat di fin_transaksi_pos agar saldo tidak bertambah ganda.
-     */
-    protected function reconcilePosSync(int $posId): void
-    {
-        $db = \Config\Database::connect();
-        $jenisIds = $this->jenisBayarModel->where('pos_bayar_id', $posId)->findColumn('id');
-        if (empty($jenisIds)) {
-            return;
-        }
-
-        // Ambil semua tagihan untuk pos ini
-        $tagihanRows = $db->table('fin_tagihan_siswa')
-            ->whereIn('jenis_bayar_id', $jenisIds)
-            ->select('id')
-            ->get()
-            ->getResultArray();
-        $tagihanIds = array_column($tagihanRows, 'id');
-        if (empty($tagihanIds)) {
-            return;
-        }
-
-        // Ambil semua transaksi sinkron di fin_transaksi_pos untuk pos ini
-        $syncTrxList = $db->table('fin_transaksi_pos')
-            ->where('pos_bayar_id', $posId)
-            ->where('tipe', 'masuk')
-            ->groupStart()
-                ->where('sinkron_id IS NOT NULL')
-                ->orLike('keterangan', 'Sinkronisasi otomatis', 'after')
-            ->groupEnd()
-            ->orderBy('id', 'ASC')
-            ->get()
-            ->getResultArray();
-
-        // Ambil semua pembayaran untuk pos ini
-        $allPayments = $db->table('fin_pembayaran')
-            ->whereIn('tagihan_id', $tagihanIds)
-            ->orderBy('id', 'ASC')
-            ->get()
-            ->getResultArray();
-
-        if (empty($allPayments)) {
-            return;
-        }
-
-        $totalPaymentSum = array_sum(array_column($allPayments, 'jumlah_bayar'));
-        $totalSyncSum    = array_sum(array_column($syncTrxList, 'jumlah'));
-
-        // Kasus 1: Transaksi sinkron di fin_transaksi_pos DUPLIKAT (totalSyncSum > totalPaymentSum)
-        if (!empty($syncTrxList) && $totalSyncSum > ($totalPaymentSum + 0.01)) {
-            $syncDesc = array_reverse($syncTrxList);
-            $runningSyncSum = $totalSyncSum;
-
-            foreach ($syncDesc as $st) {
-                if ($runningSyncSum > ($totalPaymentSum + 0.01)) {
-                    $stJumlah = (float) $st['jumlah'];
-                    if (($runningSyncSum - $stJumlah) >= ($totalPaymentSum - 0.01)) {
-                        $db->table('fin_transaksi_pos')->where('id', $st['id'])->delete();
-                        $runningSyncSum -= $stJumlah;
-                    }
-                }
-            }
-
-            // Refresh daftar syncTrxList
-            $syncTrxList = $db->table('fin_transaksi_pos')
-                ->where('pos_bayar_id', $posId)
-                ->where('tipe', 'masuk')
-                ->groupStart()
-                    ->where('sinkron_id IS NOT NULL')
-                    ->orLike('keterangan', 'Sinkronisasi otomatis', 'after')
-                ->groupEnd()
-                ->orderBy('id', 'ASC')
-                ->get()
-                ->getResultArray();
-            $totalSyncSum = array_sum(array_column($syncTrxList, 'jumlah'));
-        }
-
-        // Kasus 2: Ada pembayaran yang sinkron_id-nya masih NULL padahal di fin_transaksi_pos sudah ada pembukuan sinkron
-        if (!empty($syncTrxList)) {
-            $primarySyncId = (int) $syncTrxList[0]['id'];
-
-            foreach ($syncTrxList as $st) {
-                if (empty($st['sinkron_id'])) {
-                    $db->table('fin_transaksi_pos')->where('id', $st['id'])->update(['sinkron_id' => $st['id']]);
-                }
-            }
-
-            if ($totalSyncSum >= ($totalPaymentSum - 0.01)) {
-                $db->table('fin_pembayaran')
-                    ->whereIn('tagihan_id', $tagihanIds)
-                    ->where('sinkron_id IS NULL')
-                    ->update([
-                        'sinkron_id'       => $primarySyncId,
-                        'sinkronisasi_pos' => date('Y-m-d H:i:s'),
-                    ]);
-            } else {
-                $allocated = 0;
-                $toSyncIds = [];
-                foreach ($allPayments as $p) {
-                    if ($p['sinkron_id']) {
-                        $allocated += (float) $p['jumlah_bayar'];
-                    } elseif ($allocated + (float) $p['jumlah_bayar'] <= ($totalSyncSum + 0.01)) {
-                        $allocated += (float) $p['jumlah_bayar'];
-                        $toSyncIds[] = (int) $p['id'];
-                    }
-                }
-                if (!empty($toSyncIds)) {
-                    $db->table('fin_pembayaran')
-                        ->whereIn('id', $toSyncIds)
-                        ->update([
-                            'sinkron_id'       => $primarySyncId,
-                            'sinkronisasi_pos' => date('Y-m-d H:i:s'),
-                        ]);
-                }
-            }
-        }
-    }
-
     public function sinkron($posId = null)
     {
         if (is_finance_readonly()) {
@@ -237,37 +114,37 @@ class TransaksiPosController extends BaseController
             }
         }
 
-        $jenisBayarIds = $this->jenisBayarModel->where('pos_bayar_id', $posId)->findColumn('id');
+        $jenisBayarIds = array_values(array_filter(array_map('intval', $this->jenisBayarModel->where('pos_bayar_id', $posId)->findColumn('id') ?: [])));
         if (empty($jenisBayarIds)) {
             return redirect()->back()->with('error', 'Tidak ada jenis bayar yang terhubung ke Pos ini.');
         }
 
-        $db = \Config\Database::connect();
-        $pembayaran = $db->table('fin_pembayaran p')
-            ->select('p.id, p.jumlah_bayar')
-            ->join('fin_tagihan_siswa t', 't.id = p.tagihan_id')
-            ->whereIn('t.jenis_bayar_id', $jenisBayarIds)
-            ->where('p.sinkron_id IS NULL')
-            ->get()
-            ->getResultArray();
-
-        if (empty($pembayaran)) {
-            return redirect()->back()->with('error', 'Tidak ada pembayaran baru yang perlu disinkronkan.');
-        }
-
-        $total = array_sum(array_column($pembayaran, 'jumlah_bayar'));
-        $payIds = array_column($pembayaran, 'id');
         $user = session()->get('user');
         $userId = (int) ($user['id'] ?? 0);
 
         $db->transBegin();
         try {
+            // Kunci baris pembayaran belum tersinkron (FOR UPDATE) agar tahan double-submit
+            $placeholders = implode(',', array_fill(0, count($jenisBayarIds), '?'));
+            $pembayaran = $db->query(
+                "SELECT p.id, p.jumlah_bayar FROM fin_pembayaran p INNER JOIN fin_tagihan_siswa t ON t.id = p.tagihan_id WHERE t.jenis_bayar_id IN ({$placeholders}) AND p.sinkron_id IS NULL FOR UPDATE",
+                $jenisBayarIds
+            )->getResultArray();
+
+            if (empty($pembayaran)) {
+                $db->transRollback();
+                return redirect()->back()->with('error', 'Tidak ada pembayaran baru yang perlu disinkronkan.');
+            }
+
+            $total = array_sum(array_column($pembayaran, 'jumlah_bayar'));
+            $payIds = array_column($pembayaran, 'id');
+
             $trxId = $this->trxModel->insert([
                 'pos_bayar_id' => $posId,
                 'tanggal'      => date('Y-m-d'),
                 'tipe'         => 'masuk',
                 'jumlah'       => $total,
-                'keterangan'   => 'Sinkronisasi otomatis dari ' . count($payIds) . ' transaksi pembayaran siswa (' . $pos['nama_pos'] . ')',
+                'keterangan'   => 'Sinkronisasi otomatis dari pembayaran siswa',
                 'created_by'   => $userId > 0 ? $userId : null,
             ], true);
 
@@ -306,9 +183,6 @@ class TransaksiPosController extends BaseController
             return redirect()->to(base_url('admin/finance/transaksi-pos'))->with('error', 'Pos Bayar tidak ditemukan.');
         }
 
-        // Rekonsiliasi integritas data sinkronisasi pos
-        $this->reconcilePosSync($posId);
-
         $db = \Config\Database::connect();
 
         // 1. Ringkasan Keseluruhan POS (Lifetime Summary) - Sesuai getPosSummary($posId) di aplikasi bayaran
@@ -316,7 +190,7 @@ class TransaksiPosController extends BaseController
 
         // 2. Tahun Ajaran (Digunakan untuk acuan Ringkasan Bulanan)
         $academicYearModel = new AcademicYearModel();
-        $semuaTahunAjaran  = $academicYearModel->orderBy('id', 'DESC')->findAll();
+        $semuaTahunAjaran  = $academicYearModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll();
         $tahunAjaranId     = $this->request->getGet('tahun_ajaran_id');
 
         if ($tahunAjaranId) {
@@ -653,9 +527,9 @@ class TransaksiPosController extends BaseController
         $db->transBegin();
         try {
             // Jika transaksi ini adalah hasil sinkronisasi pembayaran siswa, un-sync pembayaran terkait
-            if (!empty($trx['sinkron_id']) && (int) $trx['sinkron_id'] === $id) {
+            if (!empty($trx['sinkron_id'])) {
                 $db->table('fin_pembayaran')
-                    ->where('sinkron_id', $id)
+                    ->where('sinkron_id', $trx['sinkron_id'])
                     ->update([
                         'sinkron_id'       => null,
                         'sinkronisasi_pos' => null,

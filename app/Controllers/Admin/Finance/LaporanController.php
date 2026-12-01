@@ -95,21 +95,22 @@ class LaporanController extends BaseController
         return view('admin/finance/laporan/harian', [
             'tanggal'         => $tanggal,
             'tahun_ajaran_id' => $tahunAjaranId,
-            'tahun_ajaran'    => $this->tahunAjaranModel->findAll(),
+            'tahun_ajaran'    => $this->tahunAjaranModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll(),
             'jenis_bayar_id'  => $jenisBayarId,
-            'jenis_bayar'     => $jenisBayarQuery->findAll(),
+            'jenis_bayar'     => $jenisBayarQuery->orderBy('nama_jenis_bayar', 'ASC')->findAll(),
             'data'            => $data,
         ]);
     }
 
     public function harianPrint()
     {
-        $tanggal       = $this->request->getGet('date') ?? date('Y-m-d');
+        $tanggal       = $this->request->getGet('date') ?? ($this->request->getGet('tanggal') ?? date('Y-m-d'));
         $tahunAjaranId = $this->request->getGet('tahun_ajaran_id');
         $jenisBayarId  = $this->request->getGet('jenis_bayar_id');
         $data          = $this->getHarianData($tanggal, $tahunAjaranId, $jenisBayarId);
 
         return view('admin/finance/laporan/harian_print', [
+            'title'   => 'Laporan Penerimaan Harian - ' . date('d-m-Y', strtotime($tanggal)),
             'tanggal' => $tanggal,
             'data'    => $data,
         ]);
@@ -117,7 +118,7 @@ class LaporanController extends BaseController
 
     public function harianExport()
     {
-        $tanggal       = $this->request->getGet('date') ?? date('Y-m-d');
+        $tanggal       = $this->request->getGet('date') ?? ($this->request->getGet('tanggal') ?? date('Y-m-d'));
         $tahunAjaranId = $this->request->getGet('tahun_ajaran_id');
         $jenisBayarId  = $this->request->getGet('jenis_bayar_id');
         $data          = $this->getHarianData($tanggal, $tahunAjaranId, $jenisBayarId);
@@ -187,7 +188,7 @@ class LaporanController extends BaseController
         $end     = $this->request->getGet('end') ?? date('Y-m-d');
         $kelasId = $this->request->getGet('kelas_id');
 
-        $kelasList = $this->kelasModel->orderBy('name')->findAll();
+        $kelasList = $this->kelasModel->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll();
         $data      = $this->getPeriodeData($start, $end, $kelasId);
 
         return view('admin/finance/laporan/periode', [
@@ -207,6 +208,7 @@ class LaporanController extends BaseController
         $data    = $this->getPeriodeData($start, $end, $kelasId);
 
         return view('admin/finance/laporan/periode_print', [
+            'title' => "Laporan Penerimaan Periode ({$start} s/d {$end})",
             'start' => $start,
             'end'   => $end,
             'data'  => $data,
@@ -243,12 +245,13 @@ class LaporanController extends BaseController
             ->join('fin_tagihan_siswa', 'fin_tagihan_siswa.id = fin_pembayaran.tagihan_id')
             ->join('students', 'students.id = fin_tagihan_siswa.student_id')
             ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id')
-            ->join('classes', 'classes.id = students.class_id', 'left')
+            ->join('student_records', 'student_records.student_id = students.id AND student_records.academic_year_id = fin_tagihan_siswa.academic_year_id', 'left')
+            ->join('classes', 'classes.id = student_records.class_id', 'left')
             ->where('fin_pembayaran.tanggal >=', $start)
             ->where('fin_pembayaran.tanggal <=', $end);
 
         if ($kelasId) {
-            $query->where('classes.id', $kelasId);
+            $query->where('student_records.class_id', $kelasId);
         }
 
         $result = $query->orderBy('classes.name')->orderBy('students.name')->findAll();
@@ -288,68 +291,9 @@ class LaporanController extends BaseController
 
     public function yayasan()
     {
-        $tahunAjaranId = $this->request->getGet('tahun_ajaran_id');
-        $semuaTahunAjaran = $this->tahunAjaranModel->orderBy('id', 'DESC')->findAll();
-
-        if ($tahunAjaranId) {
-            $tahunTerpilih = $this->tahunAjaranModel->find($tahunAjaranId);
-        } else {
-            $tahunTerpilih = $this->tahunAjaranModel->where('is_active', 1)->first();
-        }
-
-        $bulanFilter = $this->request->getGet('bulan') ?: date('n');
-        $bulanFilterInt = (int) $bulanFilter;
-
-        $parts = explode('/', $tahunTerpilih['nama'] ?? '');
-        if (count($parts) == 2) {
-            $tahunAwal  = (int) $parts[0];
-            $tahunAkhir = (int) $parts[1];
-        } else {
-            $tahunAwal  = (int) date('Y');
-            $tahunAkhir = $tahunAwal + 1;
-        }
-
-        $tahunBulan = ($bulanFilterInt >= 7 && $bulanFilterInt <= 12) ? $tahunAwal : $tahunAkhir;
-        $bulanStr   = str_pad($bulanFilterInt, 2, '0', STR_PAD_LEFT);
-        $start      = date('Y-m-01', strtotime("$tahunBulan-$bulanStr-01"));
-        $end        = date('Y-m-t', strtotime("$tahunBulan-$bulanStr-01"));
-
-        $persentase = (float) get_setting('finance_persentase_yayasan', 0);
-
-        $query = $this->pembayaranModel
-            ->select('fin_pembayaran.*, students.name as nama, students.nis, classes.name as nama_kelas, classes.id as kelas_id, fin_jenis_bayar.nama_jenis_bayar, fin_tagihan_siswa.bulan as tagihan_bulan')
-            ->join('fin_tagihan_siswa', 'fin_tagihan_siswa.id = fin_pembayaran.tagihan_id')
-            ->join('students', 'students.id = fin_tagihan_siswa.student_id')
-            ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id')
-            ->join('classes', 'classes.id = students.class_id', 'left')
-            ->where('fin_jenis_bayar.tipe', 'bulanan')
-            ->where('fin_pembayaran.tanggal >=', $start)
-            ->where('fin_pembayaran.tanggal <=', $end);
-
-        if ($tahunTerpilih) {
-            $query->where('fin_tagihan_siswa.academic_year_id', $tahunTerpilih['id']);
-        }
-
-        $result = $query->orderBy('fin_pembayaran.tanggal', 'DESC')->findAll();
-        $totalPenerimaan = array_sum(array_column($result, 'jumlah_bayar'));
-        $totalYayasan    = ($totalPenerimaan * $persentase) / 100;
-        $totalSekolah    = max(0, $totalPenerimaan - $totalYayasan);
-        $persenSekolah   = max(0, 100 - $persentase);
-
-        return view('admin/finance/laporan/yayasan', [
-            'bulan'            => $bulanFilterInt,
-            'tahunBulan'       => $tahunBulan,
-            'data'             => $result,
-            'totalPenerimaan'  => $totalPenerimaan,
-            'persentase'       => $persentase,
-            'totalYayasan'     => $totalYayasan,
-            'persenSekolah'    => $persenSekolah,
-            'totalSekolah'     => $totalSekolah,
-            'tahunTerpilih'    => $tahunTerpilih,
-            'semuaTahunAjaran' => $semuaTahunAjaran,
-            'tahunAjaranId'    => $tahunAjaranId ?: ($tahunTerpilih['id'] ?? ''),
-            'canManage'        => can_manage_finance_all(),
-        ]);
+        $data = $this->getYayasanCalculationData();
+        $data['canManage'] = can_manage_finance_all();
+        return view('admin/finance/laporan/yayasan', $data);
     }
 
     public function updatePersentaseYayasan()
@@ -408,28 +352,29 @@ class LaporanController extends BaseController
     private function getYayasanCalculationData(): array
     {
         $tahunAjaranId = $this->request->getGet('tahun_ajaran_id');
-        $semuaTahunAjaran = $this->tahunAjaranModel->orderBy('id', 'DESC')->findAll();
+        $semuaTahunAjaran = $this->tahunAjaranModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll();
 
         if ($tahunAjaranId) {
             $tahunTerpilih = $this->tahunAjaranModel->find($tahunAjaranId);
         } else {
-            $tahunTerpilih = $this->tahunAjaranModel->where('is_active', 1)->first();
+            $tahunTerpilih = $this->tahunAjaranModel->where('is_active', 1)->first() ?? ($semuaTahunAjaran[0] ?? null);
         }
 
         $bulanFilter = $this->request->getGet('bulan') ?: date('n');
         $bulanFilterInt = (int) $bulanFilter;
 
-        $parts = explode('/', $tahunTerpilih['nama'] ?? '');
+        $taLabel = $tahunTerpilih['year'] ?? ($tahunTerpilih['nama'] ?? '');
+        $parts = explode('/', $taLabel);
         if (count($parts) == 2) {
-            $tahunAwal  = (int) $parts[0];
-            $tahunAkhir = (int) $parts[1];
+            $tahunAwal  = (int) trim($parts[0]);
+            $tahunAkhir = (int) trim($parts[1]);
         } else {
             $tahunAwal  = (int) date('Y');
             $tahunAkhir = $tahunAwal + 1;
         }
 
         $tahunBulan = ($bulanFilterInt >= 7 && $bulanFilterInt <= 12) ? $tahunAwal : $tahunAkhir;
-        $bulanStr   = str_pad($bulanFilterInt, 2, '0', STR_PAD_LEFT);
+        $bulanStr   = str_pad((string) $bulanFilterInt, 2, '0', STR_PAD_LEFT);
         $start      = date('Y-m-01', strtotime("$tahunBulan-$bulanStr-01"));
         $end        = date('Y-m-t', strtotime("$tahunBulan-$bulanStr-01"));
 
@@ -440,7 +385,8 @@ class LaporanController extends BaseController
             ->join('fin_tagihan_siswa', 'fin_tagihan_siswa.id = fin_pembayaran.tagihan_id')
             ->join('students', 'students.id = fin_tagihan_siswa.student_id')
             ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id')
-            ->join('classes', 'classes.id = students.class_id', 'left')
+            ->join('student_records', 'student_records.student_id = students.id AND student_records.academic_year_id = fin_tagihan_siswa.academic_year_id', 'left')
+            ->join('classes', 'classes.id = student_records.class_id', 'left')
             ->where('fin_jenis_bayar.tipe', 'bulanan')
             ->where('fin_pembayaran.tanggal >=', $start)
             ->where('fin_pembayaran.tanggal <=', $end);
@@ -458,6 +404,7 @@ class LaporanController extends BaseController
         $school = (new \App\Models\SchoolModel())->first() ?: [];
 
         return [
+            'title'            => 'Laporan Pembagian SPP Yayasan',
             'bulan'            => $bulanFilterInt,
             'tahunBulan'       => $tahunBulan,
             'data'             => $result,
@@ -476,56 +423,85 @@ class LaporanController extends BaseController
     public function tagihan()
     {
         $kelasId          = $this->request->getGet('kelas_id');
-        $semuaTahunAjaran = $this->tahunAjaranModel->orderBy('id', 'DESC')->findAll();
-        $tahunAktif       = $this->tahunAjaranModel->where('is_active', 1)->first();
+        $semuaTahunAjaran = $this->tahunAjaranModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll();
+        $tahunAktif       = $this->tahunAjaranModel->where('is_active', 1)->first() ?? ($semuaTahunAjaran[0] ?? null);
         $tahunAjaranId    = $this->request->getGet('tahun_ajaran_id') ?: ($tahunAktif['id'] ?? null);
 
-        $kelasList = $this->kelasModel->orderBy('name')->findAll();
-        $data = [];
-
-        if ($kelasId) {
-            $siswaList = $this->studentModel
-                ->where('class_id', $kelasId)
-                ->orderBy('name', 'ASC')
-                ->findAll();
-
-            foreach ($siswaList as $siswa) {
-                $tagihanQuery = $this->tagihanModel->where('student_id', $siswa['id']);
-                if ($tahunAjaranId) {
-                    $tagihanQuery->where('academic_year_id', $tahunAjaranId);
-                }
-                $tagihan = $tagihanQuery->findAll();
-
-                $total   = array_sum(array_column($tagihan, 'jumlah'));
-                $dibayar = array_sum(array_column($tagihan, 'terbayar'));
-                $sisa    = $total - $dibayar;
-
-                $data[] = [
-                    'siswa'   => [
-                        'siswa_id' => $siswa['id'],
-                        'nama'     => $siswa['name'],
-                        'nis'      => $siswa['nis'],
-                        'no_wa'    => finance_student_wa($siswa),
-                        'status'   => 'aktif',
-                    ],
-                    'total'   => $total,
-                    'dibayar' => $dibayar,
-                    'sisa'    => $sisa,
-                    'status'  => $dibayar == 0 ? 'Belum Bayar' : ($sisa > 0 ? 'Kurang Bayar' : 'Lunas'),
-                ];
-            }
+        $db = \Config\Database::connect();
+        $kelasList = [];
+        if ($tahunAjaranId) {
+            $kelasList = $db->table('student_records sr')
+                ->select('c.id as kelas_id, c.name as nama_kelas')
+                ->join('classes c', 'c.id = sr.class_id')
+                ->where('sr.academic_year_id', $tahunAjaranId)
+                ->where('sr.class_id >', 0)
+                ->groupBy('c.id, c.name, c.level')
+                ->orderBy('c.level', 'ASC')
+                ->orderBy('c.name', 'ASC')
+                ->get()
+                ->getResultArray();
         }
+        if (empty($kelasList)) {
+            $rawClasses = $this->kelasModel->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll();
+            $kelasList  = array_map(fn($k) => ['kelas_id' => $k['id'], 'nama_kelas' => $k['name']], $rawClasses);
+        }
+
+        $data = ($kelasId && $tahunAjaranId)
+            ? $this->_getTagihanKelasSummaryData((int) $kelasId, (int) $tahunAjaranId)
+            : [];
 
         $tahunTerpilih = $tahunAjaranId ? $this->tahunAjaranModel->find($tahunAjaranId) : $tahunAktif;
 
         return view('admin/finance/laporan/tagihan', [
-            'kelasList'        => array_map(fn($k) => ['kelas_id' => $k['id'], 'nama_kelas' => $k['name']], $kelasList),
+            'kelasList'        => $kelasList,
             'kelasId'          => $kelasId,
             'semuaTahunAjaran' => $semuaTahunAjaran,
             'tahunAjaranId'    => $tahunAjaranId,
             'data'             => $data,
             'tahun'            => $tahunTerpilih['year'] ?? ($tahunTerpilih['nama'] ?? ($tahunAktif['year'] ?? '-')),
         ]);
+    }
+
+    private function _getTagihanKelasSummaryData(int $kelasId, int $tahunAjaranId): array
+    {
+        $db = \Config\Database::connect();
+        $siswaList = $db->table('student_records sr')
+            ->select('s.id, s.nis, s.name, s.parent_phone, s.guardian_phone, s.phone, sr.status as status_kelas')
+            ->join('students s', 's.id = sr.student_id')
+            ->where('sr.class_id', $kelasId)
+            ->where('sr.academic_year_id', $tahunAjaranId)
+            ->whereNotIn('sr.status', ['pindah', 'do'])
+            ->orderBy('s.name', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $data = [];
+        foreach ($siswaList as $siswa) {
+            $tagihan = $this->tagihanModel
+                ->where('student_id', $siswa['id'])
+                ->where('academic_year_id', $tahunAjaranId)
+                ->findAll();
+
+            $total   = array_sum(array_column($tagihan, 'jumlah'));
+            $dibayar = array_sum(array_column($tagihan, 'terbayar'));
+            $sisa    = $total - $dibayar;
+
+            $data[] = [
+                'siswa'   => [
+                    'siswa_id' => $siswa['id'],
+                    'nama'     => $siswa['name'],
+                    'nis'      => $siswa['nis'],
+                    'no_wa'    => finance_student_wa($siswa),
+                    'status'   => $siswa['status_kelas'] ?: 'aktif',
+                ],
+                'total'   => $total,
+                'dibayar' => $dibayar,
+                'sisa'    => $sisa,
+                'status'  => $dibayar == 0 ? 'Belum Bayar' : ($sisa > 0 ? 'Kurang Bayar' : 'Lunas'),
+            ];
+        }
+
+        return $data;
     }
 
     public function tagihanDetail($siswaId)
@@ -536,11 +512,69 @@ class LaporanController extends BaseController
         }
 
         $tahunAktif       = $this->tahunAjaranModel->where('is_active', 1)->first();
-        $tahunAjaranId    = $this->request->getGet('tahun_ajaran_id') ?: ($tahunAktif['id'] ?? null);
-        $semuaTahunAjaran = $this->tahunAjaranModel->orderBy('id', 'DESC')->findAll();
+        $semuaTahunAjaran = $this->tahunAjaranModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll();
+        $tahunAjaranId    = $this->request->getGet('tahun_ajaran_id');
 
-        $kelas = $this->kelasModel->find($siswa['class_id'] ?? 0);
-        $namaKelas = $kelas['name'] ?? '-';
+        $db = \Config\Database::connect();
+        if (!$tahunAjaranId) {
+            $hasTagihanAktif = $tahunAktif
+                ? $this->tagihanModel->where('student_id', $siswaId)->where('academic_year_id', $tahunAktif['id'])->countAllResults() > 0
+                : false;
+
+            if ($hasTagihanAktif) {
+                $tahunAjaranId = $tahunAktif['id'];
+            } else {
+                $latestTagihan = $this->tagihanModel
+                    ->select('fin_tagihan_siswa.academic_year_id')
+                    ->join('academic_years ay', 'ay.id = fin_tagihan_siswa.academic_year_id', 'left')
+                    ->where('fin_tagihan_siswa.student_id', $siswaId)
+                    ->orderBy('ay.start_date', 'DESC')
+                    ->orderBy('fin_tagihan_siswa.academic_year_id', 'DESC')
+                    ->first();
+
+                if ($latestTagihan) {
+                    $tahunAjaranId = $latestTagihan['academic_year_id'];
+                } else {
+                    $latestRecord = $db->table('student_records sr')
+                        ->select('sr.academic_year_id')
+                        ->join('academic_years ay', 'ay.id = sr.academic_year_id', 'left')
+                        ->where('sr.student_id', $siswaId)
+                        ->where('sr.class_id >', 0)
+                        ->orderBy('ay.start_date', 'DESC')
+                        ->orderBy('sr.id', 'DESC')
+                        ->get()
+                        ->getRowArray();
+                    $tahunAjaranId = $latestRecord['academic_year_id'] ?? ($tahunAktif['id'] ?? null);
+                }
+            }
+        }
+
+        $kelasSiswa = null;
+        if ($tahunAjaranId) {
+            $kelasSiswa = $db->table('student_records sr')
+                ->select('c.name as nama_kelas')
+                ->join('classes c', 'c.id = sr.class_id')
+                ->where('sr.student_id', $siswaId)
+                ->where('sr.academic_year_id', $tahunAjaranId)
+                ->where('sr.class_id >', 0)
+                ->orderBy('sr.id', 'DESC')
+                ->get()
+                ->getRowArray();
+        }
+        if (!$kelasSiswa) {
+            $kelasSiswa = $db->table('student_records sr')
+                ->select('c.name as nama_kelas')
+                ->join('classes c', 'c.id = sr.class_id')
+                ->join('academic_years ay', 'ay.id = sr.academic_year_id', 'left')
+                ->where('sr.student_id', $siswaId)
+                ->where('sr.class_id >', 0)
+                ->orderBy('ay.start_date', 'DESC')
+                ->orderBy('sr.id', 'DESC')
+                ->get()
+                ->getRowArray();
+        }
+        $namaKelas = $kelasSiswa['nama_kelas'] ?? '-';
+
         $tahunTerpilih = $tahunAjaranId ? $this->tahunAjaranModel->find($tahunAjaranId) : $tahunAktif;
         $namaTahun = $tahunTerpilih['year'] ?? ($tahunTerpilih['nama'] ?? '-');
 
@@ -555,7 +589,21 @@ class LaporanController extends BaseController
             $tagihanQuery->where('fin_tagihan_siswa.academic_year_id', $tahunAjaranId);
         }
 
-        $tagihanList = $tagihanQuery->orderBy('fin_jenis_bayar.tipe', 'ASC')->findAll();
+        $tagihanList = $tagihanQuery
+            ->orderBy('fin_jenis_bayar.tipe', 'ASC')
+            ->orderBy('fin_pos_bayar.nama_pos', 'ASC')
+            ->orderBy('fin_jenis_bayar.nama_jenis_bayar', 'ASC')
+            ->findAll();
+
+        $monthOrderFlip = array_flip(finance_academic_month_order());
+        usort($tagihanList, function ($a, $b) use ($monthOrderFlip) {
+            $cmp = strcmp((string) $a['jenis_tipe'], (string) $b['jenis_tipe']);
+            if ($cmp !== 0) return $cmp;
+            $cmp = ((int) $a['jenis_bayar_id']) <=> ((int) $b['jenis_bayar_id']);
+            if ($cmp !== 0) return $cmp;
+            return ($monthOrderFlip[(int) ($a['bulan'] ?? 0)] ?? 99) <=> ($monthOrderFlip[(int) ($b['bulan'] ?? 0)] ?? 99);
+        });
+
         $rekapTagihan = [];
         $totalTagihan = 0;
         $totalBayar   = 0;
@@ -583,7 +631,7 @@ class LaporanController extends BaseController
             if ($row['jenis_tipe'] === 'bulanan') {
                 $bNum = (int) $row['bulan'];
                 $bName = finance_month_name($bNum);
-                if ($row['status'] === 'lunas' || (float)$row['terbayar'] >= (float)$row['jumlah']) {
+                if ($row['status'] === 'lunas' || (float) $row['terbayar'] >= (float) $row['jumlah']) {
                     $rekapTagihan[$jbId]['bulan_terbayar'][] = $bName;
                 } else {
                     $rekapTagihan[$jbId]['bulan_belum'][] = $bName;
@@ -603,6 +651,49 @@ class LaporanController extends BaseController
         }
         unset($item);
 
+        // Tunggakan dari tahun-tahun ajaran sebelumnya
+        $tunggakanLalu = [];
+        $totalTunggakanLalu = 0.0;
+        if ($tahunAjaranId) {
+            $tunggakanLaluList = $this->tagihanModel
+                ->select('fin_tagihan_siswa.*, fin_jenis_bayar.nama_jenis_bayar, fin_jenis_bayar.tipe as jenis_tipe, fin_pos_bayar.nama_pos, academic_years.year as nama_tahun')
+                ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id')
+                ->join('fin_pos_bayar', 'fin_pos_bayar.id = fin_jenis_bayar.pos_bayar_id', 'left')
+                ->join('academic_years', 'academic_years.id = fin_tagihan_siswa.academic_year_id', 'left')
+                ->where('fin_tagihan_siswa.student_id', $siswaId)
+                ->where('fin_tagihan_siswa.academic_year_id !=', $tahunAjaranId)
+                ->where('fin_tagihan_siswa.jumlah > fin_tagihan_siswa.terbayar')
+                ->orderBy('academic_years.start_date', 'ASC')
+                ->orderBy('fin_tagihan_siswa.academic_year_id', 'ASC')
+                ->findAll();
+
+            $rekapLalu = [];
+            foreach ($tunggakanLaluList as $row) {
+                $key = $row['academic_year_id'] . '_' . $row['jenis_bayar_id'];
+                if (!isset($rekapLalu[$key])) {
+                    $rekapLalu[$key] = [
+                        'tahun'            => $row['nama_tahun'] ?: '-',
+                        'pos_bayar'        => $row['nama_pos'] ?: 'Lain-lain',
+                        'nama_jenis_bayar' => $row['nama_jenis_bayar'],
+                        'tipe'             => $row['jenis_tipe'],
+                        'tagihan'          => 0.0,
+                        'dibayar'          => 0.0,
+                        'sisa'             => 0.0,
+                        'tunggakan_bulan'  => 0,
+                    ];
+                }
+                $sisaItem = max(0.0, (float) $row['jumlah'] - (float) $row['terbayar']);
+                $rekapLalu[$key]['tagihan'] += (float) $row['jumlah'];
+                $rekapLalu[$key]['dibayar'] += (float) $row['terbayar'];
+                $rekapLalu[$key]['sisa']    += $sisaItem;
+                if ($row['jenis_tipe'] === 'bulanan') {
+                    $rekapLalu[$key]['tunggakan_bulan']++;
+                }
+                $totalTunggakanLalu += $sisaItem;
+            }
+            $tunggakanLalu = array_values($rekapLalu);
+        }
+
         return view('admin/finance/laporan/tagihan_detail', [
             'title'              => 'Rincian Tagihan - ' . $siswa['name'],
             'siswa'              => ['id' => $siswa['id'], 'nama' => $siswa['name'], 'nis' => $siswa['nis'], 'no_wa' => finance_student_wa($siswa)],
@@ -614,9 +705,10 @@ class LaporanController extends BaseController
             'totalTagihan'       => $totalTagihan,
             'totalBayar'         => $totalBayar,
             'totalSisa'          => $totalSisa,
-            'tunggakanLalu'      => [],
-            'totalTunggakanLalu' => 0,
-            'grandTotalSisa'     => $totalSisa,
+            'tunggakanLalu'      => $tunggakanLalu,
+            'totalTunggakanLalu' => $totalTunggakanLalu,
+            'grandTotalSisa'     => $totalSisa + $totalTunggakanLalu,
+            'autoPrint'          => false,
         ]);
     }
 
@@ -630,16 +722,12 @@ class LaporanController extends BaseController
             return redirect()->back()->with('error', 'Siswa tidak ditemukan');
         }
 
-        $tagihan = $this->tagihanModel
-            ->select('fin_tagihan_siswa.*, fin_jenis_bayar.nama_jenis_bayar, fin_jenis_bayar.tipe')
-            ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id')
-            ->where('fin_tagihan_siswa.student_id', $siswaId)
-            ->findAll();
+        $res = $this->_getTagihanFilteredData(null, null, null, null, false, (int) $siswaId);
 
         return view('admin/finance/laporan/print_tagihan', [
             'title'   => 'Cetak Tagihan Siswa: ' . $siswa['name'],
             'siswa'   => $siswa,
-            'tagihan' => $tagihan,
+            'tagihan' => $res['rows'],
         ]);
     }
 
@@ -665,7 +753,7 @@ class LaporanController extends BaseController
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.class_id', $kelasId)
             ->where('sr.academic_year_id', $tahunAktif['id'])
-            ->where('sr.status', 'aktif')
+            ->whereNotIn('sr.status', ['pindah', 'do'])
             ->orderBy('s.name', 'ASC')
             ->get()
             ->getResultArray();
@@ -761,7 +849,7 @@ class LaporanController extends BaseController
      */
     public function tagihanPrint()
     {
-        $kelasId = $this->request->getGet('kelas_id');
+        $kelasId = (int) $this->request->getGet('kelas_id');
         $tahunAjaranId = $this->request->getGet('tahun_ajaran_id');
         $tahunAktif = $tahunAjaranId ? $this->tahunAjaranModel->find($tahunAjaranId) : $this->tahunAjaranModel->where('is_active', 1)->first();
 
@@ -770,45 +858,12 @@ class LaporanController extends BaseController
         }
 
         $kelas = $this->kelasModel->find($kelasId);
-        $db = \Config\Database::connect();
-        $siswaList = $db->table('student_records sr')
-            ->select('s.id as student_id, s.name as nama, s.nis')
-            ->join('students s', 's.id = sr.student_id')
-            ->where('sr.class_id', $kelasId)
-            ->where('sr.academic_year_id', $tahunAktif['id'])
-            ->where('sr.status', 'aktif')
-            ->orderBy('s.name', 'ASC')
-            ->get()
-            ->getResultArray();
-
-        $data = [];
-        foreach ($siswaList as $siswa) {
-            $tagihan = $this->tagihanModel
-                ->where('student_id', $siswa['student_id'])
-                ->where('academic_year_id', $tahunAktif['id'])
-                ->findAll();
-
-            $total = array_sum(array_column($tagihan, 'jumlah'));
-            $dibayar = array_sum(array_column($tagihan, 'terbayar'));
-            $sisa = $total - $dibayar;
-
-            $data[] = [
-                'siswa' => [
-                    'siswa_id' => $siswa['student_id'],
-                    'nama'     => $siswa['nama'],
-                    'nis'      => $siswa['nis'],
-                ],
-                'total'   => $total,
-                'dibayar' => $dibayar,
-                'sisa'    => $sisa,
-                'status'  => $dibayar == 0 ? 'Belum Bayar' : ($sisa > 0 ? 'Kurang Bayar' : 'Lunas')
-            ];
-        }
+        $data  = $this->_getTagihanKelasSummaryData($kelasId, (int) $tahunAktif['id']);
 
         return view('admin/finance/laporan/tagihan_print', [
             'title' => 'Rekap Tagihan Kelas ' . ($kelas['name'] ?? ''),
-            'kelas' => $kelas,
-            'data'  => $data
+            'kelas' => array_merge($kelas ?: [], ['nama_kelas' => $kelas['name'] ?? '-']),
+            'data'  => $data,
         ]);
     }
 
@@ -817,7 +872,7 @@ class LaporanController extends BaseController
      */
     public function tagihanExport()
     {
-        $kelasId = $this->request->getGet('kelas_id');
+        $kelasId = (int) $this->request->getGet('kelas_id');
         $tahunAjaranId = $this->request->getGet('tahun_ajaran_id');
         $tahunAktif = $tahunAjaranId ? $this->tahunAjaranModel->find($tahunAjaranId) : $this->tahunAjaranModel->where('is_active', 1)->first();
 
@@ -826,37 +881,18 @@ class LaporanController extends BaseController
         }
 
         $kelas = $this->kelasModel->find($kelasId);
-        $db = \Config\Database::connect();
-        $siswaList = $db->table('student_records sr')
-            ->select('s.id as student_id, s.name as nama, s.nis')
-            ->join('students s', 's.id = sr.student_id')
-            ->where('sr.class_id', $kelasId)
-            ->where('sr.academic_year_id', $tahunAktif['id'])
-            ->where('sr.status', 'aktif')
-            ->orderBy('s.name', 'ASC')
-            ->get()
-            ->getResultArray();
+        $data  = $this->_getTagihanKelasSummaryData($kelasId, (int) $tahunAktif['id']);
 
         $rows = [];
-        foreach ($siswaList as $siswa) {
-            $tagihan = $this->tagihanModel
-                ->where('student_id', $siswa['student_id'])
-                ->where('academic_year_id', $tahunAktif['id'])
-                ->findAll();
-
-            $total = array_sum(array_column($tagihan, 'jumlah'));
-            $dibayar = array_sum(array_column($tagihan, 'terbayar'));
-            $sisa = $total - $dibayar;
-            $status = $dibayar == 0 ? 'Belum Bayar' : ($sisa > 0 ? 'Kurang Bayar' : 'Lunas');
-
+        foreach ($data as $row) {
             $rows[] = [
-                $siswa['nis'],
-                $siswa['nama'],
+                $row['siswa']['nis'],
+                $row['siswa']['nama'],
                 $kelas['name'] ?? '',
-                $total,
-                $dibayar,
-                $sisa,
-                $status
+                $row['total'],
+                $row['dibayar'],
+                $row['sisa'],
+                $row['status'],
             ];
         }
 
@@ -874,12 +910,12 @@ class LaporanController extends BaseController
             $sampaiBulan = $bulanAkademik[(int) date('n')] ?? 12;
         }
 
-        $kelas = $this->kelasModel->orderBy('name')->findAll();
+        $kelas = $this->kelasModel->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll();
         $data = [];
         $posList = [];
 
         if ($kelasId) {
-            $rekapResult = $this->_getRekapData($kelasId, $sampaiBulan);
+            $rekapResult = $this->_getRekapData((int) $kelasId, (int) $sampaiBulan);
             $data = $rekapResult['data'];
             $posList = $rekapResult['posList'];
         }
@@ -890,7 +926,7 @@ class LaporanController extends BaseController
             'posList' => $posList,
             'filter'  => [
                 'kelas_id'     => $kelasId,
-                'sampai_bulan' => $sampaiBulan,
+                'sampai_bulan' => (int) $sampaiBulan,
             ],
         ]);
     }
@@ -898,18 +934,24 @@ class LaporanController extends BaseController
     public function rekapTunggakanPrint()
     {
         $kelasId     = $this->request->getGet('kelas_id');
-        $sampaiBulan = $this->request->getGet('sampai_bulan') ?: 12;
+        $sampaiBulan = $this->request->getGet('sampai_bulan');
+
+        $bulanAkademik = [7 => 1, 8 => 2, 9 => 3, 10 => 4, 11 => 5, 12 => 6, 1 => 7, 2 => 8, 3 => 9, 4 => 10, 5 => 11, 6 => 12];
+        if (!$sampaiBulan) {
+            $sampaiBulan = $bulanAkademik[(int) date('n')] ?? 12;
+        }
 
         if (!$kelasId) return redirect()->back();
 
         $kelas = $this->kelasModel->find($kelasId);
-        $rekapResult = $this->_getRekapData($kelasId, $sampaiBulan);
+        $rekapResult = $this->_getRekapData((int) $kelasId, (int) $sampaiBulan);
 
         return view('admin/finance/laporan/rekap_tunggakan_print', [
+            'title'      => 'Rekap Tunggakan Kelas ' . ($kelas['name'] ?? '-'),
             'kelas'      => $kelas['name'] ?? '-',
             'data'       => $rekapResult['data'],
             'posList'    => $rekapResult['posList'],
-            'labelBulan' => finance_academic_month_name((int)$sampaiBulan),
+            'labelBulan' => finance_academic_month_name((int) $sampaiBulan),
         ]);
     }
 
@@ -918,7 +960,7 @@ class LaporanController extends BaseController
      */
     public function rekapTunggakanSiswaPrint()
     {
-        $siswaId = $this->request->getGet('id');
+        $siswaId = (int) $this->request->getGet('id');
         $sampaiBulan = (int) ($this->request->getGet('sampai_bulan') ?: 12);
 
         if (!$siswaId) {
@@ -930,10 +972,22 @@ class LaporanController extends BaseController
             return redirect()->back()->with('error', 'Siswa tidak ditemukan.');
         }
 
-        $kelas = $this->kelasModel->find($siswa['class_id'] ?? 0);
-        $namaKelas = $kelas['name'] ?? '-';
+        $db = \Config\Database::connect();
+        $kelasSiswa = $db->table('student_records sr')
+            ->select('sr.class_id, c.name as nama_kelas')
+            ->join('classes c', 'c.id = sr.class_id')
+            ->join('academic_years ay', 'ay.id = sr.academic_year_id', 'left')
+            ->where('sr.student_id', $siswaId)
+            ->whereNotIn('sr.status', ['pindah', 'do', 'lulus'])
+            ->orderBy('ay.start_date', 'DESC')
+            ->orderBy('sr.id', 'DESC')
+            ->get()
+            ->getRowArray();
 
-        $rekapResult = $this->_getRekapData(null, $sampaiBulan, (int)$siswaId);
+        $namaKelas = $kelasSiswa['nama_kelas'] ?? '-';
+        $kelasId   = isset($kelasSiswa['class_id']) ? (int) $kelasSiswa['class_id'] : null;
+
+        $rekapResult = $this->_getRekapData($kelasId, $sampaiBulan, $siswaId);
 
         return view('admin/finance/laporan/rekap_tunggakan_siswa_print', [
             'title'      => 'Surat Pemberitahuan Tunggakan - ' . $siswa['name'],
@@ -954,19 +1008,19 @@ class LaporanController extends BaseController
         $tipe          = $this->request->getGet('tipe');
         $jenisBayarId  = $this->request->getGet('jenis_bayar_id');
 
-        $tahunAjaran = $this->tahunAjaranModel->orderBy('start_date', 'DESC')->findAll();
+        $tahunAjaran = $this->tahunAjaranModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll();
         $kelas       = $this->kelasModel->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll();
         $jenisBayar  = $this->jenisBayarModel->orderBy('nama_jenis_bayar')->findAll();
 
-        $tagihan = $this->_getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, true);
+        $res = $this->_getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, true);
 
         return view('admin/finance/laporan/filter_tagihan', [
             'title'       => 'Filter Tagihan Siswa',
             'tahunAjaran' => $tahunAjaran,
             'kelas'       => $kelas,
             'jenisBayar'  => $jenisBayar,
-            'tagihan'     => $tagihan,
-            'pager'       => $this->tagihanModel->pager,
+            'tagihan'     => $res['rows'],
+            'pager'       => $res['pager'],
             'filter'      => [
                 'tahun_ajaran_id' => $tahunAjaranId,
                 'kelas_id'        => $kelasId,
@@ -986,11 +1040,11 @@ class LaporanController extends BaseController
         $tipe          = $this->request->getGet('tipe');
         $jenisBayarId  = $this->request->getGet('jenis_bayar_id');
 
-        $tagihan = $this->_getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, false);
+        $res = $this->_getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, false);
 
         return view('admin/finance/laporan/print_tagihan', [
             'title'   => 'Laporan Tagihan Siswa (Filter)',
-            'tagihan' => $tagihan,
+            'tagihan' => $res['rows'],
         ]);
     }
 
@@ -1004,11 +1058,12 @@ class LaporanController extends BaseController
         $tipe          = $this->request->getGet('tipe');
         $jenisBayarId  = $this->request->getGet('jenis_bayar_id');
 
-        $tagihan = $this->_getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, false);
+        $res = $this->_getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, false);
+        $tagihan = $res['rows'];
 
         $rows = [];
         foreach ($tagihan as $row) {
-            $sisa = (float)($row['sisa'] ?? 0);
+            $sisa = (float) ($row['sisa'] ?? 0);
             $rows[] = [
                 $row['nis'] ?? '',
                 $row['siswa_nama'] ?? '',
@@ -1016,8 +1071,8 @@ class LaporanController extends BaseController
                 $row['tahun_ajaran_nama'] ?? '',
                 $row['jenis_bayar_nama'] ?? '',
                 ucfirst($row['tipe'] ?? ''),
-                (float)($row['total_jumlah'] ?? $row['jumlah'] ?? 0),
-                (float)($row['total_terbayar'] ?? $row['terbayar'] ?? 0),
+                (float) ($row['total_jumlah'] ?? $row['jumlah'] ?? 0),
+                (float) ($row['total_terbayar'] ?? $row['terbayar'] ?? 0),
                 $sisa,
                 $sisa <= 0 ? 'Lunas' : 'Belum'
             ];
@@ -1027,34 +1082,55 @@ class LaporanController extends BaseController
         $this->exportExcelDirect($rows, $heading, 'laporan_tagihan_filter_' . date('Ymd_His') . '.xlsx');
     }
 
-    private function _getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, bool $paginate = false)
+    private function _getTagihanFilteredData($tahunAjaranId, $kelasId, $tipe, $jenisBayarId, bool $paginate = false, ?int $siswaId = null): array
     {
-        $builder = $this->tagihanModel
-            ->select('
-                fin_tagihan_siswa.*,
-                students.nis,
-                students.name as siswa_nama,
-                classes.name as kelas_nama,
-                academic_years.year as tahun_ajaran_nama,
-                fin_jenis_bayar.nama_jenis_bayar as jenis_bayar_nama,
-                SUM(fin_tagihan_siswa.jumlah) as total_jumlah,
-                SUM(fin_tagihan_siswa.terbayar) as total_terbayar,
-                (SUM(fin_tagihan_siswa.jumlah) - SUM(fin_tagihan_siswa.terbayar)) as sisa
-            ')
+        $model = new FinTagihanSiswaModel();
+        $builder = $model
             ->join('students', 'students.id = fin_tagihan_siswa.student_id')
             ->join('student_records', 'student_records.student_id = students.id AND student_records.academic_year_id = fin_tagihan_siswa.academic_year_id', 'left')
             ->join('classes', 'classes.id = student_records.class_id', 'left')
             ->join('academic_years', 'academic_years.id = fin_tagihan_siswa.academic_year_id', 'left')
             ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id');
 
-        if ($tipe === 'bulanan') {
-            $builder->where('fin_tagihan_siswa.tipe', 'bulanan')
-                    ->groupBy('fin_tagihan_siswa.student_id, student_records.class_id, fin_tagihan_siswa.academic_year_id, fin_tagihan_siswa.jenis_bayar_id');
-        } elseif ($tipe === 'bebas') {
-            $builder->where('fin_tagihan_siswa.tipe', 'bebas')
-                    ->groupBy('fin_tagihan_siswa.id');
+        if ($tipe === 'bebas') {
+            $builder->select('
+                    fin_tagihan_siswa.id,
+                    fin_tagihan_siswa.student_id,
+                    fin_tagihan_siswa.jenis_bayar_id,
+                    fin_tagihan_siswa.academic_year_id,
+                    fin_tagihan_siswa.tipe,
+                    fin_tagihan_siswa.jumlah,
+                    fin_tagihan_siswa.terbayar,
+                    fin_tagihan_siswa.jumlah as total_jumlah,
+                    fin_tagihan_siswa.terbayar as total_terbayar,
+                    (fin_tagihan_siswa.jumlah - fin_tagihan_siswa.terbayar) as sisa,
+                    students.nis,
+                    students.name as siswa_nama,
+                    classes.name as kelas_nama,
+                    academic_years.year as tahun_ajaran_nama,
+                    fin_jenis_bayar.nama_jenis_bayar as jenis_bayar_nama
+                ')
+                ->where('fin_tagihan_siswa.tipe', 'bebas');
         } else {
-            $builder->groupBy('fin_tagihan_siswa.student_id, fin_tagihan_siswa.jenis_bayar_id, fin_tagihan_siswa.academic_year_id');
+            $builder->select('
+                    fin_tagihan_siswa.student_id,
+                    fin_tagihan_siswa.jenis_bayar_id,
+                    fin_tagihan_siswa.academic_year_id,
+                    MAX(students.nis) as nis,
+                    MAX(students.name) as siswa_nama,
+                    MAX(classes.name) as kelas_nama,
+                    MAX(academic_years.year) as tahun_ajaran_nama,
+                    MAX(fin_jenis_bayar.nama_jenis_bayar) as jenis_bayar_nama,
+                    MAX(fin_tagihan_siswa.tipe) as tipe,
+                    SUM(fin_tagihan_siswa.jumlah) as total_jumlah,
+                    SUM(fin_tagihan_siswa.terbayar) as total_terbayar,
+                    (SUM(fin_tagihan_siswa.jumlah) - SUM(fin_tagihan_siswa.terbayar)) as sisa
+                ')
+                ->groupBy('fin_tagihan_siswa.student_id, fin_tagihan_siswa.jenis_bayar_id, fin_tagihan_siswa.academic_year_id');
+
+            if ($tipe === 'bulanan') {
+                $builder->where('fin_tagihan_siswa.tipe', 'bulanan');
+            }
         }
 
         if ($tahunAjaranId) {
@@ -1066,93 +1142,209 @@ class LaporanController extends BaseController
         if ($jenisBayarId) {
             $builder->where('fin_jenis_bayar.id', $jenisBayarId);
         }
+        if ($siswaId) {
+            $builder->where('fin_tagihan_siswa.student_id', $siswaId);
+        }
 
         $builder->orderBy('students.name', 'ASC');
 
-        return $paginate ? $builder->paginate(25, 'default') : $builder->findAll();
+        $rows = $paginate ? $builder->paginate(25, 'default') : $builder->findAll();
+        return [
+            'rows'  => $rows,
+            'pager' => $model->pager,
+        ];
     }
 
     private function _getRekapData($kelasId, $limitBulanAktif = 12, $siswaId = null): array
     {
         $tahunAktif = $this->tahunAjaranModel->where('is_active', 1)->first();
         if (!$tahunAktif) {
+            $tahunAktif = $this->tahunAjaranModel->orderBy('start_date', 'DESC')->orderBy('id', 'DESC')->first();
+        }
+        if (!$tahunAktif) {
             return ['data' => [], 'posList' => []];
         }
 
+        $db = \Config\Database::connect();
+        $taDipakai = $tahunAktif;
+
+        if ($siswaId) {
+            $siswaList = $this->studentModel->where('id', $siswaId)->findAll();
+            $lastTa = $db->table('student_records sr')
+                ->select('ay.*')
+                ->join('academic_years ay', 'ay.id = sr.academic_year_id')
+                ->where('sr.student_id', $siswaId)
+                ->whereNotIn('sr.status', ['pindah', 'do', 'lulus'])
+                ->orderBy('ay.start_date', 'DESC')
+                ->orderBy('sr.id', 'DESC')
+                ->get()
+                ->getRowArray();
+            if ($lastTa) {
+                $taDipakai = $lastTa;
+            }
+        } else {
+            $siswaList = $db->table('student_records sr')
+                ->select('s.*')
+                ->join('students s', 's.id = sr.student_id')
+                ->where('sr.class_id', $kelasId)
+                ->where('sr.academic_year_id', $taDipakai['id'])
+                ->whereNotIn('sr.status', ['pindah', 'do', 'lulus'])
+                ->orderBy('s.name', 'ASC')
+                ->get()
+                ->getResultArray();
+
+            // Fallback jika TA aktif belum ada siswa di kelas tersebut
+            if (empty($siswaList) && $kelasId) {
+                $lastTa = $db->table('student_records sr')
+                    ->select('ay.*')
+                    ->join('academic_years ay', 'ay.id = sr.academic_year_id')
+                    ->where('sr.class_id', $kelasId)
+                    ->whereNotIn('sr.status', ['pindah', 'do', 'lulus'])
+                    ->orderBy('ay.start_date', 'DESC')
+                    ->orderBy('sr.id', 'DESC')
+                    ->get()
+                    ->getRowArray();
+                if ($lastTa) {
+                    $taDipakai = $lastTa;
+                    $siswaList = $db->table('student_records sr')
+                        ->select('s.*')
+                        ->join('students s', 's.id = sr.student_id')
+                        ->where('sr.class_id', $kelasId)
+                        ->where('sr.academic_year_id', $taDipakai['id'])
+                        ->whereNotIn('sr.status', ['pindah', 'do', 'lulus'])
+                        ->orderBy('s.name', 'ASC')
+                        ->get()
+                        ->getResultArray();
+                }
+            }
+        }
+
         $posBayarModel = new FinPosBayarModel();
-        $posListRaw = $posBayarModel->where('aktif', 1)->findAll();
+        $posListRaw = $posBayarModel->where('aktif', 1)->orderBy('id', 'ASC')->findAll();
+        $jbRows = $db->table('fin_jenis_bayar')->select('pos_bayar_id, tipe')->get()->getResultArray();
+        $posTipeMap = [];
+        foreach ($jbRows as $jb) {
+            if ($jb['tipe'] === 'bulanan') {
+                $posTipeMap[(int) $jb['pos_bayar_id']] = true;
+            }
+        }
         $posList = [];
         foreach ($posListRaw as $p) {
-            $hasBulanan = (new FinJenisBayarModel())
-                ->where('pos_bayar_id', $p['id'])
-                ->where('academic_year_id', $tahunAktif['id'])
-                ->where('tipe', 'bulanan')
-                ->countAllResults() > 0;
-            $p['is_bulanan'] = $hasBulanan;
+            $p['is_bulanan'] = !empty($posTipeMap[(int) $p['id']]);
             $posList[] = $p;
         }
 
-        $siswaQuery = $this->studentModel;
-        if ($kelasId) {
-            $siswaQuery->where('class_id', $kelasId);
-        }
-        if ($siswaId) {
-            $siswaQuery->where('id', $siswaId);
-        }
-        $siswaList = $siswaQuery->orderBy('name', 'ASC')->findAll();
-
         $data = [];
-        $academicMonths = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
-        $validMonths = array_slice($academicMonths, 0, $limitBulanAktif);
+        $academicMonths = finance_academic_month_order();
+        $validMonths = array_slice($academicMonths, 0, max(1, (int) $limitBulanAktif));
+        $monthOrderFlip = array_flip($academicMonths);
+        $taDipakaiStart = (string) ($taDipakai['start_date'] ?? '');
+        $taDipakaiYear  = (string) ($taDipakai['year'] ?? '');
 
         foreach ($siswaList as $s) {
             $tagihan = $this->tagihanModel
-                ->select('fin_tagihan_siswa.*, fin_jenis_bayar.pos_bayar_id, fin_jenis_bayar.tipe')
+                ->select('fin_tagihan_siswa.*, fin_jenis_bayar.nama_jenis_bayar, fin_jenis_bayar.pos_bayar_id, fin_jenis_bayar.tipe, fin_pos_bayar.nama_pos, ay.year as nama_ta, ay.start_date as ta_start')
                 ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id')
+                ->join('fin_pos_bayar', 'fin_pos_bayar.id = fin_jenis_bayar.pos_bayar_id', 'left')
+                ->join('academic_years ay', 'ay.id = fin_tagihan_siswa.academic_year_id', 'left')
                 ->where('fin_tagihan_siswa.student_id', $s['id'])
-                ->where('fin_tagihan_siswa.academic_year_id', $tahunAktif['id'])
+                ->orderBy('ay.start_date', 'ASC')
+                ->orderBy('fin_tagihan_siswa.academic_year_id', 'ASC')
                 ->findAll();
 
-            $posTunggakan = [];
-            $posBulanTunggakan = [];
-            $totalSiswa = 0;
+            // Urutkan bulan sesuai urutan akademik (Juli - Juni)
+            usort($tagihan, function ($a, $b) use ($monthOrderFlip) {
+                $cmp = strcmp((string) ($a['ta_start'] ?? $a['nama_ta'] ?? ''), (string) ($b['ta_start'] ?? $b['nama_ta'] ?? ''));
+                if ($cmp !== 0) return $cmp;
+                return ($monthOrderFlip[(int) ($a['bulan'] ?? 0)] ?? 99) <=> ($monthOrderFlip[(int) ($b['bulan'] ?? 0)] ?? 99);
+            });
 
+            $posData = [];
             foreach ($posList as $pos) {
-                $posTunggakan[$pos['id']] = 0;
-                $posBulanTunggakan[$pos['id']] = 0;
+                $posData[$pos['id']] = [
+                    'pos_id'        => $pos['id'],
+                    'nama_pos'      => $pos['nama_pos'],
+                    'is_bulanan'    => $pos['is_bulanan'],
+                    'sisa'          => 0.0,
+                    'bulan_count'   => 0,
+                    'rincian_bulan' => [],
+                ];
             }
 
+            $totalSiswa = 0.0;
             foreach ($tagihan as $t) {
-                $posId = $t['pos_bayar_id'];
-                if (!isset($posTunggakan[$posId])) continue;
+                $sisa = (float) $t['jumlah'] - (float) $t['terbayar'];
+                if ($sisa <= 0) {
+                    continue;
+                }
+
+                $posId = (int) ($t['pos_bayar_id'] ?? 0);
+                if (!isset($posData[$posId])) {
+                    $posData[$posId] = [
+                        'pos_id'        => $posId,
+                        'nama_pos'      => $t['nama_pos'] ?: ($t['nama_jenis_bayar'] ?: 'Lainnya'),
+                        'is_bulanan'    => ($t['tipe'] === 'bulanan'),
+                        'sisa'          => 0.0,
+                        'bulan_count'   => 0,
+                        'rincian_bulan' => [],
+                    ];
+                }
+
+                $tYearId = (int) ($t['academic_year_id'] ?? 0);
+                $tStart  = (string) ($t['ta_start'] ?? '');
+                $tYear   = (string) ($t['nama_ta'] ?? '');
+                $isCurrentOrPast = ($tYearId === (int) $taDipakai['id']);
+                $isPastYear = false;
+                if ($tYearId !== (int) $taDipakai['id']) {
+                    if ($tStart !== '' && $taDipakaiStart !== '') {
+                        $isPastYear = ($tStart < $taDipakaiStart);
+                    } elseif ($tYear !== '' && $taDipakaiYear !== '') {
+                        $isPastYear = ($tYear < $taDipakaiYear);
+                    }
+                    $isCurrentOrPast = $isPastYear;
+                }
+
+                if (!$isCurrentOrPast) {
+                    continue;
+                }
 
                 if ($t['tipe'] === 'bulanan') {
-                    if (in_array((int)$t['bulan'], $validMonths)) {
-                        $sisa = (float)$t['jumlah'] - (float)$t['terbayar'];
-                        if ($sisa > 0) {
-                            $posTunggakan[$posId] += $sisa;
-                            $posBulanTunggakan[$posId]++;
-                            $totalSiswa += $sisa;
-                        }
-                    }
-                } else {
-                    $sisa = (float)$t['jumlah'] - (float)$t['terbayar'];
-                    if ($sisa > 0) {
-                        $posTunggakan[$posId] += $sisa;
+                    $bNum = (int) $t['bulan'];
+                    if ($isPastYear || in_array($bNum, $validMonths, true)) {
+                        $bNama = finance_month_name($bNum);
+                        $labelBulan = $bNama . (!empty($t['nama_ta']) ? " ({$t['nama_ta']})" : '');
+                        $posData[$posId]['sisa'] += $sisa;
+                        $posData[$posId]['bulan_count']++;
+                        $posData[$posId]['rincian_bulan'][] = $labelBulan;
                         $totalSiswa += $sisa;
                     }
+                } else {
+                    $posData[$posId]['sisa'] += $sisa;
+                    $totalSiswa += $sisa;
                 }
             }
 
-            $data[] = [
-                'siswa_id'        => $s['id'],
-                'nis'             => $s['nis'],
-                'nama'            => $s['name'],
-                'no_wa'           => finance_student_wa($s),
-                'pos_tunggakan'   => $posTunggakan,
-                'bulan_tunggakan' => $posBulanTunggakan,
-                'total'           => $totalSiswa,
-            ];
+            if ($totalSiswa > 0 || $siswaId) {
+                $posDetails = [];
+                foreach ($posData as $pd) {
+                    if ($pd['sisa'] > 0) {
+                        $posDetails[] = $pd;
+                    }
+                }
+
+                $data[] = [
+                    'id'              => $s['id'],
+                    'siswa_id'        => $s['id'],
+                    'nis'             => $s['nis'],
+                    'nama'            => $s['name'],
+                    'no_wa'           => finance_student_wa($s),
+                    'pos'             => $posData,
+                    'pos_tunggakan'   => array_map(fn($pd) => $pd['sisa'], $posData),
+                    'bulan_tunggakan' => array_map(fn($pd) => $pd['bulan_count'], $posData),
+                    'pos_details'     => $posDetails,
+                    'total'           => $totalSiswa,
+                ];
+            }
         }
 
         return ['data' => $data, 'posList' => $posList];
@@ -1164,27 +1356,31 @@ class LaporanController extends BaseController
         $sampaiBulan = (int) ($this->request->getPost('sampai_bulan') ?: 12);
 
         if (!$siswaId) {
-            return $this->response->setJSON(['success' => false, 'message' => 'siswa_id tidak valid.']);
+            return $this->response->setJSON(['success' => false, 'message' => 'siswa_id tidak valid.', 'csrf_name' => csrf_token(), 'csrf_hash' => csrf_hash()]);
         }
 
         $siswa = $this->studentModel->find($siswaId);
         if (!$siswa) {
-            return $this->response->setJSON(['success' => false, 'message' => 'Siswa tidak ditemukan.']);
+            return $this->response->setJSON(['success' => false, 'message' => 'Siswa tidak ditemukan.', 'csrf_name' => csrf_token(), 'csrf_hash' => csrf_hash()]);
         }
 
         $noWa = finance_student_wa($siswa);
         if (empty($noWa)) {
             return $this->response->setJSON([
-                'success' => false,
-                'message' => 'Nomor WhatsApp siswa / wali belum diisi.',
+                'success'   => false,
+                'message'   => 'Nomor WhatsApp siswa / wali belum diisi.',
+                'csrf_name' => csrf_token(),
+                'csrf_hash' => csrf_hash(),
             ]);
         }
 
         $result = $this->_buildPesanTunggakan($siswa, $sampaiBulan);
         if ($result['grandTotal'] <= 0) {
             return $this->response->setJSON([
-                'success' => false,
-                'message' => 'Siswa ' . $siswa['name'] . ' tidak memiliki tunggakan.',
+                'success'   => false,
+                'message'   => 'Siswa ' . $siswa['name'] . ' tidak memiliki tunggakan.',
+                'csrf_name' => csrf_token(),
+                'csrf_hash' => csrf_hash(),
             ]);
         }
 
@@ -1193,14 +1389,18 @@ class LaporanController extends BaseController
 
         if ($kirim['status']) {
             return $this->response->setJSON([
-                'success' => true,
-                'message' => 'Pesan WhatsApp berhasil dikirim ke ' . $siswa['name'] . " ({$noWa}).",
+                'success'   => true,
+                'message'   => 'Pesan WhatsApp berhasil dikirim ke ' . $siswa['name'] . " ({$noWa}).",
+                'csrf_name' => csrf_token(),
+                'csrf_hash' => csrf_hash(),
             ]);
         }
 
         return $this->response->setJSON([
-            'success' => false,
-            'message' => $kirim['message'] ?? 'Gagal mengirim pesan WhatsApp.',
+            'success'   => false,
+            'message'   => $kirim['message'] ?? 'Gagal mengirim pesan WhatsApp.',
+            'csrf_name' => csrf_token(),
+            'csrf_hash' => csrf_hash(),
         ]);
     }
 
@@ -1211,11 +1411,11 @@ class LaporanController extends BaseController
         $sampaiBulan = (int) ($json['sampai_bulan'] ?? 12);
 
         if (empty($siswaIds) || !is_array($siswaIds)) {
-            return $this->response->setJSON(['success' => false, 'message' => 'Tidak ada siswa yang dipilih.']);
+            return $this->response->setJSON(['success' => false, 'message' => 'Tidak ada siswa yang dipilih.', 'csrf_name' => csrf_token(), 'csrf_hash' => csrf_hash()]);
         }
 
         if (count($siswaIds) > 50) {
-            return $this->response->setJSON(['success' => false, 'message' => 'Maksimal 50 siswa per kirim sekaligus.']);
+            return $this->response->setJSON(['success' => false, 'message' => 'Maksimal 50 siswa per kirim sekaligus.', 'csrf_name' => csrf_token(), 'csrf_hash' => csrf_hash()]);
         }
 
         // Lepaskan kunci sesi CI4 agar tidak blocking worker PHP lainnya saat perulangan cURL
@@ -1228,7 +1428,7 @@ class LaporanController extends BaseController
         $detail   = [];
 
         foreach ($siswaIds as $siswaId) {
-            $siswa = $this->studentModel->find((int)$siswaId);
+            $siswa = $this->studentModel->find((int) $siswaId);
             if (!$siswa) {
                 $gagal++;
                 $detail[] = ['nama' => 'ID:' . $siswaId, 'status' => 'gagal', 'alasan' => 'Siswa tidak ditemukan'];
@@ -1262,12 +1462,14 @@ class LaporanController extends BaseController
         }
 
         return $this->response->setJSON([
-            'success'  => true,
-            'total'    => count($siswaIds),
-            'terkirim' => $terkirim,
-            'gagal'    => $gagal,
-            'dilewati' => $dilewati,
-            'detail'   => $detail,
+            'success'   => true,
+            'total'     => count($siswaIds),
+            'terkirim'  => $terkirim,
+            'gagal'     => $gagal,
+            'dilewati'  => $dilewati,
+            'detail'    => $detail,
+            'csrf_name' => csrf_token(),
+            'csrf_hash' => csrf_hash(),
         ]);
     }
 
@@ -1277,17 +1479,28 @@ class LaporanController extends BaseController
         $tahunAjaranId = $tahunAktif['id'] ?? null;
         $siswaId       = $siswa['id'];
 
-        $kelas = $this->kelasModel->find($siswa['class_id'] ?? 0);
-        $namaKelas = $kelas['name'] ?? '-';
+        $db = \Config\Database::connect();
+        $kelasRow = $db->table('student_records sr')
+            ->select('c.name as nama_kelas')
+            ->join('classes c', 'c.id = sr.class_id')
+            ->join('academic_years ay', 'ay.id = sr.academic_year_id', 'left')
+            ->where('sr.student_id', $siswaId)
+            ->where('sr.class_id >', 0)
+            ->orderBy($tahunAjaranId ? "(sr.academic_year_id = {$tahunAjaranId})" : '1', 'DESC', false)
+            ->orderBy('ay.start_date', 'DESC')
+            ->orderBy('sr.id', 'DESC')
+            ->get()
+            ->getRowArray();
+        $namaKelas = $kelasRow['nama_kelas'] ?? '-';
 
         $namaSekolah = get_setting('school_name', 'ESPATA');
         $noHpSekolah = get_setting('finance_info_call_center', get_setting('school_phone', '-'));
 
         $rincianPesan = [];
-        $grandTotal   = 0;
+        $grandTotal   = 0.0;
 
-        $academicMonths = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
-        $validMonths = array_slice($academicMonths, 0, $sampaiBulan);
+        $academicMonths = finance_academic_month_order();
+        $validMonths = array_slice($academicMonths, 0, max(1, $sampaiBulan));
 
         if ($tahunAjaranId) {
             $tagihanList = $this->tagihanModel
@@ -1301,17 +1514,44 @@ class LaporanController extends BaseController
 
             $rekapAktif = [];
             foreach ($tagihanList as $row) {
-                if ($row['tipe'] === 'bulanan' && !in_array((int)$row['bulan'], $validMonths)) {
+                if ($row['tipe'] === 'bulanan' && !in_array((int) $row['bulan'], $validMonths, true)) {
                     continue;
                 }
                 $jbId = $row['jenis_bayar_id'];
                 if (!isset($rekapAktif[$jbId])) {
-                    $rekapAktif[$jbId] = ['nama' => $row['nama_jenis_bayar'], 'sisa' => 0];
+                    $rekapAktif[$jbId] = ['nama' => $row['nama_jenis_bayar'], 'sisa' => 0.0];
                 }
-                $rekapAktif[$jbId]['sisa'] += ((float)$row['jumlah'] - (float)$row['terbayar']);
+                $rekapAktif[$jbId]['sisa'] += ((float) $row['jumlah'] - (float) $row['terbayar']);
             }
 
             foreach ($rekapAktif as $item) {
+                if ($item['sisa'] > 0) {
+                    $rincianPesan[] = '- ' . $item['nama'] . ': ' . format_rupiah($item['sisa']);
+                    $grandTotal    += $item['sisa'];
+                }
+            }
+
+            // Tunggakan tahun ajaran sebelumnya (jika masih ada)
+            $tunggakanLaluList = $this->tagihanModel
+                ->select('fin_tagihan_siswa.*, fin_jenis_bayar.nama_jenis_bayar, academic_years.year as nama_tahun')
+                ->join('fin_jenis_bayar', 'fin_jenis_bayar.id = fin_tagihan_siswa.jenis_bayar_id')
+                ->join('academic_years', 'academic_years.id = fin_tagihan_siswa.academic_year_id', 'left')
+                ->where('fin_tagihan_siswa.student_id', $siswaId)
+                ->where('fin_tagihan_siswa.academic_year_id !=', $tahunAjaranId)
+                ->where('fin_tagihan_siswa.jumlah > fin_tagihan_siswa.terbayar')
+                ->orderBy('academic_years.start_date', 'ASC')
+                ->orderBy('fin_tagihan_siswa.academic_year_id', 'ASC')
+                ->findAll();
+
+            $rekapLalu = [];
+            foreach ($tunggakanLaluList as $row) {
+                $key = $row['academic_year_id'] . '_' . $row['jenis_bayar_id'];
+                if (!isset($rekapLalu[$key])) {
+                    $rekapLalu[$key] = ['nama' => $row['nama_jenis_bayar'], 'sisa' => 0.0];
+                }
+                $rekapLalu[$key]['sisa'] += ((float) $row['jumlah'] - (float) $row['terbayar']);
+            }
+            foreach ($rekapLalu as $item) {
                 if ($item['sisa'] > 0) {
                     $rincianPesan[] = '- ' . $item['nama'] . ': ' . format_rupiah($item['sisa']);
                     $grandTotal    += $item['sisa'];

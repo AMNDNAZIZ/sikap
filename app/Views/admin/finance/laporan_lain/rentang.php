@@ -18,6 +18,7 @@
   </div>
 
   <?= $this->include('admin/finance/laporan/_nav') ?>
+  <?= $this->include('admin/finance/laporan_lain/_subnav') ?>
 
   <div class="card border-0 shadow-sm rounded-4 mb-4">
     <div class="card-body p-3">

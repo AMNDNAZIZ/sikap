@@ -21,12 +21,19 @@ class PublicPayment extends BaseController
     public function index()
     {
         $nis = trim((string) $this->request->getGet('nis'));
+        $school = (new \App\Models\SchoolModel())->first() ?: [];
+        $schoolPhone = $school['phone'] ?? get_setting('school_phone', '');
+
         $data = [
-            'title'             => 'Cek Tagihan & Pembayaran Siswa',
+            'title'             => 'Informasi Pembayaran & Tagihan',
             'nis'               => $nis,
+            'school'            => $school,
+            'school_name'       => $school['name'] ?? get_setting('school_name', 'ESPATA'),
+            'school_logo'       => $school['logo'] ?? get_setting('school_logo', ''),
+            'school_website'    => $school['website'] ?? '',
             'prakata'           => get_setting('finance_prakata', ''),
             'info_rekening'     => get_setting('finance_info_rekening', ''),
-            'info_call_center'  => get_setting('finance_info_call_center', get_setting('school_phone', '')),
+            'info_call_center'  => get_setting('finance_info_call_center', $schoolPhone),
             'mode'              => get_setting('payment_source_mode', 'internal'),
         ];
 
