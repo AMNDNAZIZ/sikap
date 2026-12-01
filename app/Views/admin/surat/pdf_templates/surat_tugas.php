@@ -105,6 +105,7 @@ if (!empty($ld['activity_date'])) {
         Kepala <?= esc($school['name'] ?? 'SDN Mangga Besar 11 Pagi') ?>
         <div class="signature-space"></div>
         <div class="seal-space"></div>
+        <div class="signature-space"></div>
         <span class="ttd-line"></span>
         <strong><?= esc((!empty($letter['principal_name_snapshot']) && $letter['principal_name_snapshot'] !== '-') ? $letter['principal_name_snapshot'] : ($school['headmaster'] ?? '-')) ?></strong><br>
         NIP. <?= esc((!empty($letter['principal_nip_snapshot']) && $letter['principal_nip_snapshot'] !== '-') ? $letter['principal_nip_snapshot'] : ($school['principal_nip'] ?? '-')) ?>

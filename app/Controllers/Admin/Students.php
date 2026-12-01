@@ -91,6 +91,8 @@ class Students extends BaseController
                 ->groupEnd();
         }
 
+        $exportService = new \App\Services\StudentExportService();
+
         $data = [
             'title' => 'Manajemen Siswa',
             'students' => $builder->paginate(10),
@@ -101,6 +103,8 @@ class Students extends BaseController
             'selectedYear' => $academicYearId,
             'selectedStatus' => $statusFilter,
             'search' => $search,
+            'exportCatalog' => $exportService->getColumnCatalog(),
+            'exportPresets' => $exportService->getPresets(),
         ];
 
         return view('admin/students/index', $data);
@@ -1347,6 +1351,138 @@ class Students extends BaseController
         $writer   = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
         $filename = 'template_impor_siswa.xlsx';
 
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+
+        $writer->save('php://output');
+        exit;
+    }
+
+    /**
+     * Pratinjau jumlah siswa yang akan diekspor (JSON untuk modal ekspor).
+     */
+    public function exportPreviewCount()
+    {
+        require_permission('students.view');
+
+        $scope = $this->request->getGet('scope') === 'all' ? 'all' : 'active';
+        $academicYearId = $this->request->getGet('academic_year_id');
+        $classId = $this->request->getGet('class_id');
+
+        if ($scope === 'all') {
+            $academicYearId = 'all';
+            $classId = null;
+        }
+
+        $exportService = new \App\Services\StudentExportService();
+        $count = $exportService->countStudents([
+            'scope'            => $scope,
+            'academic_year_id' => $academicYearId,
+            'class_id'         => $classId ? (int) $classId : null,
+        ]);
+
+        return $this->response->setJSON(['count' => $count]);
+    }
+
+    /**
+     * Ekspor data siswa ke Excel (.xlsx) untuk Admin, Kepala Sekolah, dan TU/Staff.
+     */
+    public function exportExcel()
+    {
+        require_permission('students.view');
+
+        $user = session()->get('user');
+        $roleId = (int) ($user['role_id'] ?? 0);
+        if (!in_array($roleId, [1, 2, 7], true)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk mengekspor seluruh data siswa.');
+        }
+
+        $scope = $this->request->getPost('scope') === 'all' ? 'all' : 'active';
+        $sheetMode = $this->request->getPost('sheet_mode') === 'per_class' ? 'per_class' : 'combined';
+        $academicYearId = $this->request->getPost('academic_year_id');
+        $classId = $this->request->getPost('class_id');
+        $requestedColumns = (array) ($this->request->getPost('columns') ?? []);
+
+        $className = null;
+        if ($scope === 'all') {
+            $academicYearId = 'all';
+            $classId = null;
+        } else {
+            if ($classId) {
+                $classRow = $this->classModel->find((int) $classId);
+                $className = $classRow['name'] ?? null;
+                // Jika hanya 1 kelas spesifik yang dipilih, cukup 1 sheet gabungan
+                $sheetMode = 'combined';
+            }
+        }
+
+        $exportService = new \App\Services\StudentExportService();
+        $columns = $exportService->resolveColumns($requestedColumns);
+
+        $students = $exportService->fetchStudents([
+            'scope'            => $scope,
+            'academic_year_id' => $academicYearId,
+            'class_id'         => $classId ? (int) $classId : null,
+        ]);
+
+        // Ringkasan filter untuk kop Excel
+        $filterParts = [$scope === 'all' ? 'Semua Siswa (Aktif, Mutasi & Alumni)' : 'Siswa Aktif'];
+        if ($scope === 'active') {
+            if ($academicYearId && $academicYearId !== 'all') {
+                $yearRow = $this->yearModel->find((int) $academicYearId);
+                if (!empty($yearRow['year'])) {
+                    $filterParts[] = 'TA ' . $yearRow['year'];
+                }
+            } else {
+                $activeYear = $this->yearModel->where('is_active', 1)->first();
+                if (!empty($activeYear['year'])) {
+                    $filterParts[] = 'TA ' . $activeYear['year'];
+                }
+            }
+            if ($className) {
+                $filterParts[] = 'Kelas ' . $className;
+            }
+        }
+
+        $school = (new \App\Models\SchoolModel())->first();
+        $schoolName = $school['name'] ?? 'ESPATA';
+
+        log_message(
+            'info',
+            sprintf(
+                'StudentExport: user_id=%s role=%d scope=%s sheet_mode=%s class_id=%s rows=%d cols=%d',
+                (string) ($user['id'] ?? 'unknown'),
+                $roleId,
+                $scope,
+                $sheetMode,
+                (string) ($classId ?? 'all'),
+                count($students),
+                count($columns)
+            )
+        );
+
+        // Lepaskan session lock sebelum generate Excel (Shared Hosting friendly)
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $meta = [
+            'school_name'    => $schoolName,
+            'scope'          => $scope,
+            'sheet_mode'     => $sheetMode,
+            'class_name'     => $className,
+            'filter_summary' => implode(' | ', $filterParts),
+        ];
+
+        $spreadsheet = $exportService->buildSpreadsheet($students, $columns, $meta);
+        $filename = $exportService->buildFilename($meta);
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment;filename="' . $filename . '"');
         header('Cache-Control: max-age=0');

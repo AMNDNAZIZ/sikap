@@ -114,6 +114,8 @@ final class SuratKeluarDownloadOptionTest extends CIUnitTestCase
         $this->assertStringContainsString('.seal-space', $content);
         $this->assertStringContainsString('.signature-block', $content);
         $this->assertStringContainsString('.seal-block', $content);
+        $this->assertStringContainsString('width: 120px', $content);
+        $this->assertStringContainsString('width: 95px', $content);
         $this->assertStringContainsString('width: 180px', $content);
         $this->assertStringContainsString('width: 3.8cm', $content);
         $this->assertStringContainsString('z-index: 10', $content);

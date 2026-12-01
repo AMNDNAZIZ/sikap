@@ -206,6 +206,8 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->post('students/import', 'Students::import', $auth127);
     $routes->post('students/confirm-import', 'Students::confirmImport', $auth127);
     $routes->get('students/download-template', 'Students::downloadTemplate', $auth127);
+    $routes->post('students/export', 'Students::exportExcel', $auth127);
+    $routes->get('students/export-preview-count', 'Students::exportPreviewCount', $auth127);
 
     // Student Map (Admin, Principal, Teacher)
     $routes->get('student-map', 'StudentMap::index', $auth123);
@@ -253,6 +255,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->get('wali-kelas-students', 'WaliKelasStudents::index', ['filter' => 'auth:3']);
     $routes->get('wali-kelas-students/detail/(:num)', 'WaliKelasStudents::detail/$1', ['filter' => 'auth:3']);
     $routes->post('wali-kelas-students/update/(:num)', 'WaliKelasStudents::update/$1', ['filter' => 'auth:3']);
+    $routes->post('wali-kelas-students/export', 'WaliKelasStudents::exportExcel', ['filter' => 'auth:3']);
 
     $routes->get('sync-parents', 'AccountSync::syncParents', $auth12);
 

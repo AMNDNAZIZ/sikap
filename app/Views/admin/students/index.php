@@ -3,14 +3,19 @@
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <h4 class="mb-0">👩‍🎓 Manajemen Siswa</h4>
-  <?php if (session()->get('user')['role_id'] != 2): ?>
-    <div class="d-flex gap-2 flex-wrap">
+  <div class="d-flex gap-2 flex-wrap">
+    <?php if (session()->get('user')['role_id'] != 2): ?>
       <a href="<?= base_url('admin/students/create') ?>" class="btn btn-primary btn-sm">➕ Tambah Siswa</a>
       <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#importModal">
         📂 Impor Siswa
       </button>
-    </div>
-  <?php endif; ?>
+    <?php endif; ?>
+    <?php if (in_array((int) (session()->get('user')['role_id'] ?? 0), [1, 2, 7], true)): ?>
+      <button type="button" class="btn btn-outline-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#exportStudentModal">
+        <i class="bi bi-file-earmark-excel me-1"></i>Ekspor Excel
+      </button>
+    <?php endif; ?>
+  </div>
 </div>
 
 <?php if (session()->getFlashdata('success')): ?>
@@ -280,5 +285,19 @@
     </div>
   </div>
 </div>
+
+<?php if (in_array((int) (session()->get('user')['role_id'] ?? 0), [1, 2, 7], true)): ?>
+  <?= view('admin/students/_export_modal', [
+    'exportMode'       => 'admin',
+    'exportActionUrl'  => base_url('admin/students/export'),
+    'exportPreviewUrl' => base_url('admin/students/export-preview-count'),
+    'exportCatalog'    => $exportCatalog ?? [],
+    'exportPresets'    => $exportPresets ?? [],
+    'academicYears'    => $academicYears ?? [],
+    'classes'          => $classes ?? [],
+    'selectedYear'     => $selectedYear ?? '',
+    'selectedClass'    => $selectedClass ?? '',
+  ]) ?>
+<?php endif; ?>
 
 <?= $this->endSection() ?>

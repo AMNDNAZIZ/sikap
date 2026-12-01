@@ -98,7 +98,10 @@
           </h2>
           <p class="mb-0 opacity-90">Kelola dan lihat informasi siswa yang ada di kelas Anda</p>
         </div>
-        <div class="col-md-4 text-md-end mt-3 mt-md-0">
+        <div class="col-md-4 text-md-end mt-3 mt-md-0 d-flex justify-content-md-end flex-wrap gap-2">
+          <button type="button" class="btn btn-warning btn-sm rounded-pill px-4 fw-semibold" data-bs-toggle="modal" data-bs-target="#exportStudentModal">
+            <i class="bi bi-file-earmark-excel me-1"></i> Ekspor Excel
+          </button>
           <a href="<?= site_url('dashboard') ?>" class="btn btn-light btn-sm rounded-pill px-4">
             <i class="bi bi-arrow-left me-1"></i> Kembali
           </a>
@@ -304,5 +307,14 @@ document.addEventListener('DOMContentLoaded', function() {
   genderFilter.addEventListener('change', filterStudents);
 });
 </script>
+
+<?= view('admin/students/_export_modal', [
+  'exportMode'      => 'wali_kelas',
+  'exportActionUrl' => site_url('admin/wali-kelas-students/export'),
+  'exportCatalog'   => $exportCatalog ?? [],
+  'exportPresets'   => $exportPresets ?? [],
+  'waliClass'       => $waliClass ?? [],
+  'stats'           => $stats ?? ['total' => 0],
+]) ?>
 
 <?= $this->endSection() ?>
