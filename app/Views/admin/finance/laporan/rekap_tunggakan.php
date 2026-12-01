@@ -244,7 +244,10 @@
                     body: body
                 })
                 .then(function(r) { return r.json(); })
-                .then(function(res) { alert(res.message); })
+                .then(function(res) {
+                    if (res && res.csrf_hash) CSRF_HASH = res.csrf_hash;
+                    alert(res.message);
+                })
                 .catch(function() { alert('Terjadi kesalahan saat mengirim permintaan.'); })
                 .finally(function() {
                     btn.disabled = false;
@@ -329,6 +332,7 @@
                 })
                 .then(function(r) { return r.json(); })
                 .then(function(res) {
+                    if (res && res.csrf_hash) CSRF_HASH = res.csrf_hash;
                     var log = document.getElementById('wa-progress-log');
                     if (res.detail && res.detail.length > 0) {
                         res.detail.forEach(function(item) {
@@ -374,6 +378,5 @@
 
 })();
 </script>
-</div>
 <?= $this->endSection() ?>
 

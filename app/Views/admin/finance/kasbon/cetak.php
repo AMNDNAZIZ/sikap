@@ -26,8 +26,8 @@
 <body onload="window.print()">
   <div class="kuitansi-box">
     <div class="header-box">
-      <h2><?= esc(get_setting('school_name', 'ESPATA')) ?></h2>
-      <p><?= esc(get_setting('school_address', 'Jl. Pendidikan')) ?></p>
+      <h2><?= esc($school['name'] ?? get_setting('school_name', 'ESPATA')) ?></h2>
+      <p><?= esc($school['address'] ?? get_setting('school_address', '-')) ?></p>
     </div>
 
     <div class="title">BUKTI ANGSURAN PINJAMAN / KASBON</div>
@@ -36,7 +36,7 @@
       <tr>
         <td width="140">Nama Pegawai</td>
         <td width="10">:</td>
-        <td><strong><?= esc($guru['nama']) ?></strong></td>
+        <td><strong><?= esc($guru['nama'] ?? '-') ?></strong></td>
       </tr>
       <tr>
         <td>Tanggal Setor</td>
@@ -51,7 +51,7 @@
       <tr>
         <td>Keterangan</td>
         <td>:</td>
-        <td><?= esc($cicilan['keterangan'] ?? '-') ?></td>
+        <td><?= esc(!empty($cicilan['keterangan']) ? $cicilan['keterangan'] : '-') ?></td>
       </tr>
     </table>
 
@@ -59,12 +59,12 @@
       <div>
         Pegawai / Penyetor,<br>
         <div class="ttd-space"></div>
-        <strong><?= esc($guru['nama']) ?></strong>
+        <strong><?= esc($guru['nama'] ?? '-') ?></strong>
       </div>
       <div>
         Petugas Kasir,<br>
         <div class="ttd-space"></div>
-        <strong><?= esc(session('nama_lengkap') ?? session('username') ?? 'Bendahara') ?></strong>
+        <strong><?= esc(session('user')['fullname'] ?? (session('user')['username'] ?? 'Bendahara')) ?></strong>
       </div>
     </div>
   </div>

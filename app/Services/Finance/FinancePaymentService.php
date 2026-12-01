@@ -63,14 +63,16 @@ class FinancePaymentService
     public function getStudentBillingData(int $studentId): array
     {
         $tagihan = $this->db->table('fin_tagihan_siswa t')
-            ->select('t.*, jb.nama_jenis_bayar, jb.tipe as jenis_tipe, jb.academic_year_id, jb.pos_bayar_id, ay.year as tahun_ajaran, c.name as kelas_tagihan')
+            ->select('t.*, jb.nama_jenis_bayar, jb.tipe as jenis_tipe, jb.academic_year_id, jb.pos_bayar_id, t.academic_year_id as tagihan_academic_year_id, ay.year as tahun_ajaran, ay.start_date as tahun_ajaran_start, c.name as kelas_tagihan')
             ->join('fin_jenis_bayar jb', 'jb.id = t.jenis_bayar_id')
             ->join('academic_years ay', 'ay.id = t.academic_year_id', 'left')
             ->join('student_records sr', 'sr.student_id = t.student_id AND sr.academic_year_id = t.academic_year_id', 'left')
             ->join('classes c', 'c.id = sr.class_id', 'left')
             ->where('t.student_id', $studentId)
             ->orderBy('jb.tipe', 'ASC')
-            ->orderBy('t.academic_year_id', 'DESC')
+            ->orderBy('ay.start_date', 'ASC')
+            ->orderBy('ay.year', 'ASC')
+            ->orderBy('t.academic_year_id', 'ASC')
             ->orderBy('t.jenis_bayar_id', 'ASC')
             ->get()
             ->getResultArray();
@@ -112,6 +114,8 @@ class FinancePaymentService
                     'sisa'             => 0.0,
                     'items'            => [],
                     'pembayaran'       => [],
+                    '_sort_start_date' => $t['tahun_ajaran_start'] ?? '',
+                    '_sort_year_id'    => (int) ($t['tagihan_academic_year_id'] ?: ($t['academic_year_id'] ?? 0)),
                 ];
             }
 
@@ -162,9 +166,71 @@ class FinancePaymentService
 
         return [
             'summary' => $summary,
-            'bulanan' => array_values($grouped['bulanan']),
-            'bebas'   => array_values($grouped['bebas']),
+            'bulanan' => $this->sortBillingGroups($grouped['bulanan']),
+            'bebas'   => $this->sortBillingGroups($grouped['bebas']),
         ];
+    }
+
+    /**
+     * Urutkan kelompok tagihan secara kronologis dari tahun ajaran terlama (atas) ke terbaru (bawah).
+     */
+    protected function sortBillingGroups(array $groups): array
+    {
+        $list = array_values($groups);
+
+        usort($list, function (array $a, array $b): int {
+            $yearA = $this->extractStartYearSortKey($a);
+            $yearB = $this->extractStartYearSortKey($b);
+            if ($yearA !== $yearB) {
+                return $yearA <=> $yearB;
+            }
+
+            $startA = trim((string) ($a['_sort_start_date'] ?? ''));
+            $startB = trim((string) ($b['_sort_start_date'] ?? ''));
+            if ($startA !== '' && $startB !== '' && $startA !== $startB) {
+                return strcmp($startA, $startB);
+            }
+
+            $taCmp = strcmp((string) ($a['tahun_ajaran'] ?? ''), (string) ($b['tahun_ajaran'] ?? ''));
+            if ($taCmp !== 0) {
+                return $taCmp;
+            }
+
+            $ayIdCmp = ((int) ($a['_sort_year_id'] ?? 0)) <=> ((int) ($b['_sort_year_id'] ?? 0));
+            if ($ayIdCmp !== 0) {
+                return $ayIdCmp;
+            }
+
+            return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
+        });
+
+        foreach ($list as &$group) {
+            unset($group['_sort_start_date'], $group['_sort_year_id']);
+        }
+        unset($group);
+
+        return $list;
+    }
+
+    /**
+     * Ambil angka tahun awal (4 digit) dari label/tanggal mulai tahun ajaran agar pengurutan kebal urutan ID migrasi.
+     */
+    protected function extractStartYearSortKey(array $group): int
+    {
+        $label = (string) ($group['tahun_ajaran'] ?? '');
+        if (preg_match('/(\d{4})/', $label, $match)) {
+            return (int) $match[1];
+        }
+
+        $startDate = trim((string) ($group['_sort_start_date'] ?? ''));
+        if ($startDate !== '' && !str_starts_with($startDate, '0000')) {
+            $ts = strtotime($startDate);
+            if ($ts !== false) {
+                return (int) date('Y', $ts);
+            }
+        }
+
+        return PHP_INT_MAX;
     }
 
     /**

@@ -28,7 +28,21 @@ class FinLaporanModel extends Model
             $builder->where('pos.id', $posBayarId);
         }
 
-        return $builder->groupBy('ta.id')->get()->getRowArray();
+        $row = $builder->groupBy('ta.id')->get()->getRowArray();
+        if ($row) {
+            return $row;
+        }
+
+        $ta = $this->db->table('academic_years')->where('id', $tahunAjaranId)->get()->getRowArray();
+        if (!$ta) {
+            return null;
+        }
+
+        return [
+            'tahun_ajaran' => $ta['year'],
+            'nama'         => $ta['year'],
+            'total'        => 0,
+        ];
     }
 
     public function terima_bulanan($tahunAjaranId): array
@@ -65,6 +79,6 @@ class FinLaporanModel extends Model
             $builder->where('pos.id', $posBayarId);
         }
 
-        return $builder->groupBy('ta.id')->orderBy('ta.id', 'desc')->get()->getResultArray();
+        return $builder->groupBy('ta.id')->orderBy('ta.start_date', 'desc')->orderBy('ta.id', 'desc')->get()->getResultArray();
     }
 }

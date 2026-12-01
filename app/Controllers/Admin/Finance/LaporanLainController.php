@@ -26,50 +26,51 @@ class LaporanLainController extends BaseController
     public function index()
     {
         return view('admin/finance/laporan_lain/per_tahun', [
-            'data' => null,
-            'tahunList' => $this->tahunModel->orderBy('id', 'desc')->findAll(),
-            'posList' => $this->posModel->where('aktif', 1)->findAll(),
-            'tahun' => null,
-            'pos' => null,
+            'data'      => null,
+            'tahunList' => $this->tahunModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll(),
+            'posList'   => $this->posModel->where('aktif', 1)->findAll(),
+            'tahun'     => null,
+            'pos'       => null,
         ]);
     }
 
     public function terimaPerTahun()
     {
-        $tahun = $this->request->getGet('tahun');
-        $pos = $this->request->getGet('pos');
+        $tahun  = $this->request->getGet('tahun');
+        $posRaw = $this->request->getGet('pos');
+        $pos    = $posRaw ? (int) $posRaw : null;
         $export = $this->request->getGet('export');
 
         $result = $tahun ? $this->laporanModel->terima_per_tahun($tahun, $pos) : null;
         if ($export && $result) {
-            $this->exportExcel([[$result['tahun_ajaran'], $result['total']]], ['Tahun Ajaran', 'Total'], 'laporan_per_tahun.xlsx');
+            $this->exportExcel([[$result['tahun_ajaran'], (float) $result['total']]], ['Tahun Ajaran', 'Total'], 'laporan_per_tahun.xlsx');
         }
 
         return view('admin/finance/laporan_lain/per_tahun', [
-            'data' => $result,
-            'tahunList' => $this->tahunModel->orderBy('id', 'desc')->findAll(),
-            'posList' => $this->posModel->where('aktif', 1)->findAll(),
-            'tahun' => $tahun,
-            'pos' => $pos,
+            'data'      => $result,
+            'tahunList' => $this->tahunModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll(),
+            'posList'   => $this->posModel->where('aktif', 1)->findAll(),
+            'tahun'     => $tahun,
+            'pos'       => $posRaw,
         ]);
     }
 
     public function terimaBulanan()
     {
-        $tahun = $this->request->getGet('tahun');
+        $tahun  = $this->request->getGet('tahun');
         $export = $this->request->getGet('export');
 
-        $rows = $tahun ? $this->laporanModel->terima_bulanan($tahun) : [];
+        $rows = $tahun ? $this->laporanModel->terima_bulanan($tahun) : null;
 
         if ($export && !empty($rows)) {
-            $data = array_map(fn($r) => [finance_month_name((int)$r['bulan']), $r['total']], $rows);
+            $data = array_map(fn($r) => [finance_month_name((int) $r['bulan']), (float) $r['total']], $rows);
             $this->exportExcel($data, ['Bulan', 'Total'], "laporan_bulanan_$tahun.xlsx");
         }
 
         return view('admin/finance/laporan_lain/per_bulan', [
-            'data' => $rows,
-            'tahunList' => $this->tahunModel->orderBy('id', 'desc')->findAll(),
-            'tahun' => $tahun,
+            'data'      => $rows,
+            'tahunList' => $this->tahunModel->orderBy('start_date', 'DESC')->orderBy('year', 'DESC')->orderBy('id', 'DESC')->findAll(),
+            'tahun'     => $tahun,
         ]);
     }
 
