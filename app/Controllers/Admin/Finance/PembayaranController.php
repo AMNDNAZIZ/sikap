@@ -66,7 +66,13 @@ class PembayaranController extends BaseController
         if (is_finance_readonly()) {
             $msg = 'Akses ditolak. Akun Anda berstatus Read-Only dan tidak diperkenankan memproses transaksi pembayaran.';
             if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => $msg]);
+                return $this->response->setStatusCode(403)->setJSON([
+                    'success'   => false,
+                    'status'    => 'error',
+                    'message'   => $msg,
+                    'csrf_name' => csrf_token(),
+                    'csrf_hash' => csrf_hash(),
+                ]);
             }
             return redirect()->back()->with('error', $msg);
         }
@@ -76,7 +82,13 @@ class PembayaranController extends BaseController
         if (!$tagihanRow) {
             $msg = 'Data tagihan siswa tidak ditemukan.';
             if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => $msg]);
+                return $this->response->setStatusCode(404)->setJSON([
+                    'success'   => false,
+                    'status'    => 'error',
+                    'message'   => $msg,
+                    'csrf_name' => csrf_token(),
+                    'csrf_hash' => csrf_hash(),
+                ]);
             }
             return redirect()->back()->with('error', $msg);
         }
@@ -85,7 +97,13 @@ class PembayaranController extends BaseController
         if ($tagihanRow['tipe'] === 'bulanan' && !can_pay_finance_bulanan()) {
             $msg = 'Akses ditolak. Anda tidak berwenang memproses pembayaran tagihan Bulanan (SPP).';
             if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => $msg]);
+                return $this->response->setStatusCode(403)->setJSON([
+                    'success'   => false,
+                    'status'    => 'error',
+                    'message'   => $msg,
+                    'csrf_name' => csrf_token(),
+                    'csrf_hash' => csrf_hash(),
+                ]);
             }
             return redirect()->back()->with('error', $msg);
         }
@@ -93,7 +111,13 @@ class PembayaranController extends BaseController
         if ($tagihanRow['tipe'] === 'bebas' && !can_pay_finance_bebas()) {
             $msg = 'Akses ditolak. Anda tidak berwenang memproses pembayaran tagihan Bebas.';
             if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => $msg]);
+                return $this->response->setStatusCode(403)->setJSON([
+                    'success'   => false,
+                    'status'    => 'error',
+                    'message'   => $msg,
+                    'csrf_name' => csrf_token(),
+                    'csrf_hash' => csrf_hash(),
+                ]);
             }
             return redirect()->back()->with('error', $msg);
         }
@@ -113,7 +137,17 @@ class PembayaranController extends BaseController
         $res = $this->paymentService->applyPayment($data, $userId > 0 ? $userId : null);
 
         if ($this->request->isAJAX()) {
-            return $this->response->setJSON($res);
+            return $this->response->setJSON([
+                'success'      => !empty($res['success']),
+                'status'       => !empty($res['success']) ? 'ok' : 'error',
+                'message'      => $res['message'] ?? '',
+                'id'           => $res['pembayaran_id'] ?? null,
+                'jumlah_bayar' => $res['jumlah_bayar'] ?? 0,
+                'cara_bayar'   => $res['cara_bayar'] ?? $data['cara_bayar'],
+                'keterangan'   => $res['keterangan'] ?? '',
+                'csrf_name'    => csrf_token(),
+                'csrf_hash'    => csrf_hash(),
+            ]);
         }
 
         $flashKey = $res['success'] ? 'success' : 'error';
@@ -125,11 +159,31 @@ class PembayaranController extends BaseController
     public function void($id)
     {
         if (!can_manage_finance_all()) {
-            return redirect()->back()->with('error', 'Akses ditolak. Pembatalan (Void) transaksi pembayaran hanya dapat dilakukan oleh Staf Utama / Bendahara.');
+            $msg = 'Akses ditolak. Pembatalan (Void) transaksi pembayaran hanya dapat dilakukan oleh Staf Utama / Bendahara.';
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(403)->setJSON([
+                    'success'   => false,
+                    'status'    => 'error',
+                    'message'   => $msg,
+                    'csrf_name' => csrf_token(),
+                    'csrf_hash' => csrf_hash(),
+                ]);
+            }
+            return redirect()->back()->with('error', $msg);
         }
 
         $id = (int) $id;
         $res = $this->paymentService->voidPayment($id);
+
+        if ($this->request->isAJAX()) {
+            return $this->response->setJSON([
+                'success'   => !empty($res['success']),
+                'status'    => !empty($res['success']) ? 'ok' : 'error',
+                'message'   => $res['message'] ?? '',
+                'csrf_name' => csrf_token(),
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
 
         $flashKey = $res['success'] ? 'success' : 'error';
         return redirect()->back()->with($flashKey, $res['message']);
@@ -175,7 +229,13 @@ class PembayaranController extends BaseController
             return redirect()->to(base_url('dashboard'))->with('error', 'Akses ditolak.');
         }
 
-        $ids = (array) ($this->request->getGet('ids') ?? []);
+        $rawPostIds = trim((string) ($this->request->getPost('pembayaran_ids') ?? ''));
+        if ($rawPostIds !== '') {
+            $ids = explode(',', $rawPostIds);
+        } else {
+            $getIds = $this->request->getGet('ids');
+            $ids = is_array($getIds) ? $getIds : ($getIds ? explode(',', (string) $getIds) : []);
+        }
         $cleanIds = array_filter(array_map('intval', $ids));
         if (empty($cleanIds)) {
             return redirect()->back()->with('error', 'Pilih minimal satu transaksi untuk dicetak.');
@@ -351,12 +411,13 @@ class PembayaranController extends BaseController
         $rincianLines = [];
         $totalBayar   = 0;
         foreach ($transaksi as $t) {
-            $labelBulan = $t['bulan'] ? ' (Bulan ' . finance_academic_month_name((int)$t['bulan']) . ')' : ($t['keterangan'] ? ' (' . $t['keterangan'] . ')' : '');
+            $labelBulan = $t['bulan'] ? ' (Bulan ' . finance_month_name((int)$t['bulan']) . ')' : ($t['keterangan'] ? ' (' . $t['keterangan'] . ')' : '');
             $rincianLines[] = '- ' . $t['nama_jenis_bayar'] . $labelBulan . ': ' . format_rupiah($t['jumlah_bayar']);
             $totalBayar += (float) $t['jumlah_bayar'];
         }
 
-        $summary = $this->paymentService->getStudentPaymentSummary($studentId);
+        $billing     = $this->paymentService->getStudentBillingData($studentId);
+        $summary     = $billing['summary'] ?? ['sisa' => 0];
         $sisaTagihan = $summary['sisa'] ?? 0;
 
         $schoolName = (string) get_setting('school_name', 'ESPATA School');
@@ -367,7 +428,7 @@ class PembayaranController extends BaseController
             'nama_sekolah'   => $schoolName,
             'nama'           => $student['name'],
             'nis'            => $student['nis'],
-            'kelas'          => $student['class_name'] ?? '-',
+            'kelas'          => $student['nama_kelas'] ?? ($student['class_name'] ?? '-'),
             'tanggal_bayar'  => date('d-m-Y', strtotime($tanggal)),
             'rincian_bayar'  => implode("\n", $rincianLines),
             'total_bayar'    => $totalBayar,
@@ -384,6 +445,8 @@ class PembayaranController extends BaseController
                 'no_wa'      => $noWa,
                 'pesan'      => $message,
                 'direct_url' => $directUrl,
+                'csrf_name'  => csrf_token(),
+                'csrf_hash'  => csrf_hash(),
             ]);
         }
 
@@ -396,6 +459,8 @@ class PembayaranController extends BaseController
                 'message'    => 'Bukti pembayaran berhasil dikirim ke WhatsApp ' . $student['name'] . " ({$noWa}).",
                 'direct_url' => $directUrl,
                 'pesan'      => $message,
+                'csrf_name'  => csrf_token(),
+                'csrf_hash'  => csrf_hash(),
             ]);
         }
 
@@ -404,6 +469,8 @@ class PembayaranController extends BaseController
             'message'    => $sendRes['message'] ?? 'Gagal mengirim pesan via Fonnte.',
             'direct_url' => $directUrl,
             'pesan'      => $message,
+            'csrf_name'  => csrf_token(),
+            'csrf_hash'  => csrf_hash(),
         ]);
     }
 }
