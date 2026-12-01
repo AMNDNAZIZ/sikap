@@ -688,14 +688,20 @@
                             <?php
                               $lunasItem = (($item['status'] ?? '') === 'lunas' || (float)($item['terbayar'] ?? 0) >= (float)($item['jumlah'] ?? 0));
                               $tglBayarItem = $item['tanggal_pembayaran'] ?? null;
+                              $caraBayarItem = trim((string) ($item['cara_bayar_detail'] ?? $item['cara_bayar'] ?? ''));
                             ?>
                             <div class="month-pill <?= $lunasItem ? 'lunas' : 'belum' ?>">
                               <span><?= $lunasItem ? '✅' : '⏳' ?></span>
-                              <div>
+                              <div class="min-w-0">
                                 <div><?= esc(finance_month_name((int) ($item['bulan'] ?? 0))) ?></div>
-                                <?php if ($lunasItem && !empty($tglBayarItem)): ?>
-                                  <div style="font-size:0.63rem;font-weight:400;opacity:0.75;">
-                                    <?= date('d/m/Y', strtotime($tglBayarItem)) ?>
+                                <?php if ($lunasItem && (!empty($tglBayarItem) || $caraBayarItem !== '')): ?>
+                                  <div style="font-size:0.63rem;font-weight:400;opacity:0.8;line-height:1.25;">
+                                    <?php if (!empty($tglBayarItem)): ?>
+                                      <?= date('d/m/Y', strtotime($tglBayarItem)) ?>
+                                    <?php endif; ?>
+                                    <?php if ($caraBayarItem !== ''): ?>
+                                      <?= !empty($tglBayarItem) ? ' &middot; ' : '' ?><?= esc(ucfirst($caraBayarItem)) ?>
+                                    <?php endif; ?>
                                   </div>
                                 <?php endif; ?>
                               </div>

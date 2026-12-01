@@ -332,7 +332,9 @@ class PembayaranController extends BaseController
 
     public function searchSiswa()
     {
-        require_permission('finance.payment', base_url('dashboard'));
+        if (!can_access_finance()) {
+            return $this->response->setStatusCode(403)->setJSON([]);
+        }
 
         $q = trim((string) $this->request->getGet('q'));
         if (strlen($q) < 2) {
@@ -340,24 +342,59 @@ class PembayaranController extends BaseController
         }
 
         $db = \Config\Database::connect();
-        $results = $db->table('students s')
-            ->select('s.id, s.nis, s.name, c.name as class_name')
-            ->join('student_records sr', 'sr.student_id = s.id AND sr.status = "aktif"', 'left')
-            ->join('classes c', 'c.id = sr.class_id', 'left')
+        $students = $db->table('students s')
+            ->select('s.id, s.nis, s.name')
             ->groupStart()
                 ->like('s.name', $q)
                 ->orLike('s.nis', $q)
                 ->orLike('s.nisn', $q)
             ->groupEnd()
+            ->orderBy('s.name', 'ASC')
             ->limit(20)
             ->get()
             ->getResultArray();
 
+        if (empty($students)) {
+            return $this->response->setJSON([]);
+        }
+
+        $activeYear = (new \App\Models\AcademicYearModel())->getActiveYear();
+        $activeYearId = (int) ($activeYear['id'] ?? 0);
+        $studentIds = array_column($students, 'id');
+
+        $srBuilder = $db->table('student_records sr')
+            ->select('sr.student_id, sr.academic_year_id, sr.status, c.name as class_name')
+            ->join('classes c', 'c.id = sr.class_id', 'left')
+            ->join('academic_years ay', 'ay.id = sr.academic_year_id', 'left')
+            ->whereIn('sr.student_id', $studentIds)
+            ->where('sr.class_id >', 0);
+
+        if ($activeYearId > 0) {
+            $srBuilder->orderBy("(sr.academic_year_id = {$activeYearId})", 'DESC', false);
+        }
+
+        $srRows = $srBuilder
+            ->orderBy("(sr.status = 'aktif')", 'DESC', false)
+            ->orderBy('ay.start_date', 'DESC')
+            ->orderBy('sr.id', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        $classMap = [];
+        foreach ($srRows as $sr) {
+            $sid = (int) $sr['student_id'];
+            if (!isset($classMap[$sid]) && !empty($sr['class_name'])) {
+                $classMap[$sid] = $sr['class_name'];
+            }
+        }
+
         $formatted = [];
-        foreach ($results as $r) {
+        foreach ($students as $r) {
+            $sid = (int) $r['id'];
+            $className = $classMap[$sid] ?? '';
             $formatted[] = [
                 'id'   => $r['id'],
-                'text' => ($r['nis'] ? $r['nis'] . ' - ' : '') . $r['name'] . ($r['class_name'] ? ' (' . $r['class_name'] . ')' : ''),
+                'text' => ($r['nis'] ? $r['nis'] . ' - ' : '') . $r['name'] . ($className !== '' ? ' (' . $className . ')' : ''),
             ];
         }
 

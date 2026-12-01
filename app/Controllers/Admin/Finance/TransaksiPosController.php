@@ -32,6 +32,18 @@ class TransaksiPosController extends BaseController
         require_permission('finance.cashflow', base_url('dashboard'));
 
         $posList = $this->posModel->where('aktif', 1)->orderBy('nama_pos', 'ASC')->findAll();
+        usort($posList, function (array $a, array $b): int {
+            $pa = $this->getPosDisplayPriority((string) ($a['nama_pos'] ?? ''));
+            $pb = $this->getPosDisplayPriority((string) ($b['nama_pos'] ?? ''));
+            if ($pa !== $pb) {
+                return $pa <=> $pb;
+            }
+            $nameCmp = strcasecmp((string) ($a['nama_pos'] ?? ''), (string) ($b['nama_pos'] ?? ''));
+            if ($nameCmp !== 0) {
+                return $nameCmp;
+            }
+            return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
+        });
         $db = \Config\Database::connect();
         $data = [];
 
@@ -659,5 +671,27 @@ class TransaksiPosController extends BaseController
             'keluar' => (float) $keluar,
             'saldo'  => (float) $masuk - (float) $keluar,
         ];
+    }
+
+    /**
+     * Prioritas urutan tampil Pos Bayar pada /admin/finance/transaksi-pos:
+     * 1. SPP, 2. Kegiatan Tahunan, 3. Akhir Tahun, 4. PPDB, 5. Pos lainnya (alfabetis).
+     */
+    protected function getPosDisplayPriority(string $namaPos): int
+    {
+        $lower = strtolower(trim($namaPos));
+        if (str_contains($lower, 'spp')) {
+            return 1;
+        }
+        if (str_contains($lower, 'kegiatan')) {
+            return 2;
+        }
+        if (str_contains($lower, 'akhir')) {
+            return 3;
+        }
+        if (str_contains($lower, 'ppdb')) {
+            return 4;
+        }
+        return 5;
     }
 }

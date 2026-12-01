@@ -26,7 +26,23 @@ class KasbonController extends BaseController
 
         $q = trim((string) $this->request->getGet('q'));
         $status = trim((string) $this->request->getGet('status'));
+        $perPage = 20;
 
+        // Hitung total sisa pinjaman dari seluruh data yang sesuai filter (lintas semua halaman)
+        $sumModel = new FinKasbonModel();
+        if ($q !== '') {
+            $sumModel->like('nama', $q);
+        }
+        if (in_array($status, ['belum', 'lunas'], true)) {
+            $sumModel->where('status', $status);
+        }
+        $allMatched = $this->enrichKasbonRows($sumModel->select('id, jumlah, dibayar, status')->findAll());
+        $totalTunggakan = 0.0;
+        foreach ($allMatched as $k) {
+            $totalTunggakan += max(0.0, (float) $k['jumlah'] - (float) $k['dibayar']);
+        }
+
+        // Ambil data per 20 baris untuk tabel & pager
         $builder = $this->kasbonModel->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
         if ($q !== '') {
             $builder->like('nama', $q);
@@ -35,11 +51,9 @@ class KasbonController extends BaseController
             $builder->where('status', $status);
         }
 
-        $list = $this->enrichKasbonRows($builder->findAll());
-        $totalTunggakan = 0.0;
-        foreach ($list as $k) {
-            $totalTunggakan += max(0.0, (float) $k['jumlah'] - (float) $k['dibayar']);
-        }
+        $paginatedRows = $builder->paginate($perPage, 'default');
+        $list = $this->enrichKasbonRows($paginatedRows);
+        $pager = $this->kasbonModel->pager;
 
         $teacherList = (new TeacherModel())->where('is_active', 1)->orderBy('name', 'ASC')->findAll();
 
@@ -47,6 +61,10 @@ class KasbonController extends BaseController
             'title'          => 'Data Kasbon Pegawai',
             'list'           => $list,
             'kasbon'         => $list,
+            'pager'          => $pager,
+            'currentPage'    => (int) $pager->getCurrentPage('default'),
+            'perPage'        => $perPage,
+            'totalRows'      => (int) $pager->getTotal('default'),
             'canEdit'        => can_manage_finance_all(),
             'totalTunggakan' => $totalTunggakan,
             'q'              => $q,

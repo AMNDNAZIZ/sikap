@@ -139,13 +139,16 @@
             <?php if (empty($kasbon)): ?>
               <tr><td colspan="8" class="text-center py-4 text-muted">Belum ada data kasbon.</td></tr>
             <?php else: ?>
+              <?php
+                $noOffset = (max(1, (int) ($currentPage ?? 1)) - 1) * max(1, (int) ($perPage ?? 20));
+              ?>
               <?php foreach ($kasbon as $i => $k): ?>
                 <?php
                   $sisa    = max(0.0, (float) $k['jumlah'] - (float) $k['dibayar']);
                   $isLunas = ($k['status'] === 'lunas');
                 ?>
                 <tr>
-                  <td class="text-center"><?= $i + 1 ?></td>
+                  <td class="text-center"><?= $noOffset + $i + 1 ?></td>
                   <td><?= date('d-m-Y', strtotime($k['tanggal'])) ?></td>
                   <td class="fw-semibold"><?= esc($k['nama']) ?></td>
                   <td class="text-end"><?= format_rupiah($k['jumlah']) ?></td>
@@ -185,6 +188,25 @@
         </table>
       </div>
     </div>
+    <?php if (!empty($kasbon)): ?>
+      <?php
+        $currPage  = max(1, (int) ($currentPage ?? 1));
+        $limitPage = max(1, (int) ($perPage ?? 20));
+        $totalData = (int) ($totalRows ?? count($kasbon));
+        $fromRow   = (($currPage - 1) * $limitPage) + 1;
+        $toRow     = min($totalData, $fromRow + count($kasbon) - 1);
+      ?>
+      <div class="card-footer bg-white border-top py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="small text-muted">
+          Menampilkan <strong><?= $fromRow ?>–<?= $toRow ?></strong> dari <strong><?= $totalData ?></strong> data kasbon (<?= $limitPage ?> per halaman)
+        </div>
+        <?php if (isset($pager) && $pager->getPageCount('default') > 1): ?>
+          <div class="ms-auto">
+            <?= $pager->links('default', 'bootstrap') ?>
+          </div>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
   </div>
 </div>
 
