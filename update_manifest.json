@@ -1,7 +1,7 @@
 {
     "version": "2.0.8",
-    "generated": "2026-12-01 10:11:01",
-    "last_update": "2026-12-01 10:11",
+    "generated": "2026-12-01 10:13:08",
+    "last_update": "2026-12-01 10:13",
     "total_files": 1639,
     "files": {
         "app/.htaccess": "0a949a74edc566be1e1944fbfab681a5",
@@ -24,7 +24,7 @@
         "app/Config/Boot/testing.php": "f762cf55203cf351ab14b426cc8f0fa1",
         "app/Config/CURLRequest.php": "25cb8216ca21482e2a741a4125dc43ca",
         "app/Config/Cache.php": "389279d19e9c97f5636c303ae1e20d0f",
-        "app/Config/Constants.php": "7ba7da4f7930b049954ba74e96bb7c6c",
+        "app/Config/Constants.php": "8b50cf7cb8066769bb314d61ac056544",
         "app/Config/ContentSecurityPolicy.php": "1f03c92db436ad342f76e9c9853fb87d",
         "app/Config/Cookie.php": "ef001213082a6ad18e1feb0dead43fee",
         "app/Config/Cors.php": "64ec76507e0b4bfe5c2d0887aad12ea4",
