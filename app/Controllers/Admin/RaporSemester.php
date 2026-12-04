@@ -94,7 +94,7 @@ class RaporSemester extends BaseController
             return true; // Admin & Kepsek
         }
         if ($roleId === 3) {
-            $teacherId = (int) ($user['related_id'] ?? 0);
+            $teacherId = (int) ($user['related_id'] ?? $user['teacher_id'] ?? 0);
             $cls = $this->db->table('classes')->where('id', $classId)->get()->getRowArray();
             return $cls && (int) $cls['teacher_id'] === $teacherId;
         }
@@ -305,6 +305,91 @@ class RaporSemester extends BaseController
         return $this->response->setJSON([
             'status'  => $saved ? 'success' : 'error',
             'message' => $saved ? 'Catatan & status berhasil disimpan.' : 'Gagal menyimpan catatan.',
+        ]);
+    }
+
+    // =========================================================
+    // SAVE NOTES BULK — Simpan Catatan Masal Satu Kelas (AJAX)
+    // =========================================================
+    public function saveNotesBulk()
+    {
+        $classId  = (int) $this->request->getPost('class_id');
+        $yearId   = (int) $this->request->getPost('year_id');
+        $semester = (string) $this->request->getPost('semester');
+        $rawNotes = $this->request->getPost('notes');
+
+        if ($classId <= 0 || $yearId <= 0 || !in_array($semester, ['1', '2'], true) || !is_array($rawNotes) || empty($rawNotes)) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Parameter atau daftar catatan tidak lengkap.',
+            ]);
+        }
+
+        if (!$this->canAccessClass($classId)) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'  => 'error',
+                'message' => 'Akses ditolak.',
+            ]);
+        }
+
+        // Validasi anti-IDOR: pastikan hanya siswa aktif di kelas & tahun ajaran ini yang diproses
+        $validStudentRows = $this->db->table('student_records')
+            ->select('student_id')
+            ->where('class_id', $classId)
+            ->where('academic_year_id', $yearId)
+            ->where('status', 'aktif')
+            ->get()->getResultArray();
+        $validStudentSet = array_flip(array_map('intval', array_column($validStudentRows, 'student_id')));
+
+        $allowedPromStatuses = ['naik', 'tinggal', 'lulus'];
+        $items = [];
+
+        foreach ($rawNotes as $sidKey => $entry) {
+            $sid = (int) $sidKey;
+            if ($sid <= 0 || !isset($validStudentSet[$sid]) || !is_array($entry)) {
+                continue;
+            }
+
+            $teacherNote = trim((string) ($entry['teacher_note'] ?? ''));
+            $promStatus  = null;
+            $promClass   = null;
+
+            if ($semester === '2') {
+                $rawStatus = strtolower(trim((string) ($entry['promotion_status'] ?? 'naik')));
+                $promStatus = in_array($rawStatus, $allowedPromStatuses, true) ? $rawStatus : 'naik';
+                if ($promStatus === 'naik') {
+                    $promClass = trim((string) ($entry['promotion_class_name'] ?? '')) ?: null;
+                }
+            }
+
+            $items[] = [
+                'student_id'           => $sid,
+                'teacher_note'         => $teacherNote,
+                'promotion_status'     => $promStatus,
+                'promotion_class_name' => $promClass,
+            ];
+        }
+
+        if (empty($items)) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Tidak ada data siswa valid pada kelas ini untuk disimpan.',
+            ]);
+        }
+
+        $savedCount = $this->noteModel->saveNotesBulk($classId, $yearId, $semester, $items);
+        if ($savedCount === false) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Gagal menyimpan catatan secara masal.',
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'      => 'success',
+            'message'     => "Berhasil menyimpan catatan untuk {$savedCount} siswa.",
+            'saved_count' => $savedCount,
+            'csrf_hash'   => csrf_hash(),
         ]);
     }
 

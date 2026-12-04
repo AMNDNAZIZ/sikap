@@ -576,6 +576,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->get('rapor-semester', 'RaporSemester::index', $auth123);
     $routes->get('rapor-semester/kelas/(:num)', 'RaporSemester::kelasDetail/$1', $auth123);
     $routes->post('rapor-semester/save-note', 'RaporSemester::saveNote', $auth123);
+    $routes->post('rapor-semester/save-notes-bulk', 'RaporSemester::saveNotesBulk', $auth123);
     $routes->post('rapor-semester/save-config', 'RaporSemester::saveConfig', $auth123);
     $routes->post('rapor-semester/upload-signature', 'RaporSemester::uploadSignature', $auth123);
     $routes->post('rapor-semester/upload-regional-logo', 'RaporSemester::uploadRegionalLogo', $auth123);

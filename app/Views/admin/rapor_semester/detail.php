@@ -81,21 +81,102 @@
 
   <!-- Tabel Siswa -->
   <div class="card shadow-sm border-0 mb-4">
-    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-      <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-people-fill me-2 text-primary"></i>Daftar Siswa (<?= count($students) ?> Siswa)</h6>
-      <span class="small text-muted">Klik tombol "Edit Catatan" untuk mengisi narasi wali kelas & keputusan kenaikan kelas.</span>
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-people-fill me-2 text-primary"></i>Daftar Siswa (<?= count($students) ?> Siswa)</h6>
+        <span class="small text-muted" id="mode-helper-text">Klik tombol "Catatan" per siswa atau aktifkan "Mode Isi Masal" untuk mengisi serentak.</span>
+      </div>
+      <?php if (!empty($students)): ?>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btn-toggle-bulk-mode">
+            ⚡ Mode Isi Masal
+          </button>
+          <button type="button" class="btn btn-sm btn-success fw-semibold d-none btn-save-bulk" id="btn-save-bulk-top">
+            💾 Simpan Semua Catatan
+          </button>
+        </div>
+      <?php endif; ?>
     </div>
+
+    <!-- Alert Feedback Simpan Masal -->
+    <div id="bulk-save-alert" class="alert d-none mx-3 mt-3 mb-0 py-2 small" role="alert"></div>
+
+    <!-- Toolbar Alat Bantu Isi Masal -->
+    <?php if (!empty($students)): ?>
+      <div id="bulk-toolbar" class="bg-light border-bottom p-3 d-none">
+        <div class="row g-3 align-items-end">
+          <div class="col-lg-7">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+              <label class="form-label fw-bold small mb-0">✨ Terapkan Template Catatan Masal</label>
+              <select id="bulk-template-select" class="form-select form-select-sm w-auto">
+                <option value="">-- Pilih Kalimat Cepat --</option>
+                <option value="Ananda {nama} menunjukkan perkembangan karakter, kedisiplinan, dan motivasi belajar yang sangat baik. Pertahankan dan terus tingkatkan prestasimu!">🌟 Sangat Baik & Motivasi Tinggi</option>
+                <option value="Ananda {nama} memiliki keaktifan belajar yang baik. Terus kembangkan rasa percaya diri dan ketekunan dalam menyelesaikan setiap tantangan belajar.">👍 Baik & Keaktifan Bagus</option>
+                <option value="Ananda {nama} diharapkan terus meningkatkan konsentrasi, kedisiplinan, dan keaktifan dalam proses belajar agar potensi yang dimiliki berkembang lebih optimal.">💪 Butuh Peningkatan Disiplin</option>
+                <option value="Tetap semangat untuk ananda {nama} dan rajin mengulang pelajaran di rumah. Jangan ragu berdiskusi dengan guru saat menemukan kesulitan.">🤝 Pendampingan & Belajar Giat</option>
+              </select>
+            </div>
+            <textarea id="bulk-template-text" class="form-control form-control-sm" rows="2"
+                      placeholder="Pilih kalimat cepat di atas atau ketik template sendiri. Gunakan {nama} agar nama tiap siswa masuk otomatis..."></textarea>
+            <div class="form-text mt-1">
+              Tips: gunakan <code>{nama}</code> untuk menyisipkan nama tiap siswa secara otomatis, lalu edit manual baris siswa yang ingin dibedakan.
+            </div>
+          </div>
+
+          <div class="col-lg-5">
+            <label class="form-label fw-bold small mb-1">Target Penerapan Catatan</label>
+            <div class="input-group input-group-sm mb-2">
+              <select id="bulk-apply-target" class="form-select">
+                <option value="empty" selected>Hanya yang masih kosong (Aman)</option>
+                <option value="checked">Siswa yang dicentang saja</option>
+                <option value="all">Semua siswa (Timpa semua)</option>
+              </select>
+              <button type="button" class="btn btn-primary fw-semibold" id="btn-apply-template">
+                ✨ Terapkan ke Tabel
+              </button>
+            </div>
+
+            <?php if ($semester === '2'): ?>
+              <div class="border rounded bg-white p-2">
+                <label class="form-label fw-bold small mb-1 d-block">🎓 Setel Status Kenaikan Masal (Semester 2)</label>
+                <div class="row g-1 align-items-center">
+                  <div class="col-sm-5">
+                    <select id="bulk-prom-status" class="form-select form-select-sm">
+                      <option value="naik">Naik Kelas</option>
+                      <option value="tinggal">Tinggal di Kelas Ini</option>
+                      <option value="lulus">Lulus</option>
+                    </select>
+                  </div>
+                  <div class="col-sm-4">
+                    <input type="text" id="bulk-prom-class" class="form-control form-control-sm" placeholder="Kelas tujuan">
+                  </div>
+                  <div class="col-sm-3 d-grid">
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btn-apply-promotion" title="Terapkan ke siswa dicentang (atau semua jika belum ada yang dicentang)">
+                      Terapkan
+                    </button>
+                  </div>
+                </div>
+              </div>
+            <?php endif; ?>
+          </div>
+        </div>
+      </div>
+    <?php endif; ?>
+
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light">
             <tr>
+              <th style="width:36px;" class="text-center bulk-col d-none">
+                <input type="checkbox" id="bulk-check-all" class="form-check-input" title="Pilih Semua Siswa">
+              </th>
               <th style="width:40px;" class="text-center">#</th>
               <th style="width:130px;">NIS / NISN</th>
               <th style="min-width:180px;">Nama Siswa</th>
               <th>Catatan Wali Kelas</th>
               <?php if ($semester === '2'): ?>
-                <th style="width:180px;">Status Kenaikan</th>
+                <th style="width:210px;">Status Kenaikan</th>
               <?php endif; ?>
               <th style="width:200px;" class="text-center">Aksi</th>
             </tr>
@@ -103,7 +184,7 @@
           <tbody>
             <?php if (empty($students)): ?>
               <tr>
-                <td colspan="<?= $semester === '2' ? '6' : '5' ?>" class="text-center py-4 text-muted">
+                <td colspan="<?= $semester === '2' ? '7' : '6' ?>" class="text-center py-4 text-muted">
                   Belum ada siswa aktif terdaftar di kelas ini pada tahun ajaran aktif.
                 </td>
               </tr>
@@ -115,40 +196,66 @@
                 $pStatus  = $noteItem['promotion_status'] ?? 'naik';
                 $pClass   = $noteItem['promotion_class_name'] ?? '';
               ?>
-                <tr>
+                <tr data-student-row="<?= $sid ?>">
+                  <td class="text-center bulk-col d-none">
+                    <input type="checkbox" class="form-check-input bulk-row-check" value="<?= $sid ?>">
+                  </td>
                   <td class="text-center"><?= $i + 1 ?></td>
                   <td class="small text-muted"><?= esc($stu['nis'] ?: '-') ?> / <?= esc($stu['nisn'] ?: '-') ?></td>
                   <td>
                     <strong><?= esc($stu['name']) ?></strong>
                   </td>
                   <td>
-                    <?php if (!empty($tNote)): ?>
-                      <span class="small text-dark" id="display-note-<?= $sid ?>">
-                        <?= esc(mb_substr($tNote, 0, 95)) ?><?= mb_strlen($tNote) > 95 ? '...' : '' ?>
-                      </span>
-                    <?php else: ?>
-                      <span class="badge bg-warning-subtle text-warning small" id="display-note-<?= $sid ?>">
-                        Belum Diisi
-                      </span>
-                    <?php endif; ?>
+                    <div class="view-mode-cell">
+                      <?php if (!empty($tNote)): ?>
+                        <span class="small text-dark" id="display-note-<?= $sid ?>">
+                          <?= esc(mb_substr($tNote, 0, 95)) ?><?= mb_strlen($tNote) > 95 ? '...' : '' ?>
+                        </span>
+                      <?php else: ?>
+                        <span class="badge bg-warning-subtle text-warning small" id="display-note-<?= $sid ?>">
+                          Belum Diisi
+                        </span>
+                      <?php endif; ?>
+                    </div>
+                    <div class="bulk-mode-cell d-none">
+                      <textarea class="form-control form-control-sm bulk-note-input"
+                                rows="2"
+                                data-student-id="<?= $sid ?>"
+                                data-student-name="<?= esc($stu['name']) ?>"
+                                placeholder="Tulis catatan untuk <?= esc($stu['name']) ?>..."><?= esc($tNote) ?></textarea>
+                    </div>
                   </td>
                   <?php if ($semester === '2'): ?>
                     <td>
-                      <?php if ($pStatus === 'naik'): ?>
-                        <span class="badge bg-success-subtle text-success" id="display-prom-<?= $sid ?>">
-                          <i class="bi bi-arrow-up-circle me-1"></i>Naik ke <?= esc($pClass ?: 'Kelas Berikutnya') ?>
-                        </span>
-                      <?php elseif ($pStatus === 'tinggal'): ?>
-                        <span class="badge bg-danger-subtle text-danger" id="display-prom-<?= $sid ?>">
-                          <i class="bi bi-x-circle me-1"></i>Tinggal di Kelas Ini
-                        </span>
-                      <?php elseif ($pStatus === 'lulus'): ?>
-                        <span class="badge bg-primary-subtle text-primary" id="display-prom-<?= $sid ?>">
-                          <i class="bi bi-mortarboard me-1"></i>Lulus Satuan Pendidikan
-                        </span>
-                      <?php else: ?>
-                        <span class="text-muted small" id="display-prom-<?= $sid ?>">-</span>
-                      <?php endif; ?>
+                      <div class="view-mode-cell">
+                        <?php if ($pStatus === 'naik'): ?>
+                          <span class="badge bg-success-subtle text-success" id="display-prom-<?= $sid ?>">
+                            <i class="bi bi-arrow-up-circle me-1"></i>Naik ke <?= esc($pClass ?: 'Kelas Berikutnya') ?>
+                          </span>
+                        <?php elseif ($pStatus === 'tinggal'): ?>
+                          <span class="badge bg-danger-subtle text-danger" id="display-prom-<?= $sid ?>">
+                            <i class="bi bi-x-circle me-1"></i>Tinggal di Kelas Ini
+                          </span>
+                        <?php elseif ($pStatus === 'lulus'): ?>
+                          <span class="badge bg-primary-subtle text-primary" id="display-prom-<?= $sid ?>">
+                            <i class="bi bi-mortarboard me-1"></i>Lulus Satuan Pendidikan
+                          </span>
+                        <?php else: ?>
+                          <span class="text-muted small" id="display-prom-<?= $sid ?>">-</span>
+                        <?php endif; ?>
+                      </div>
+                      <div class="bulk-mode-cell d-none">
+                        <select class="form-select form-select-sm mb-1 bulk-prom-status" data-student-id="<?= $sid ?>">
+                          <option value="naik" <?= $pStatus === 'naik' ? 'selected' : '' ?>>Naik Kelas</option>
+                          <option value="tinggal" <?= $pStatus === 'tinggal' ? 'selected' : '' ?>>Tinggal Kelas</option>
+                          <option value="lulus" <?= $pStatus === 'lulus' ? 'selected' : '' ?>>Lulus</option>
+                        </select>
+                        <input type="text"
+                               class="form-control form-control-sm bulk-prom-class <?= $pStatus === 'naik' ? '' : 'd-none' ?>"
+                               data-student-id="<?= $sid ?>"
+                               value="<?= esc($pClass) ?>"
+                               placeholder="Kelas tujuan (mis: VIII-A)">
+                      </div>
                     </td>
                   <?php endif; ?>
                   <td class="text-center">
@@ -192,6 +299,17 @@
         </table>
       </div>
     </div>
+
+    <?php if (!empty($students)): ?>
+      <div id="bulk-footer" class="card-footer bg-white py-3 d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <small class="text-muted">Perubahan belum tersimpan ke database sampai Anda menekan tombol Simpan Semua Catatan.</small>
+          <button type="button" class="btn btn-success fw-semibold btn-save-bulk" id="btn-save-bulk-bottom">
+            💾 Simpan Semua Catatan (<?= count($students) ?> Siswa)
+          </button>
+        </div>
+      </div>
+    <?php endif; ?>
   </div>
 </div>
 
@@ -442,8 +560,14 @@ $(function() {
           rowBtn.data('promotion-status', pStat);
           rowBtn.data('promotion-class', pCls);
 
+          // Sinkronkan input mode masal
+          $('.bulk-note-input[data-student-id="' + sid + '"]').val(note);
+          $('.bulk-prom-status[data-student-id="' + sid + '"]').val(pStat).trigger('change');
+          $('.bulk-prom-class[data-student-id="' + sid + '"]').val(pCls);
+
           // Update tampilan inline
-          $('#display-note-' + sid).text(note.length > 95 ? note.substring(0, 95) + '...' : (note || 'Belum Diisi'));
+          updateViewNoteBadge(sid, note);
+          updateViewPromBadge(sid, pStat, pCls);
 
           $('#modalEditNote').modal('hide');
         } else {
@@ -455,6 +579,242 @@ $(function() {
       },
       complete: function() {
         btn.prop('disabled', false).text('💾 Simpan Catatan Siswa');
+      }
+    });
+  });
+
+  // Helper pembaruan tampilan ringkas baris siswa (aman terhadap XSS)
+  function escapeHtml(str) {
+    return $('<div>').text(str || '').html();
+  }
+
+  function updateViewNoteBadge(sid, note) {
+    var el = $('#display-note-' + sid);
+    var trimmed = $.trim(note || '');
+    if (trimmed.length > 0) {
+      var preview = trimmed.length > 95 ? trimmed.substring(0, 95) + '...' : trimmed;
+      el.removeClass('badge bg-warning-subtle text-warning').addClass('small text-dark').text(preview);
+    } else {
+      el.removeClass('small text-dark').addClass('badge bg-warning-subtle text-warning small').text('Belum Diisi');
+    }
+  }
+
+  function updateViewPromBadge(sid, pStat, pCls) {
+    var el = $('#display-prom-' + sid);
+    if (!el.length) return;
+    el.removeClass('bg-success-subtle text-success bg-danger-subtle text-danger bg-primary-subtle text-primary text-muted small');
+    if (pStat === 'naik') {
+      el.addClass('badge bg-success-subtle text-success')
+        .html('<i class="bi bi-arrow-up-circle me-1"></i>Naik ke ' + escapeHtml(pCls || 'Kelas Berikutnya'));
+    } else if (pStat === 'tinggal') {
+      el.addClass('badge bg-danger-subtle text-danger')
+        .html('<i class="bi bi-x-circle me-1"></i>Tinggal di Kelas Ini');
+    } else if (pStat === 'lulus') {
+      el.addClass('badge bg-primary-subtle text-primary')
+        .html('<i class="bi bi-mortarboard me-1"></i>Lulus Satuan Pendidikan');
+    } else {
+      el.addClass('text-muted small').text('-');
+    }
+  }
+
+  // =========================================================
+  // MODE ISI MASAL CATATAN SISWA
+  // =========================================================
+  var bulkModeActive = false;
+  var csrfName = '<?= csrf_token() ?>';
+  var csrfHash = '<?= csrf_hash() ?>';
+
+  function setBulkMode(active) {
+    bulkModeActive = active;
+    if (active) {
+      $('#bulk-toolbar, #bulk-footer, .bulk-col, .bulk-mode-cell, #btn-save-bulk-top').removeClass('d-none');
+      $('.view-mode-cell').addClass('d-none');
+      $('#btn-toggle-bulk-mode')
+        .removeClass('btn-outline-primary')
+        .addClass('btn-outline-secondary')
+        .text('✖ Tutup Mode Masal');
+      $('#mode-helper-text').text('Ketik langsung catatan per siswa atau gunakan template cepat di bawah, lalu klik Simpan Semua Catatan.');
+    } else {
+      $('#bulk-toolbar, #bulk-footer, .bulk-col, .bulk-mode-cell, #btn-save-bulk-top').addClass('d-none');
+      $('.view-mode-cell').removeClass('d-none');
+      $('#btn-toggle-bulk-mode')
+        .removeClass('btn-outline-secondary')
+        .addClass('btn-outline-primary')
+        .text('⚡ Mode Isi Masal');
+      $('#mode-helper-text').text('Klik tombol "Catatan" per siswa atau aktifkan "Mode Isi Masal" untuk mengisi serentak.');
+    }
+  }
+
+  $('#btn-toggle-bulk-mode').on('click', function() {
+    setBulkMode(!bulkModeActive);
+  });
+
+  $('#bulk-check-all').on('change', function() {
+    $('.bulk-row-check').prop('checked', $(this).is(':checked'));
+  });
+
+  $(document).on('change', '.bulk-row-check', function() {
+    var total = $('.bulk-row-check').length;
+    var checked = $('.bulk-row-check:checked').length;
+    $('#bulk-check-all').prop('checked', total > 0 && checked === total);
+  });
+
+  $('#bulk-template-select').on('change', function() {
+    var val = $(this).val();
+    if (val) {
+      $('#bulk-template-text').val(val);
+    }
+  });
+
+  // Terapkan template catatan masal dengan dukungan placeholder {nama}
+  $('#btn-apply-template').on('click', function() {
+    var template = $.trim($('#bulk-template-text').val());
+    if (!template) {
+      alert('Pilih kalimat cepat atau ketik template catatan terlebih dahulu.');
+      return;
+    }
+
+    var target = $('#bulk-apply-target').val();
+    if (target === 'checked' && $('.bulk-row-check:checked').length === 0) {
+      alert('Centang minimal satu siswa terlebih dahulu.');
+      return;
+    }
+
+    if (target === 'all') {
+      var hasFilled = $('.bulk-note-input').toArray().some(function(el) {
+        return $.trim($(el).val()).length > 0;
+      });
+      if (hasFilled && !confirm('Sebagian siswa sudah memiliki catatan. Yakin ingin menimpa seluruh catatan dengan template ini?')) {
+        return;
+      }
+    }
+
+    var appliedCount = 0;
+    $('.bulk-note-input').each(function() {
+      var sid = $(this).data('student-id');
+      var stuName = String($(this).data('student-name') || '').trim();
+      var currentVal = $.trim($(this).val());
+
+      if (target === 'empty' && currentVal !== '') {
+        return;
+      }
+      if (target === 'checked' && !$('.bulk-row-check[value="' + sid + '"]').is(':checked')) {
+        return;
+      }
+
+      var personalized = template.replace(/\{nama\}/gi, stuName);
+      $(this).val(personalized);
+      appliedCount++;
+    });
+
+    var alertBox = $('#bulk-save-alert');
+    alertBox.removeClass('d-none alert-danger alert-success').addClass('alert-info')
+      .text('Template diterapkan ke ' + appliedCount + ' siswa. Anda masih dapat mengedit manual tiap baris sebelum menekan Simpan Semua Catatan.');
+  });
+
+  // Toggle input kelas tujuan per siswa di mode masal (Semester 2)
+  $(document).on('change', '.bulk-prom-status', function() {
+    var sid = $(this).data('student-id');
+    var clsInput = $('.bulk-prom-class[data-student-id="' + sid + '"]');
+    if ($(this).val() === 'naik') {
+      clsInput.removeClass('d-none');
+    } else {
+      clsInput.addClass('d-none');
+    }
+  });
+
+  $('#bulk-prom-status').on('change', function() {
+    if ($(this).val() === 'naik') {
+      $('#bulk-prom-class').removeClass('d-none');
+    } else {
+      $('#bulk-prom-class').addClass('d-none');
+    }
+  });
+
+  // Terapkan status kenaikan masal (Semester 2)
+  $('#btn-apply-promotion').on('click', function() {
+    var status = $('#bulk-prom-status').val();
+    var targetCls = $.trim($('#bulk-prom-class').val());
+    var checkedRows = $('.bulk-row-check:checked');
+    var useCheckedOnly = checkedRows.length > 0;
+
+    $('.bulk-prom-status').each(function() {
+      var sid = $(this).data('student-id');
+      if (useCheckedOnly && !$('.bulk-row-check[value="' + sid + '"]').is(':checked')) {
+        return;
+      }
+      $(this).val(status).trigger('change');
+      if (status === 'naik') {
+        $('.bulk-prom-class[data-student-id="' + sid + '"]').val(targetCls);
+      }
+    });
+  });
+
+  // Simpan seluruh catatan masal via 1 request AJAX
+  $('.btn-save-bulk').on('click', function() {
+    var notesPayload = {};
+    $('.bulk-note-input').each(function() {
+      var sid = $(this).data('student-id');
+      var item = {
+        teacher_note: $(this).val()
+      };
+      var promStatusEl = $('.bulk-prom-status[data-student-id="' + sid + '"]');
+      if (promStatusEl.length) {
+        item.promotion_status = promStatusEl.val();
+        item.promotion_class_name = $('.bulk-prom-class[data-student-id="' + sid + '"]').val();
+      }
+      notesPayload[sid] = item;
+    });
+
+    var btns = $('.btn-save-bulk').prop('disabled', true).text('Menyimpan...');
+    var alertBox = $('#bulk-save-alert');
+
+    var postData = {
+      class_id: <?= (int) $class['id'] ?>,
+      year_id: <?= (int) ($activeYear['id'] ?? 0) ?>,
+      semester: '<?= esc($semester) ?>',
+      notes: notesPayload
+    };
+    postData[csrfName] = csrfHash;
+
+    $.ajax({
+      url: "<?= site_url('admin/rapor-semester/save-notes-bulk') ?>",
+      type: 'POST',
+      data: postData,
+      dataType: 'json',
+      success: function(res) {
+        if (res.csrf_hash) {
+          csrfHash = res.csrf_hash;
+          $('input[name="' + csrfName + '"]').val(res.csrf_hash);
+        }
+        if (res.status === 'success') {
+          // Sinkronkan tampilan ringkas & tombol modal tiap siswa
+          $.each(notesPayload, function(sid, entry) {
+            var rowBtn = $('button.btn-edit-note[data-student-id="' + sid + '"]');
+            rowBtn.data('teacher-note', entry.teacher_note);
+            updateViewNoteBadge(sid, entry.teacher_note);
+            if (entry.promotion_status) {
+              rowBtn.data('promotion-status', entry.promotion_status);
+              rowBtn.data('promotion-class', entry.promotion_class_name || '');
+              updateViewPromBadge(sid, entry.promotion_status, entry.promotion_class_name || '');
+            }
+          });
+
+          alertBox.removeClass('d-none alert-danger alert-info').addClass('alert-success')
+            .text('✅ ' + (res.message || 'Semua catatan siswa berhasil disimpan.'));
+        } else {
+          alertBox.removeClass('d-none alert-success alert-info').addClass('alert-danger')
+            .text(res.message || 'Gagal menyimpan catatan.');
+        }
+      },
+      error: function() {
+        alertBox.removeClass('d-none alert-success alert-info').addClass('alert-danger')
+          .text('Terjadi kesalahan koneksi saat menyimpan catatan masal.');
+      },
+      complete: function() {
+        btns.prop('disabled', false);
+        $('#btn-save-bulk-top').text('💾 Simpan Semua Catatan');
+        $('#btn-save-bulk-bottom').text('💾 Simpan Semua Catatan (<?= count($students) ?> Siswa)');
       }
     });
   });
