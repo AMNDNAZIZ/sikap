@@ -112,7 +112,7 @@ class GradeMonitoringController extends BaseController
 
         // 4. Query Semua Penugasan Mengajar (Plotting) Guru Aktif di Tahun Ajaran Ini
         $assignmentQuery = $this->db->table('teaching_assignments ta')
-            ->select('ta.id, ta.teacher_id, ta.class_id, ta.subject_id, ta.role as assignment_role, t.name as teacher_name, t.nip as teacher_nip, t.phone as teacher_phone, c.name as class_name, c.level as class_level, s.name as subject_name')
+            ->select('ta.id, ta.teacher_id, ta.class_id, ta.subject_id, ta.role as assignment_role, t.name as teacher_name, t.nip as teacher_nip, t.phone as teacher_phone, c.name as class_name, c.level as class_level, s.name as subject_name, s.religion as subject_religion')
             ->join('teachers t', 't.id = ta.teacher_id')
             ->join('classes c', 'c.id = ta.class_id')
             ->join('subjects s', 's.id = ta.subject_id')
@@ -137,16 +137,22 @@ class GradeMonitoringController extends BaseController
 
         // 5. BATCH PRE-FETCH AGREGASI (Untuk Performa Cepat & Mencegah Masalah N+1 Query)
 
-        // 5.1 Hitung Jumlah Siswa Aktif per Rombel di Tahun Ajaran Aktif
-        $studentCountsRaw = $this->db->table('student_records')
-            ->select('class_id, COUNT(id) as total_students')
-            ->where('academic_year_id', $activeYearId)
-            ->where('status', 'aktif')
-            ->groupBy('class_id')
+        // 5.1 Hitung Jumlah Siswa Aktif per Rombel (dan per Agama untuk mapel agama) di Tahun Ajaran Aktif
+        $activeStudentsRaw = $this->db->table('student_records sr')
+            ->select('sr.class_id, sr.student_id, s.religion')
+            ->join('students s', 's.id = sr.student_id')
+            ->where('sr.academic_year_id', $activeYearId)
+            ->where('sr.status', 'aktif')
             ->get()->getResultArray();
-        $studentCountMap = [];
-        foreach ($studentCountsRaw as $sc) {
-            $studentCountMap[(int) $sc['class_id']] = (int) $sc['total_students'];
+        $studentCountMap         = [];
+        $studentReligionCountMap = [];
+        foreach ($activeStudentsRaw as $as) {
+            $cid      = (int) $as['class_id'];
+            $normRel  = cbt_normalize_religion($as['religion'] ?? '');
+            $studentCountMap[$cid] = ($studentCountMap[$cid] ?? 0) + 1;
+            if ($normRel !== '') {
+                $studentReligionCountMap[$cid][$normRel] = ($studentReligionCountMap[$cid][$normRel] ?? 0) + 1;
+            }
         }
 
         // 5.2 Formatif: Hitung Materi ATP per Class & Subject sesuai SEMESTER yang berjalan
@@ -171,37 +177,48 @@ class GradeMonitoringController extends BaseController
 
         // 5.3 Formatif: Hitung Jumlah Siswa Aktif yang Memiliki Nilai Formatif di material_scores untuk semester berjalan
         $formatifCountsRaw = $this->db->table('material_scores ms')
-            ->select('sr.class_id, atp.subject_id, COUNT(DISTINCT ms.student_id) as student_count, COUNT(DISTINCT ms.material_id) as scored_atp_count')
+            ->select('sr.class_id, atp.subject_id, s.religion, COUNT(DISTINCT ms.student_id) as student_count, COUNT(DISTINCT ms.material_id) as scored_atp_count')
             ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id')
             ->join('student_records sr', 'sr.student_id = ms.student_id')
+            ->join('students s', 's.id = sr.student_id')
             ->where('sr.academic_year_id', $activeYearId)
             ->where('sr.status', 'aktif')
             ->where('atp.semester', $semester)
             ->where('ms.score IS NOT NULL', null, false)
-            ->groupBy('sr.class_id, atp.subject_id')
+            ->groupBy('sr.class_id, atp.subject_id, s.religion')
             ->get()->getResultArray();
 
         $formatifMap          = [];
+        $formatifByRelMap     = [];
         $formatifScoredAtpMap = [];
         foreach ($formatifCountsRaw as $fc) {
-            $key = $fc['class_id'] . '_' . $fc['subject_id'];
-            $formatifMap[$key]          = (int) $fc['student_count'];
-            $formatifScoredAtpMap[$key] = (int) $fc['scored_atp_count'];
+            $key     = $fc['class_id'] . '_' . $fc['subject_id'];
+            $normRel = cbt_normalize_religion($fc['religion'] ?? '');
+            $cnt     = (int) $fc['student_count'];
+            $formatifMap[$key] = ($formatifMap[$key] ?? 0) + $cnt;
+            $formatifByRelMap[$key][$normRel] = ($formatifByRelMap[$key][$normRel] ?? 0) + $cnt;
+            $formatifScoredAtpMap[$key] = max($formatifScoredAtpMap[$key] ?? 0, (int) $fc['scored_atp_count']);
         }
 
         // 5.4 Sumatif: Hitung Jumlah Siswa Aktif yang Memiliki Nilai Sumatif di summative_scores untuk semester berjalan
         $sumatifCountsRaw = $this->db->table('summative_scores ss')
-            ->select('sr.class_id, ss.subject_id, COUNT(DISTINCT ss.student_id) as student_count')
+            ->select('sr.class_id, ss.subject_id, s.religion, COUNT(DISTINCT ss.student_id) as student_count')
             ->join('student_records sr', 'sr.student_id = ss.student_id')
+            ->join('students s', 's.id = sr.student_id')
             ->where('sr.academic_year_id', $activeYearId)
             ->where('sr.status', 'aktif')
             ->where('ss.semester', $semester)
             ->where('ss.score IS NOT NULL', null, false)
-            ->groupBy('sr.class_id, ss.subject_id')
+            ->groupBy('sr.class_id, ss.subject_id, s.religion')
             ->get()->getResultArray();
-        $sumatifMap = [];
+        $sumatifMap      = [];
+        $sumatifByRelMap = [];
         foreach ($sumatifCountsRaw as $sc) {
-            $sumatifMap[$sc['class_id'] . '_' . $sc['subject_id']] = (int) $sc['student_count'];
+            $key     = $sc['class_id'] . '_' . $sc['subject_id'];
+            $normRel = cbt_normalize_religion($sc['religion'] ?? '');
+            $cnt     = (int) $sc['student_count'];
+            $sumatifMap[$key] = ($sumatifMap[$key] ?? 0) + $cnt;
+            $sumatifByRelMap[$key][$normRel] = ($sumatifByRelMap[$key][$normRel] ?? 0) + $cnt;
         }
 
         // 5.5 Rapor: Hitung Jumlah Siswa Aktif yang Memiliki Nilai Akhir Rapor di grades untuk semester berjalan
@@ -214,21 +231,29 @@ class GradeMonitoringController extends BaseController
             : '0 as desc_count';
 
         $raporCountsRaw = $this->db->table('grades g')
-            ->select('sr.class_id, g.subject_id,
+            ->select('sr.class_id, g.subject_id, s.religion,
                       COUNT(DISTINCT CASE WHEN (g.erapor_score IS NOT NULL OR g.report_score IS NOT NULL) THEN g.student_id END) as score_count, ' . $descSql)
             ->join('student_records sr', 'sr.student_id = g.student_id')
+            ->join('students s', 's.id = sr.student_id')
             ->where('sr.academic_year_id', $activeYearId)
             ->where('sr.status', 'aktif')
             ->where('g.year_id', $activeYearId)
             ->whereIn('g.semester', $semesterLabels)
-            ->groupBy('sr.class_id, g.subject_id')
+            ->groupBy('sr.class_id, g.subject_id, s.religion')
             ->get()->getResultArray();
-        $raporScoreMap = [];
-        $raporDescMap  = [];
+        $raporScoreMap      = [];
+        $raporDescMap       = [];
+        $raporScoreByRelMap = [];
+        $raporDescByRelMap  = [];
         foreach ($raporCountsRaw as $rc) {
-            $key = $rc['class_id'] . '_' . $rc['subject_id'];
-            $raporScoreMap[$key] = (int) $rc['score_count'];
-            $raporDescMap[$key]  = (int) $rc['desc_count'];
+            $key     = $rc['class_id'] . '_' . $rc['subject_id'];
+            $normRel = cbt_normalize_religion($rc['religion'] ?? '');
+            $sCnt    = (int) $rc['score_count'];
+            $dCnt    = (int) $rc['desc_count'];
+            $raporScoreMap[$key] = ($raporScoreMap[$key] ?? 0) + $sCnt;
+            $raporDescMap[$key]  = ($raporDescMap[$key] ?? 0) + $dCnt;
+            $raporScoreByRelMap[$key][$normRel] = ($raporScoreByRelMap[$key][$normRel] ?? 0) + $sCnt;
+            $raporDescByRelMap[$key][$normRel]  = ($raporDescByRelMap[$key][$normRel] ?? 0) + $dCnt;
         }
 
         // 6. Evaluasi Setiap Penugasan Mengajar (Assignments)
@@ -247,13 +272,26 @@ class GradeMonitoringController extends BaseController
             $tid = (int) $row['teacher_id'];
             $key = $cid . '_' . $sid;
 
-            $totalStudents = $studentCountMap[$cid] ?? 0;
+            $targetReligion = subject_target_religion([
+                'name'     => $row['subject_name'] ?? '',
+                'religion' => $row['subject_religion'] ?? '',
+            ]);
+
+            if ($targetReligion !== '') {
+                $totalStudents = $studentReligionCountMap[$cid][$targetReligion] ?? 0;
+                $formatifCount = $formatifByRelMap[$key][$targetReligion] ?? 0;
+                $sumatifCount  = $sumatifByRelMap[$key][$targetReligion] ?? 0;
+                $raporScoreCnt = $raporScoreByRelMap[$key][$targetReligion] ?? 0;
+                $raporDescCnt  = $raporDescByRelMap[$key][$targetReligion] ?? 0;
+            } else {
+                $totalStudents = $studentCountMap[$cid] ?? 0;
+                $formatifCount = $formatifMap[$key] ?? 0;
+                $sumatifCount  = $sumatifMap[$key] ?? 0;
+                $raporScoreCnt = $raporScoreMap[$key] ?? 0;
+                $raporDescCnt  = $raporDescMap[$key] ?? 0;
+            }
             // Ambil jumlah ATP kelas, jika belum ada cek tingkat level
             $atpCount      = $atpCountMap[$key] ?? ($atpLevelCountMap[($row['class_level'] ?? '') . '_' . $sid] ?? 0);
-            $formatifCount = $formatifMap[$key] ?? 0;
-            $sumatifCount  = $sumatifMap[$key] ?? 0;
-            $raporScoreCnt = $raporScoreMap[$key] ?? 0;
-            $raporDescCnt  = $raporDescMap[$key] ?? 0;
 
             $fThreshold = $totalStudents > 0 ? max(1, (int) round($totalStudents * 0.9)) : 0;
             $sThreshold = $totalStudents > 0 ? max(1, (int) round($totalStudents * 0.9)) : 0;

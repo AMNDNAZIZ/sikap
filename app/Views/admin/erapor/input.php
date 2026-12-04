@@ -62,7 +62,11 @@
 <table class="mb-3" style="font-size:.9rem;">
   <tr><td style="width:130px;" class="text-muted">Tahun Ajaran</td><td>: <strong><?= esc($year['year']) ?></strong></td></tr>
   <tr><td class="text-muted">Kelas</td><td>: <strong><?= esc($class['name']) ?></strong> <span class="badge bg-secondary-subtle text-secondary ms-1">Level <?= esc($classLevel) ?></span></td></tr>
-  <tr><td class="text-muted">Mata Pelajaran</td><td>: <strong><?= esc($subject['name']) ?></strong></td></tr>
+  <tr><td class="text-muted">Mata Pelajaran</td><td>: <strong><?= esc($subject['name']) ?></strong>
+    <?php if (!empty($targetReligion)): ?>
+      <span class="badge bg-info-subtle text-info-emphasis ms-1">Khusus Agama <?= esc(ucfirst($targetReligion)) ?></span>
+    <?php endif; ?>
+  </td></tr>
   <tr><td class="text-muted">Semester</td><td>: <strong><?= $semester == 1 ? 'Ganjil (1)' : 'Genap (2)' ?></strong></td></tr>
   <tr><td class="text-muted">Bobot Acuan</td><td>: <span class="badge bg-success"><?= $fWeight ?>% Formatif</span> + <span class="badge bg-warning text-dark"><?= $sWeight ?>% Sumatif</span></td></tr>
 </table>
@@ -159,6 +163,17 @@
             </tr>
           </thead>
           <tbody>
+            <?php if (empty($students)): ?>
+              <tr>
+                <td colspan="8" class="text-center text-muted py-4">
+                  <?php if (!empty($targetReligion)): ?>
+                    Tidak ada siswa beragama <strong><?= esc(ucfirst($targetReligion)) ?></strong> di kelas ini.
+                  <?php else: ?>
+                    Belum ada data siswa di kelas ini.
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endif; ?>
             <?php foreach ($students as $i => $stu): ?>
               <tr>
                 <td class="text-center"><?= $i + 1 ?></td>

@@ -175,15 +175,19 @@ class GradesManageController extends BaseController
             $yearName = $yearRow['year'] ?? '-';
         }
 
-        // Daftar siswa
+        // Daftar siswa (disaring sesuai agama mata pelajaran jika mapel terkait agama)
         $students = $db->table('student_records sr')
-            ->select('s.id, s.name')
+            ->select('s.id, s.name, s.religion')
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.class_id', $classId)
             ->where('sr.academic_year_id', $academicYearId)
             ->orderBy('s.name', 'ASC')
             ->get()
             ->getResultArray();
+
+        $targetReligion = subject_target_religion($subject);
+        $students       = filter_students_by_subject_religion($students, $subject);
+        $studentIds     = array_column($students, 'id');
 
         // Materi sesuai semester (Ambil dari ATP — dukung se-level jika 1 guru mengajar multi-kelas)
         $classInfo  = $db->table('classes')->where('id', $classId)->get()->getRowArray();
@@ -224,17 +228,21 @@ class GradesManageController extends BaseController
             ->get()
             ->getResultArray();
 
-        // Nilai formatif — filter siswa kelas ini via student_records (bukan membatasi class_id pada ATP)
-        $materialScores = $db->table('material_scores ms')
-            ->select('ms.student_id, ms.material_id, ms.type, ms.score')
-            ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id')
-            ->join('student_records sr', 'sr.student_id = ms.student_id')
-            ->where('atp.subject_id', $subjectId)
-            ->where('sr.class_id', $classId)
-            ->where('atp.semester', $semester)
-            ->where('sr.academic_year_id', $academicYearId)
-            ->get()
-            ->getResultArray();
+        // Nilai formatif — filter siswa kelas ini (dan sesuai agama mapel) via student_records
+        $materialScores = [];
+        if (!empty($studentIds)) {
+            $materialScores = $db->table('material_scores ms')
+                ->select('ms.student_id, ms.material_id, ms.type, ms.score')
+                ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id')
+                ->join('student_records sr', 'sr.student_id = ms.student_id')
+                ->where('atp.subject_id', $subjectId)
+                ->where('sr.class_id', $classId)
+                ->where('atp.semester', $semester)
+                ->where('sr.academic_year_id', $academicYearId)
+                ->whereIn('ms.student_id', $studentIds)
+                ->get()
+                ->getResultArray();
+        }
 
         // Pastikan materi yang telah dinilai pada siswa kelas ini selalu masuk dalam daftar materials
         $existingMatIds = array_column($materials, 'id');
@@ -250,25 +258,30 @@ class GradesManageController extends BaseController
         }
 
         // Nilai sumatif
-        $summativeScores = $db->table('summative_scores ss')
-            ->select('ss.student_id, ss.type, ss.score')
-            ->join('student_records sr', 'sr.student_id = ss.student_id')
-            ->where('ss.subject_id', $subjectId)
-            ->where('ss.semester', $semester)
-            ->where('sr.class_id', $classId)
-            ->where('sr.academic_year_id', $academicYearId)
-            ->get()
-            ->getResultArray();
+        $summativeScores = [];
+        if (!empty($studentIds)) {
+            $summativeScores = $db->table('summative_scores ss')
+                ->select('ss.student_id, ss.type, ss.score')
+                ->join('student_records sr', 'sr.student_id = ss.student_id')
+                ->where('ss.subject_id', $subjectId)
+                ->where('ss.semester', $semester)
+                ->where('sr.class_id', $classId)
+                ->where('sr.academic_year_id', $academicYearId)
+                ->whereIn('ss.student_id', $studentIds)
+                ->get()
+                ->getResultArray();
+        }
 
         // Nilai final (khusus semester 2)
         $finalScores = [];
-        if ($semester == 2) {
+        if ($semester == 2 && !empty($studentIds)) {
             $finalScores = $db->table('final_exam_scores fe')
                 ->select('fe.student_id, fe.score')
                 ->join('student_records sr', 'sr.student_id = fe.student_id')
                 ->where('fe.subject_id', $subjectId)
                 ->where('sr.class_id', $classId)
                 ->where('sr.academic_year_id', $academicYearId)
+                ->whereIn('fe.student_id', $studentIds)
                 ->get()
                 ->getResultArray();
         }
@@ -349,20 +362,29 @@ class GradesManageController extends BaseController
 
         // Ambil nilai erapor dari tabel grades
         $semesterLabel = $semester == 1 ? 'ganjil' : 'genap';
-        $studentIds    = array_column($students, 'id');
-        $eraporRows    = $db->table('grades')
-            ->select('student_id, erapor_score')
-            ->whereIn('student_id', $studentIds)
-            ->where('subject_id', $subjectId)
-            ->where('year_id', $academicYearId)
-            ->where('semester', $semesterLabel)
-            ->where('erapor_score IS NOT NULL', null, false)
-            ->get()->getResultArray();
+        $eraporRows    = [];
+        if (!empty($studentIds)) {
+            $eraporRows = $db->table('grades')
+                ->select('student_id, erapor_score')
+                ->whereIn('student_id', $studentIds)
+                ->where('subject_id', $subjectId)
+                ->where('year_id', $academicYearId)
+                ->where('semester', $semesterLabel)
+                ->where('erapor_score IS NOT NULL', null, false)
+                ->get()->getResultArray();
+        }
         foreach ($eraporRows as $er) {
             if (isset($scores[$er['student_id']])) {
                 $scores[$er['student_id']][$semester]['erapor'] = $er['erapor_score'];
             }
         }
+
+        // Ambil bobot dari tahun ajaran sekali sebelum loop
+        $yearRecord = $academicYearId
+            ? $db->table('academic_years')->where('id', $academicYearId)->get()->getRowArray()
+            : null;
+        $fWeight = ($yearRecord['formatif_weight'] ?? 60) / 100;
+        $sWeight = ($yearRecord['sumatif_weight'] ?? 40) / 100;
 
         // Hitung rata2
         foreach ($students as $stu) {
@@ -387,11 +409,6 @@ class GradesManageController extends BaseController
             $favg = $scores[$sid][$semester]['formatif_avg'] ?? 0;
             $savg = $scores[$sid][$semester]['sumatif_avg'] ?? 0;
             if ($favg || $savg) {
-                // Ambil bobot dari tahun ajaran (academicYearId is available in scope)
-                $yearRecord = $db->table('academic_years')->where('id', $academicYearId)->get()->getRowArray();
-                $fWeight = ($yearRecord['formatif_weight'] ?? 60) / 100;
-                $sWeight = ($yearRecord['sumatif_weight'] ?? 40) / 100;
-
                 $scores[$sid][$semester]['rapor'] = round(($favg * $fWeight) + ($savg * $sWeight), 2);
             }
         }
@@ -401,6 +418,7 @@ class GradesManageController extends BaseController
         return [
             'class' => $class,
             'subject' => $subject,
+            'targetReligion' => $targetReligion,
             'yearName' => $yearName,
             'yearId' => $academicYearId,
             'students' => $students,
@@ -807,8 +825,8 @@ class GradesManageController extends BaseController
                 ->get()->getResultArray();
 
             foreach ($subjects as $subject) {
-                // Filter by religion
-                if (!empty($subject['religion']) && $subject['religion'] !== $student['religion']) {
+                // Filter by religion (toleran terhadap perbedaan ejaan & deteksi nama mapel)
+                if (!student_matches_religion($student['religion'] ?? null, subject_target_religion($subject))) {
                     continue;
                 }
 
@@ -1552,8 +1570,8 @@ class GradesManageController extends BaseController
             foreach ($subjects as $subj) {
                 $subjId = $subj['id'];
 
-                // Filter by religion
-                if (!empty($subj['religion']) && $subj['religion'] !== $student['religion']) {
+                // Filter by religion (toleran terhadap perbedaan ejaan & deteksi nama mapel)
+                if (!student_matches_religion($student['religion'] ?? null, subject_target_religion($subj))) {
                     $scores[$sid][$subjId] = null;
                     continue;
                 }

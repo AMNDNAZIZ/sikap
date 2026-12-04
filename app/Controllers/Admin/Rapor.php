@@ -301,14 +301,8 @@ class Rapor extends BaseController
                 $subjectId = (int) $subj['id'];
 
                 // Filter mapel agama: tampilkan hanya yang sesuai agama siswa.
-                // Jika mapel punya kolom religion terisi (mis. 'Islam', 'Kristen'), 
-                // bandingkan dengan religion siswa. Tidak cocok → skip (fallback: hilang dari rapor).
-                $subjReligion = $subj['religion'] ?? '';
-                if ($subjReligion !== '' && $subjReligion !== null) {
-                    $stuReligion = $stu['religion'] ?? '';
-                    if (strcasecmp(trim($subjReligion), trim($stuReligion)) !== 0) {
-                        continue; // Agama tidak cocok → lewati mapel ini untuk siswa ini
-                    }
+                if (!student_matches_religion($stu['religion'] ?? null, subject_target_religion($subj))) {
+                    continue; // Agama tidak cocok → lewati mapel ini untuk siswa ini
                 }
 
                 // Nilai Materi = rata-rata seluruh nilai formatif (material_scores) siswa
@@ -536,12 +530,8 @@ class Rapor extends BaseController
             $rows = [];
             foreach ($subjects as $subj) {
                 $subjectId = (int) $subj['id'];
-                $subjReligion = $subj['religion'] ?? '';
-                if ($subjReligion !== '' && $subjReligion !== null) {
-                    $stuReligion = $stu['religion'] ?? '';
-                    if (strcasecmp(trim($subjReligion), trim($stuReligion)) !== 0) {
-                        continue; 
-                    }
+                if (!student_matches_religion($stu['religion'] ?? null, subject_target_religion($subj))) {
+                    continue;
                 }
                 
                 // Ambil rata2 formatif dan sumatif sbg nilai akhir

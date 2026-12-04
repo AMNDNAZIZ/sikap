@@ -111,8 +111,10 @@ class Grades extends BaseController
         // Filter subjects based on student's religion
         $subjects = [];
         foreach ($subjectsRaw as $subject) {
-            // If subject has a religion specified, only show if it matches student's religion
-            if (!empty($subject['religion']) && $subject['religion'] !== $student['religion']) {
+            if (!student_matches_religion($student['religion'] ?? null, subject_target_religion([
+                'name'     => $subject['subject_name'] ?? '',
+                'religion' => $subject['religion'] ?? '',
+            ]))) {
                 continue;
             }
             $subjects[] = $subject;

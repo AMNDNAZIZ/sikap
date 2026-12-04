@@ -133,21 +133,8 @@ class Assessment extends BaseController
 
         $isMultiGuru = $guruCount > 1;
 
-        // Ambil student_id di kelas ini untuk filter ms agar akurat per kelas
-        $classStudentSub = $this->db->table('students')
-            ->distinct()->select('students.id')
-            ->join('student_records sr', 'sr.student_id = students.id AND sr.status = "aktif"', 'left')
-            ->groupStart()
-                ->where('sr.class_id', $classId)
-                ->orWhere('students.class_id', $classId)
-            ->groupEnd();
-        if (!empty($activeYear['id'])) {
-            $classStudentSub->groupStart()
-                ->where('sr.academic_year_id', $activeYear['id'])
-                ->orWhere('sr.academic_year_id IS NULL')
-            ->groupEnd();
-        }
-        $classStudentIds = array_column($classStudentSub->get()->getResultArray(), 'id');
+        // Ambil student_id di kelas ini (dengan filter agama jika mapel terkait agama)
+        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id'] ?? null, $subject);
 
         $atpBuilder = $this->db->table('alur_tujuan_pembelajaran atp')
             ->select('atp.id, atp.lingkup_materi as title, atp.semester,
@@ -204,9 +191,9 @@ class Assessment extends BaseController
         }
 
         // --- DETEKSI FILTER AGAMA ---
-        // Gunakan kolom subjects.religion langsung (lebih andal dari parsing nama)
-        $subjectInfo   = $this->db->table('subjects')->where('id', $subjectId)->get()->getRowArray();
-        $religionFilter = !empty($subjectInfo['religion']) ? $subjectInfo['religion'] : null;
+        $subjectInfo    = $this->db->table('subjects')->where('id', $subjectId)->get()->getRowArray();
+        $targetReligion = subject_target_religion($subjectInfo ?: []);
+        $religionFilter = $targetReligion !== '' ? ucfirst($targetReligion) : null;
         // ----------------------------
 
         $students     = [];
@@ -261,11 +248,10 @@ class Assessment extends BaseController
                         AND score IS NOT NULL
                     )");
 
-                if ($religionFilter) {
-                    $q->where('students.religion', $religionFilter);
-                }
-
-                $students = $q->orderBy('students.name', 'ASC')->findAll();
+                $students = filter_students_by_subject_religion(
+                    $q->orderBy('students.name', 'ASC')->findAll(),
+                    $subjectInfo ?: []
+                );
 
                 // Status metode
                 $rows = $this->db->table('material_scores')
@@ -288,11 +274,10 @@ class Assessment extends BaseController
                     ->where('sr.academic_year_id', $activeYear['id'])
                     ->where('sr.status', 'aktif');
 
-                if ($religionFilter) {
-                    $q->where('students.religion', $religionFilter);
-                }
-
-                $students = $q->orderBy('students.name', 'ASC')->findAll();
+                $students = filter_students_by_subject_religion(
+                    $q->orderBy('students.name', 'ASC')->findAll(),
+                    $subjectInfo ?: []
+                );
             }
 
         } elseif ($type === 'sumatif') {
@@ -315,11 +300,10 @@ class Assessment extends BaseController
                           AND score IS NOT NULL
                     )");
 
-                if ($religionFilter) {
-                    $q->where('students.religion', $religionFilter);
-                }
-
-                $students = $q->orderBy('students.name', 'ASC')->findAll();
+                $students = filter_students_by_subject_religion(
+                    $q->orderBy('students.name', 'ASC')->findAll(),
+                    $subjectInfo ?: []
+                );
             } else {
                 $q = $this->studentModel
                     ->select('students.*')
@@ -328,11 +312,10 @@ class Assessment extends BaseController
                     ->where('sr.academic_year_id', $activeYear['id'])
                     ->where('sr.status', 'aktif');
 
-                if ($religionFilter) {
-                    $q->where('students.religion', $religionFilter);
-                }
-
-                $students = $q->orderBy('students.name', 'ASC')->findAll();
+                $students = filter_students_by_subject_religion(
+                    $q->orderBy('students.name', 'ASC')->findAll(),
+                    $subjectInfo ?: []
+                );
             }
 
         } elseif ($type === 'final') {
@@ -353,11 +336,10 @@ class Assessment extends BaseController
                           AND score IS NOT NULL
                     )");
 
-                if ($religionFilter) {
-                    $q->where('students.religion', $religionFilter);
-                }
-
-                $students = $q->orderBy('students.name', 'ASC')->findAll();
+                $students = filter_students_by_subject_religion(
+                    $q->orderBy('students.name', 'ASC')->findAll(),
+                    $subjectInfo ?: []
+                );
             } else {
                 $q = $this->studentModel
                     ->select('students.*')
@@ -366,11 +348,10 @@ class Assessment extends BaseController
                     ->where('sr.academic_year_id', $activeYear['id'])
                     ->where('sr.status', 'aktif');
 
-                if ($religionFilter) {
-                    $q->where('students.religion', $religionFilter);
-                }
-
-                $students = $q->orderBy('students.name', 'ASC')->findAll();
+                $students = filter_students_by_subject_religion(
+                    $q->orderBy('students.name', 'ASC')->findAll(),
+                    $subjectInfo ?: []
+                );
             }
 
         } elseif ($type === 'pts') {
@@ -392,11 +373,10 @@ class Assessment extends BaseController
                           AND score IS NOT NULL
                     )");
 
-                if ($religionFilter) {
-                    $q->where('students.religion', $religionFilter);
-                }
-
-                $students = $q->orderBy('students.name', 'ASC')->findAll();
+                $students = filter_students_by_subject_religion(
+                    $q->orderBy('students.name', 'ASC')->findAll(),
+                    $subjectInfo ?: []
+                );
             } else {
                 // Tanpa semester terpilih → jangan tampilkan tabel input
                 $students = [];
@@ -473,9 +453,6 @@ class Assessment extends BaseController
                 return redirect()->back()->with('error', 'Lingkup Materi (ATP) tidak ditemukan.');
             }
 
-            // Filter agama dari kolom subjects.religion
-            $religionFilter = !empty($material['subject_religion']) ? $material['subject_religion'] : null;
-
             // Ambil class_id dari query string (atau fallback dari ATP material)
             $class_id = $this->request->getGet('class_id');
             if (empty($class_id)) {
@@ -488,30 +465,10 @@ class Assessment extends BaseController
             }
 
             // Ambil student IDs untuk kelas yang dipilih (dengan filter agama jika mapel agama)
-            $classStudentIds = [];
-            if (!empty($class_id)) {
-                $studentQuery = $db->table('students')
-                    ->distinct()
-                    ->select('students.id')
-                    ->join('student_records sr', 'sr.student_id = students.id AND sr.status = "aktif"', 'left')
-                    ->groupStart()
-                        ->where('sr.class_id', $class_id)
-                        ->orWhere('students.class_id', $class_id)
-                    ->groupEnd();
-
-                if (!empty($activeYear['id'])) {
-                    $studentQuery->groupStart()
-                        ->where('sr.academic_year_id', $activeYear['id'])
-                        ->orWhere('sr.academic_year_id IS NULL')
-                    ->groupEnd();
-                }
-
-                if ($religionFilter) {
-                    $studentQuery->where('students.religion', $religionFilter);
-                }
-
-                $classStudentIds = array_column($studentQuery->get()->getResultArray(), 'id');
-            }
+            $classStudentIds = $this->getClassStudentIds($class_id, $activeYear['id'] ?? null, [
+                'name'     => $material['subject'] ?? '',
+                'religion' => $material['subject_religion'] ?? '',
+            ]);
 
             // Ambil metode yang tersedia
             $typesQuery = $db->table('material_scores')
@@ -586,7 +543,6 @@ class Assessment extends BaseController
             $method = $p3 ?? null;
 
             $subject = $db->table('subjects')->where('id', $id)->get()->getRowArray();
-            $religionFilter = !empty($subject['religion']) ? $subject['religion'] : null;
 
             $class_id = $this->request->getGet('class_id');
             if (empty($class_id)) {
@@ -604,30 +560,7 @@ class Assessment extends BaseController
                 $currentClass = $db->table('classes')->where('id', $class_id)->get()->getRowArray();
             }
 
-            $classStudentIds = [];
-            if (!empty($class_id)) {
-                $studentQuery = $db->table('students')
-                    ->distinct()
-                    ->select('students.id')
-                    ->join('student_records sr', 'sr.student_id = students.id AND sr.status = "aktif"', 'left')
-                    ->groupStart()
-                        ->where('sr.class_id', $class_id)
-                        ->orWhere('students.class_id', $class_id)
-                    ->groupEnd();
-
-                if (!empty($activeYear['id'])) {
-                    $studentQuery->groupStart()
-                        ->where('sr.academic_year_id', $activeYear['id'])
-                        ->orWhere('sr.academic_year_id IS NULL')
-                    ->groupEnd();
-                }
-
-                if ($religionFilter) {
-                    $studentQuery->where('students.religion', $religionFilter);
-                }
-
-                $classStudentIds = array_column($studentQuery->get()->getResultArray(), 'id');
-            }
+            $classStudentIds = $this->getClassStudentIds($class_id, $activeYear['id'] ?? null, $subject ?: null);
 
             $typesQuery = $db->table('summative_scores')
                 ->select('type')
@@ -698,8 +631,6 @@ class Assessment extends BaseController
                 return redirect()->back()->with('error', 'Mata pelajaran tidak ditemukan.');
             }
 
-            $religionFilter = !empty($subject['religion']) ? $subject['religion'] : null;
-
             $classId = $this->request->getGet('class_id');
             if (empty($classId)) {
                 $assignment = $db->table('teaching_assignments ta')
@@ -716,30 +647,7 @@ class Assessment extends BaseController
                 $currentClass = $db->table('classes')->where('id', $classId)->get()->getRowArray();
             }
 
-            $classStudentIds = [];
-            if (!empty($classId)) {
-                $studentQuery = $db->table('students')
-                    ->distinct()
-                    ->select('students.id')
-                    ->join('student_records sr', 'sr.student_id = students.id AND sr.status = "aktif"', 'left')
-                    ->groupStart()
-                        ->where('sr.class_id', $classId)
-                        ->orWhere('students.class_id', $classId)
-                    ->groupEnd();
-
-                if (!empty($activeYear['id'])) {
-                    $studentQuery->groupStart()
-                        ->where('sr.academic_year_id', $activeYear['id'])
-                        ->orWhere('sr.academic_year_id IS NULL')
-                    ->groupEnd();
-                }
-
-                if ($religionFilter) {
-                    $studentQuery->where('students.religion', $religionFilter);
-                }
-
-                $classStudentIds = array_column($studentQuery->get()->getResultArray(), 'id');
-            }
+            $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id'] ?? null, $subject);
 
             $builder = $db->table('final_exam_scores fs')
                 ->select('fs.id, fs.student_id, fs.subject_id, fs.year_id, fs.score, fs.created_at, fs.updated_at, students.name as student_name')
@@ -780,8 +688,6 @@ class Assessment extends BaseController
                 return redirect()->back()->with('error', 'Mata pelajaran tidak ditemukan.');
             }
 
-            $religionFilter = !empty($subject['religion']) ? $subject['religion'] : null;
-
             $class_id = $this->request->getGet('class_id');
             if (empty($class_id)) {
                 $ta = $db->table('teaching_assignments')
@@ -798,28 +704,7 @@ class Assessment extends BaseController
                 $currentClass = $db->table('classes')->where('id', $class_id)->get()->getRowArray();
             }
 
-            $classStudentIds = [];
-            if (!empty($class_id)) {
-                $studentQuery = $db->table('students')
-                    ->distinct()->select('students.id')
-                    ->join('student_records sr', 'sr.student_id = students.id AND sr.status = "aktif"', 'left')
-                    ->groupStart()
-                        ->where('sr.class_id', $class_id)
-                        ->orWhere('students.class_id', $class_id)
-                    ->groupEnd();
-                if (!empty($activeYear['id'])) {
-                    $studentQuery->groupStart()
-                        ->where('sr.academic_year_id', $activeYear['id'])
-                        ->orWhere('sr.academic_year_id IS NULL')
-                    ->groupEnd();
-                }
-
-                if ($religionFilter) {
-                    $studentQuery->where('students.religion', $religionFilter);
-                }
-
-                $classStudentIds = array_column($studentQuery->get()->getResultArray(), 'id');
-            }
+            $classStudentIds = $this->getClassStudentIds($class_id, $activeYear['id'] ?? null, $subject);
 
             $builder = $db->table('pts_scores ps')
                 ->select('ps.id, ps.student_id, ps.subject_id, ps.year_id, ps.semester, ps.score, ps.source, students.name as student_name')
@@ -872,8 +757,8 @@ class Assessment extends BaseController
             return redirect()->back()->with('error', 'Kelas atau Mata Pelajaran tidak ditemukan.');
         }
 
-        // Ambil ID siswa kelas ini agar status nilai terisi spesifik untuk kelas yang dipilih
-        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id']);
+        // Ambil ID siswa kelas ini agar status nilai terisi spesifik untuk kelas & agama mapel yang dipilih
+        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id'], $subject);
 
         // Status terisi per semester (1 & 2)
         $status = [];
@@ -1558,7 +1443,7 @@ class Assessment extends BaseController
             return redirect()->to('admin/assessments')->with('error', 'Kelas atau Mata Pelajaran tidak ditemukan.');
         }
 
-        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id']);
+        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id'], $subject);
 
         // Hitung status nilai per semester dan metode
         $status = [];
@@ -1617,7 +1502,7 @@ class Assessment extends BaseController
 
         $subject = $this->db->table('subjects')->where('id', $subjectId)->get()->getRowArray();
 
-        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id']);
+        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id'], $subject ?: null);
 
         if (!empty($classStudentIds)) {
             $info = $this->db->table('final_exam_scores fs')
@@ -1642,16 +1527,17 @@ class Assessment extends BaseController
     }
 
     /**
-     * Helper untuk mengambil ID seluruh siswa aktif di suatu kelas pada tahun ajaran tertentu.
+     * Helper untuk mengambil ID seluruh siswa aktif di suatu kelas pada tahun ajaran tertentu,
+     * dengan filter opsional berdasarkan agama mata pelajaran.
      */
-    private function getClassStudentIds($classId, $academicYearId = null): array
+    private function getClassStudentIds($classId, $academicYearId = null, ?array $subject = null): array
     {
         if (empty($classId)) {
             return [];
         }
 
         $studentQuery = $this->db->table('students')
-            ->distinct()->select('students.id')
+            ->distinct()->select('students.id, students.religion')
             ->join('student_records sr', 'sr.student_id = students.id AND sr.status = "aktif"', 'left')
             ->groupStart()
                 ->where('sr.class_id', $classId)
@@ -1665,11 +1551,218 @@ class Assessment extends BaseController
             ->groupEnd();
         }
 
-        return array_column($studentQuery->get()->getResultArray(), 'id');
+        $students = $studentQuery->get()->getResultArray();
+        if ($subject !== null) {
+            $students = filter_students_by_subject_religion($students, $subject);
+        }
+
+        return array_column($students, 'id');
     }
 
+    /**
+     * Tentukan aksi penggabungan/pemindahan satu baris nilai sumatif agar tidak terjadi duplikasi.
+     *
+     * @param float|null $sourceScore
+     * @param array|null $targetRow
+     * @param string     $conflictPolicy keep_higher|overwrite|skip
+     * @return array
+     */
+    public static function resolveSumatifConflictAction(?float $sourceScore, ?array $targetRow, string $conflictPolicy = 'keep_higher'): array
+    {
+        if ($sourceScore === null) {
+            return ['action' => 'delete_source_only'];
+        }
 
+        if ($targetRow === null) {
+            return ['action' => 'retype_source'];
+        }
 
+        $targetScore = ($targetRow['score'] !== null && $targetRow['score'] !== '')
+            ? (float) $targetRow['score']
+            : null;
 
+        if ($targetScore === null) {
+            return ['action' => 'merge_into_target', 'score' => $sourceScore];
+        }
+
+        if ($conflictPolicy === 'skip') {
+            return ['action' => 'skip'];
+        }
+
+        if ($conflictPolicy === 'overwrite') {
+            return ['action' => 'merge_into_target', 'score' => $sourceScore];
+        }
+
+        return ['action' => 'merge_into_target', 'score' => max($sourceScore, $targetScore)];
+    }
+
+    /**
+     * Pindahkan metode nilai sumatif ('penugasan' <-> 'tulis') secara aman (anti-duplikat & berbasis transaksi).
+     */
+    public function moveSumatifMethod(int $subjectId, int $semester)
+    {
+        helper('cbt');
+
+        $ctx = get_cbt_user_context();
+        if (!in_array($ctx['role_id'], [1, 2, 3], true)) {
+            return redirect()->to('/dashboard')->with('error', 'Anda tidak memiliki akses.');
+        }
+
+        if ($subjectId <= 0 || !in_array($semester, [1, 2], true)) {
+            return redirect()->back()->with('error', 'Parameter mata pelajaran atau semester tidak valid.');
+        }
+
+        $activeYear = $this->academicYearModel->getActiveYear();
+        if (!$activeYear) {
+            return redirect()->back()->with('error', 'Tahun ajaran aktif tidak ditemukan.');
+        }
+
+        $subject = $this->db->table('subjects')->where('id', $subjectId)->get()->getRowArray();
+        if (!$subject) {
+            return redirect()->back()->with('error', 'Mata pelajaran tidak ditemukan.');
+        }
+
+        $classId        = (int) $this->request->getPost('class_id');
+        $targetMethod   = strtolower(trim((string) $this->request->getPost('target_method')));
+        $sourceMethod   = strtolower(trim((string) $this->request->getPost('source_method')));
+        $conflictPolicy = strtolower(trim((string) ($this->request->getPost('conflict_policy') ?: 'keep_higher')));
+        $rawIds         = $this->request->getPost('ids');
+
+        if (!in_array($targetMethod, ['tulis', 'penugasan'], true)) {
+            return redirect()->back()->with('error', 'Metode tujuan tidak valid.');
+        }
+        if ($sourceMethod !== '' && $sourceMethod === $targetMethod) {
+            return redirect()->back()->with('error', 'Metode asal dan tujuan tidak boleh sama.');
+        }
+        if (!in_array($conflictPolicy, ['keep_higher', 'overwrite', 'skip'], true)) {
+            $conflictPolicy = 'keep_higher';
+        }
+
+        if ($classId <= 0) {
+            return redirect()->back()->with('error', 'Kelas tidak ditemukan.');
+        }
+
+        // Validasi IDOR untuk Guru: pastikan guru mengampu kelas & mapel di tahun ajaran aktif
+        if ($ctx['is_teacher']) {
+            if (empty($ctx['teacher_id'])) {
+                return redirect()->back()->with('error', 'Profil guru tidak ditemukan.');
+            }
+            $hasAccess = $this->db->table('teaching_assignments')
+                ->where('teacher_id', $ctx['teacher_id'])
+                ->where('class_id', $classId)
+                ->where('subject_id', $subjectId)
+                ->where('academic_year_id', $activeYear['id'])
+                ->countAllResults();
+            if ($hasAccess <= 0) {
+                return redirect()->back()->with('error', 'Anda tidak memiliki akses untuk mengubah nilai kelas/mapel ini.');
+            }
+        }
+
+        $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id'], $subject);
+        if (empty($classStudentIds)) {
+            return redirect()->back()->with('error', 'Tidak ada siswa aktif yang sesuai di kelas ini.');
+        }
+
+        $sourceBuilder = $this->db->table('summative_scores')
+            ->where('subject_id', $subjectId)
+            ->where('year_id', $activeYear['id'])
+            ->where('semester', $semester)
+            ->whereIn('student_id', $classStudentIds)
+            ->where('type !=', $targetMethod);
+
+        if (in_array($sourceMethod, ['tulis', 'penugasan'], true)) {
+            $sourceBuilder->where('type', $sourceMethod);
+        }
+
+        if (is_array($rawIds) && !empty($rawIds)) {
+            $selectedIds = array_values(array_filter(array_map('intval', $rawIds)));
+            if (empty($selectedIds)) {
+                return redirect()->back()->with('error', 'Tidak ada nilai valid yang dipilih.');
+            }
+            $sourceBuilder->whereIn('id', $selectedIds);
+        }
+
+        $sourceRows = $sourceBuilder->get()->getResultArray();
+        if (empty($sourceRows)) {
+            return redirect()->back()->with('info', 'Tidak ada nilai sumatif yang perlu dipindahkan ke ' . ucfirst($targetMethod) . '.');
+        }
+
+        $sourceStudentIds = array_values(array_unique(array_column($sourceRows, 'student_id')));
+        $existingTargetsRaw = $this->db->table('summative_scores')
+            ->where('subject_id', $subjectId)
+            ->where('year_id', $activeYear['id'])
+            ->where('semester', $semester)
+            ->where('type', $targetMethod)
+            ->whereIn('student_id', $sourceStudentIds)
+            ->get()->getResultArray();
+
+        $existingTargetMap = [];
+        foreach ($existingTargetsRaw as $tr) {
+            $existingTargetMap[(int) $tr['student_id']] = $tr;
+        }
+
+        $moved   = 0;
+        $merged  = 0;
+        $skipped = 0;
+        $cleaned = 0;
+
+        $hasUpdatedAt = $this->db->fieldExists('updated_at', 'summative_scores');
+
+        $this->db->transStart();
+
+        foreach ($sourceRows as $src) {
+            $sid         = (int) $src['student_id'];
+            $sourceScore = ($src['score'] !== null && $src['score'] !== '') ? (float) $src['score'] : null;
+            $targetRow   = $existingTargetMap[$sid] ?? null;
+
+            $decision = self::resolveSumatifConflictAction($sourceScore, $targetRow, $conflictPolicy);
+
+            if ($decision['action'] === 'delete_source_only') {
+                $this->db->table('summative_scores')->where('id', $src['id'])->delete();
+                $cleaned++;
+            } elseif ($decision['action'] === 'retype_source') {
+                $upd = ['type' => $targetMethod];
+                if ($hasUpdatedAt) {
+                    $upd['updated_at'] = date('Y-m-d H:i:s');
+                }
+                $this->db->table('summative_scores')->where('id', $src['id'])->update($upd);
+                // Catat ke map agar bila ada duplikat sumber di DB, baris berikutnya ikut merge
+                $existingTargetMap[$sid] = [
+                    'id'    => $src['id'],
+                    'score' => $sourceScore,
+                ];
+                $moved++;
+            } elseif ($decision['action'] === 'merge_into_target') {
+                $upd = ['score' => $decision['score']];
+                if ($hasUpdatedAt) {
+                    $upd['updated_at'] = date('Y-m-d H:i:s');
+                }
+                $this->db->table('summative_scores')->where('id', $targetRow['id'])->update($upd);
+                $this->db->table('summative_scores')->where('id', $src['id'])->delete();
+                $existingTargetMap[$sid]['score'] = $decision['score'];
+                $merged++;
+            } else {
+                $skipped++;
+            }
+        }
+
+        $this->db->transComplete();
+
+        if ($this->db->transStatus() === false) {
+            return redirect()->back()->with('error', 'Gagal memindahkan metode nilai sumatif.');
+        }
+
+        $parts = [];
+        if ($moved > 0)   $parts[] = "{$moved} dipindahkan";
+        if ($merged > 0)  $parts[] = "{$merged} digabungkan";
+        if ($skipped > 0) $parts[] = "{$skipped} dilewati";
+        if ($cleaned > 0) $parts[] = "{$cleaned} baris kosong dibersihkan";
+
+        $summary = !empty($parts) ? implode(', ', $parts) : 'tidak ada perubahan';
+        $targetUrl = "admin/assessments/viewScores/sumatif/{$subjectId}/{$semester}/{$targetMethod}?class_id={$classId}";
+
+        return redirect()->to($targetUrl)
+            ->with('success', 'Pemindahan metode ke ' . ucfirst($targetMethod) . " selesai ({$summary}).");
+    }
 
 }

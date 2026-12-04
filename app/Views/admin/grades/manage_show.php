@@ -18,7 +18,11 @@
   </tr>
   <tr>
     <td>Mata Pelajaran</td>
-    <td>: <?= esc($subject['name']) ?></td>
+    <td>: <?= esc($subject['name']) ?>
+      <?php if (!empty($targetReligion)): ?>
+        <span class="badge bg-info-subtle text-info-emphasis ms-1">Khusus Agama <?= esc(ucfirst($targetReligion)) ?></span>
+      <?php endif; ?>
+    </td>
   </tr>
 </table>
 
@@ -106,6 +110,25 @@
     </thead>
 
     <tbody>
+      <?php if (empty($students)): ?>
+        <?php
+          $emptyColspan = 2
+            + ($totalFormCols > 0 ? $totalFormCols + 1 : 0)
+            + ($totalSumCols > 0 ? $totalSumCols + 1 : 0)
+            + 1
+            + ($semester == 2 && $hasFinal ? 1 : 0)
+            + 1;
+        ?>
+        <tr>
+          <td colspan="<?= $emptyColspan ?>" class="text-center text-muted py-4">
+            <?php if (!empty($targetReligion)): ?>
+              Tidak ada siswa beragama <strong><?= esc(ucfirst($targetReligion)) ?></strong> di kelas ini pada tahun ajaran terpilih.
+            <?php else: ?>
+              Belum ada data siswa di kelas ini pada tahun ajaran terpilih.
+            <?php endif; ?>
+          </td>
+        </tr>
+      <?php endif; ?>
       <?php foreach ($students as $i => $stu): ?>
         <?php $sid = $stu['id']; ?>
         <tr>

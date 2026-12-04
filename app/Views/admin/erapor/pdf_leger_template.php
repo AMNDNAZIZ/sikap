@@ -153,6 +153,9 @@
         <?php 
           $studentScores = [];
           foreach ($subjects as $sub) {
+              if (!student_matches_religion($st['religion'] ?? null, subject_target_religion($sub))) {
+                  continue;
+              }
               $v = $scores[$st['id']][$sub['id']] ?? null;
               if ($v !== null && $v !== '') {
                   $studentScores[] = (float) $v;

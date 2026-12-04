@@ -52,7 +52,7 @@
   </tr>
   <tr>
     <td>Mata Pelajaran</td>
-    <td>: <?= esc($subject['name']) ?></td>
+    <td>: <?= esc($subject['name']) ?><?= !empty($targetReligion) ? ' (Khusus Agama ' . esc(ucfirst($targetReligion)) . ')' : '' ?></td>
   </tr>
 </table>
 
@@ -106,6 +106,20 @@
   </thead>
 
   <tbody>
+    <?php if (empty($students)): ?>
+      <?php
+        $emptyColspan = 2
+          + ($totalFormCols > 0 ? $totalFormCols + 1 : 0)
+          + ($totalSumCols > 0 ? $totalSumCols + 1 : 0)
+          + 1
+          + ($semester == 2 && $hasFinal ? 1 : 0);
+      ?>
+      <tr>
+        <td colspan="<?= $emptyColspan ?>" style="text-align:center; padding:12px;">
+          <?= !empty($targetReligion) ? 'Tidak ada siswa beragama ' . esc(ucfirst($targetReligion)) . ' di kelas ini.' : 'Belum ada data siswa di kelas ini.' ?>
+        </td>
+      </tr>
+    <?php endif; ?>
     <?php foreach ($students as $i => $stu): ?>
       <?php $sid = $stu['id']; ?>
       <tr>

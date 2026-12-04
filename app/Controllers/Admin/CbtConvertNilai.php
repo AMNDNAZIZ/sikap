@@ -288,8 +288,11 @@ class CbtConvertNilai extends BaseController
         };
         $normSumatif = function (?string $m): string {
             $m = strtolower(trim((string) $m));
-            // STS/tengah → tulis; SAS/akhir/penugasan → penugasan (default tulis)
-            if (in_array($m, ['penugasan', 'sas', 'akhir'], true)) return 'penugasan';
+            // Nilai ujian CBT secara default disimpan ke metode 'tulis'.
+            // Hanya pilihan eksplisit 'penugasan'/'tugas' yang dipetakan ke 'penugasan'.
+            if (in_array($m, ['penugasan', 'tugas'], true)) {
+                return 'penugasan';
+            }
             return 'tulis';
         };
 

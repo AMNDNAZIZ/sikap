@@ -382,7 +382,7 @@ if (!function_exists('cbt_detect_subject_religion')) {
         $name = strtolower(trim((string)$subjectName));
         if ($name === '') return '';
 
-        if (preg_match('/\b(islam|pai)/i', $name) || strpos($name, 'agama islam') !== false) {
+        if (preg_match('/\b(islam|pai\b)/i', $name) || strpos($name, 'agama islam') !== false) {
             return 'islam';
         }
         if (preg_match('/\b(kristen|protestan|pak\b|pakdb)/i', $name) || strpos($name, 'agama kristen') !== false) {
@@ -401,6 +401,73 @@ if (!function_exists('cbt_detect_subject_religion')) {
             return 'konghucu';
         }
         return '';
+    }
+}
+
+if (!function_exists('subject_target_religion')) {
+    /**
+     * Tentukan target agama yang dinormalisasi dari data mata pelajaran.
+     * Memprioritaskan kolom subjects.religion, dengan fallback deteksi nama mapel.
+     *
+     * @param array $subject
+     * @return string Nilai agama ternormalisasi (mis. 'islam', 'kristen', 'katolik', ...) atau '' jika mapel umum
+     */
+    function subject_target_religion(array $subject): string
+    {
+        $rawRel = trim((string) ($subject['religion'] ?? $subject['subject_religion'] ?? ''));
+        if ($rawRel !== '' && !in_array(strtolower($rawRel), ['umum', 'semua', '-'], true)) {
+            $norm = cbt_normalize_religion($rawRel);
+            if ($norm !== '') {
+                return $norm;
+            }
+        }
+
+        $subjName = trim((string) ($subject['name'] ?? $subject['subject_name'] ?? ''));
+        if ($subjName !== '') {
+            return cbt_detect_subject_religion($subjName);
+        }
+
+        return '';
+    }
+}
+
+if (!function_exists('student_matches_religion')) {
+    /**
+     * Cek apakah agama siswa cocok dengan target agama mata pelajaran.
+     *
+     * @param string|null $studentReligion
+     * @param string      $targetReligion
+     * @return bool
+     */
+    function student_matches_religion(?string $studentReligion, string $targetReligion): bool
+    {
+        if ($targetReligion === '') {
+            return true;
+        }
+
+        return cbt_normalize_religion($studentReligion) === $targetReligion;
+    }
+}
+
+if (!function_exists('filter_students_by_subject_religion')) {
+    /**
+     * Saring daftar siswa berdasarkan target agama mata pelajaran.
+     * Mengembalikan array berindeks ulang (0, 1, 2, ...).
+     *
+     * @param array $students
+     * @param array $subject
+     * @return array
+     */
+    function filter_students_by_subject_religion(array $students, array $subject): array
+    {
+        $targetReligion = subject_target_religion($subject);
+        if ($targetReligion === '') {
+            return array_values($students);
+        }
+
+        return array_values(array_filter($students, static function ($stu) use ($targetReligion) {
+            return student_matches_religion($stu['religion'] ?? null, $targetReligion);
+        }));
     }
 }
 
@@ -436,5 +503,72 @@ if (!function_exists('cbt_get_test_target_religion')) {
         }
 
         return '';
+    }
+}
+
+if (!function_exists('subject_target_religion')) {
+    /**
+     * Tentukan target agama yang dinormalisasi dari data mata pelajaran.
+     * Memprioritaskan kolom subjects.religion, dengan fallback deteksi nama mapel.
+     *
+     * @param array $subject
+     * @return string Nilai agama ternormalisasi (mis. 'islam', 'kristen', 'katolik', ...) atau '' jika mapel umum
+     */
+    function subject_target_religion(array $subject): string
+    {
+        $rawRel = trim((string) ($subject['religion'] ?? $subject['subject_religion'] ?? ''));
+        if ($rawRel !== '' && !in_array(strtolower($rawRel), ['umum', 'semua', '-'], true)) {
+            $norm = cbt_normalize_religion($rawRel);
+            if ($norm !== '') {
+                return $norm;
+            }
+        }
+
+        $subjName = trim((string) ($subject['name'] ?? $subject['subject_name'] ?? ''));
+        if ($subjName !== '') {
+            return cbt_detect_subject_religion($subjName);
+        }
+
+        return '';
+    }
+}
+
+if (!function_exists('student_matches_religion')) {
+    /**
+     * Cek apakah agama siswa cocok dengan target agama mata pelajaran.
+     *
+     * @param string|null $studentReligion
+     * @param string      $targetReligion
+     * @return bool
+     */
+    function student_matches_religion(?string $studentReligion, string $targetReligion): bool
+    {
+        if ($targetReligion === '') {
+            return true;
+        }
+
+        return cbt_normalize_religion($studentReligion) === $targetReligion;
+    }
+}
+
+if (!function_exists('filter_students_by_subject_religion')) {
+    /**
+     * Saring daftar siswa berdasarkan target agama mata pelajaran.
+     * Mengembalikan array berindeks ulang (0, 1, 2, ...).
+     *
+     * @param array $students
+     * @param array $subject
+     * @return array
+     */
+    function filter_students_by_subject_religion(array $students, array $subject): array
+    {
+        $targetReligion = subject_target_religion($subject);
+        if ($targetReligion === '') {
+            return array_values($students);
+        }
+
+        return array_values(array_filter($students, static function ($stu) use ($targetReligion) {
+            return student_matches_religion($stu['religion'] ?? null, $targetReligion);
+        }));
     }
 }

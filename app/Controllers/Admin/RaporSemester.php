@@ -583,12 +583,8 @@ class RaporSemester extends BaseController
             foreach ($subjects as $subj) {
                 $subjectId = (int) $subj['id'];
 
-                $subjReligion = $subj['religion'] ?? '';
-                if ($subjReligion !== '' && $subjReligion !== null) {
-                    $stuReligion = $stu['religion'] ?? '';
-                    if (strcasecmp(trim($subjReligion), trim($stuReligion)) !== 0) {
-                        continue;
-                    }
+                if (!student_matches_religion($stu['religion'] ?? null, subject_target_religion($subj))) {
+                    continue;
                 }
 
                 $gradeRow = $this->db->table('grades')

@@ -595,6 +595,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->post('assessments/deleteBatch/sumatif/(:num)/(:num)/(:segment)', 'Assessment::deleteBatch/sumatif/$1/$2/$3', $auth123);
     $routes->post('assessments/deleteBatch/final/(:num)/(:num)', 'Assessment::deleteBatch/final/$1/$2', $auth123);
     $routes->post('assessments/deleteBatch/pts/(:num)/(:num)', 'Assessment::deleteBatch/pts/$1/$2', $auth123);
+    $routes->post('assessments/moveSumatifMethod/(:num)/(:num)', 'Assessment::moveSumatifMethod/$1/$2', $auth123);
 
     // ─── Kirim Tugas ───
     $routes->get('tugas', 'Tugas::index', $auth123);

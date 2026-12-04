@@ -206,47 +206,59 @@ class Erapor extends BaseController
             return redirect()->back()->with('error', 'Tidak ada siswa di kelas ini.');
         }
 
+        // Saring siswa berdasarkan agama mata pelajaran (jika mapel terkait agama)
+        $targetReligion = subject_target_religion($subject);
+        $students       = filter_students_by_subject_religion($students, $subject);
+
         $studentIds = array_column($students, 'id');
 
         // ── Hitung nilai acuan (% formatif + sumatif) ──────────────────
         $fWeight = ($year['formatif_weight'] ?? 60) / 100;
         $sWeight = ($year['sumatif_weight']  ?? 40) / 100;
 
-        // Nilai formatif per siswa
-        $fRows = $this->db->table('material_scores ms')
-            ->select('ms.student_id, AVG(ms.score) as avg_score')
-            ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id')
-            ->whereIn('ms.student_id', $studentIds)
-            ->where('atp.subject_id', $subjectId)
-            ->where('atp.semester', $semester)
-            ->where('ms.score IS NOT NULL')
-            ->groupBy('ms.student_id')
-            ->get()->getResultArray();
-        $formatifAvg = array_column($fRows, 'avg_score', 'student_id');
+        $formatifAvg = [];
+        $sumatifAvg  = [];
+        $savedErapor = [];
+        $savedRapor  = [];
+        $savedDesc   = [];
 
-        // Nilai sumatif per siswa
-        $sRows = $this->db->table('summative_scores')
-            ->select('student_id, AVG(score) as avg_score')
-            ->whereIn('student_id', $studentIds)
-            ->where('subject_id', $subjectId)
-            ->where('year_id', $yearId)
-            ->where('semester', $semester)
-            ->groupBy('student_id')
-            ->get()->getResultArray();
-        $sumatifAvg = array_column($sRows, 'avg_score', 'student_id');
+        if (!empty($studentIds)) {
+            // Nilai formatif per siswa
+            $fRows = $this->db->table('material_scores ms')
+                ->select('ms.student_id, AVG(ms.score) as avg_score')
+                ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id')
+                ->whereIn('ms.student_id', $studentIds)
+                ->where('atp.subject_id', $subjectId)
+                ->where('atp.semester', $semester)
+                ->where('ms.score IS NOT NULL')
+                ->groupBy('ms.student_id')
+                ->get()->getResultArray();
+            $formatifAvg = array_column($fRows, 'avg_score', 'student_id');
 
-        // Nilai erapor yang sudah tersimpan
-        $semesterLabel = $semester == 1 ? 'ganjil' : 'genap';
-        $savedRows = $this->db->table('grades')
-            ->select('student_id, erapor_score, report_score, competency_desc')
-            ->whereIn('student_id', $studentIds)
-            ->where('subject_id', $subjectId)
-            ->where('year_id', $yearId)
-            ->where('semester', $semesterLabel)
-            ->get()->getResultArray();
-        $savedErapor  = array_column($savedRows, 'erapor_score', 'student_id');
-        $savedRapor   = array_column($savedRows, 'report_score', 'student_id');
-        $savedDesc    = array_column($savedRows, 'competency_desc', 'student_id');
+            // Nilai sumatif per siswa
+            $sRows = $this->db->table('summative_scores')
+                ->select('student_id, AVG(score) as avg_score')
+                ->whereIn('student_id', $studentIds)
+                ->where('subject_id', $subjectId)
+                ->where('year_id', $yearId)
+                ->where('semester', $semester)
+                ->groupBy('student_id')
+                ->get()->getResultArray();
+            $sumatifAvg = array_column($sRows, 'avg_score', 'student_id');
+
+            // Nilai erapor yang sudah tersimpan
+            $semesterLabel = $semester == 1 ? 'ganjil' : 'genap';
+            $savedRows = $this->db->table('grades')
+                ->select('student_id, erapor_score, report_score, competency_desc')
+                ->whereIn('student_id', $studentIds)
+                ->where('subject_id', $subjectId)
+                ->where('year_id', $yearId)
+                ->where('semester', $semesterLabel)
+                ->get()->getResultArray();
+            $savedErapor  = array_column($savedRows, 'erapor_score', 'student_id');
+            $savedRapor   = array_column($savedRows, 'report_score', 'student_id');
+            $savedDesc    = array_column($savedRows, 'competency_desc', 'student_id');
+        }
 
         // Gabungkan data per siswa
         $data = [];
@@ -374,13 +386,16 @@ class Erapor extends BaseController
         }
 
         // 3. Ambil pilihan TP Maksimal & Minimal per siswa
-        $studentTpRows = $this->db->table('erapor_student_tp')
-            ->where('academic_year_id', $yearId)
-            ->where('class_id', $classId)
-            ->where('subject_id', $subjectId)
-            ->where('semester', (int) $semester)
-            ->whereIn('student_id', $studentIds)
-            ->get()->getResultArray();
+        $studentTpRows = [];
+        if (!empty($studentIds)) {
+            $studentTpRows = $this->db->table('erapor_student_tp')
+                ->where('academic_year_id', $yearId)
+                ->where('class_id', $classId)
+                ->where('subject_id', $subjectId)
+                ->where('semester', (int) $semester)
+                ->whereIn('student_id', $studentIds)
+                ->get()->getResultArray();
+        }
 
         $studentTpMap = [];
         foreach ($studentTpRows as $str) {
@@ -392,6 +407,7 @@ class Erapor extends BaseController
             'title'             => 'Input Nilai Erapor',
             'class'             => $class,
             'subject'           => $subject,
+            'targetReligion'    => $targetReligion,
             'year'              => $year,
             'semester'          => (int) $semester,
             'students'          => $data,
@@ -446,8 +462,26 @@ class Erapor extends BaseController
         $descriptions  = $this->request->getPost('descriptions') ?? [];
         $saved = 0;
 
+        // Validasi agama siswa jika mata pelajaran terkait agama tertentu
+        $subject        = $this->db->table('subjects')->where('id', $subjectId)->get()->getRowArray();
+        $targetReligion = $subject ? subject_target_religion($subject) : '';
+        $studentRelMap  = [];
+        if ($targetReligion !== '') {
+            $postedIds = array_values(array_filter(array_map('intval', array_keys($scores))));
+            if (!empty($postedIds)) {
+                $relRows = $this->db->table('students')
+                    ->select('id, religion')
+                    ->whereIn('id', $postedIds)
+                    ->get()->getResultArray();
+                $studentRelMap = array_column($relRows, 'religion', 'id');
+            }
+        }
+
         foreach ($scores as $studentId => $nilai) {
             $studentId = (int) $studentId;
+            if ($targetReligion !== '' && !student_matches_religion($studentRelMap[$studentId] ?? null, $targetReligion)) {
+                continue;
+            }
             $nilai     = $nilai === '' ? null : round((float) $nilai, 2);
             $desc      = isset($descriptions[$studentId]) ? trim($descriptions[$studentId]) : null;
 
@@ -1759,7 +1793,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         // Fetch students in class for specified academic year (active only)
         $students = $this->db->table('student_records sr')
-            ->select('s.id, s.name, s.nisn, s.nis')
+            ->select('s.id, s.name, s.nisn, s.nis, s.religion')
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.class_id', $classId)
             ->where('sr.academic_year_id', $yearId)
@@ -1770,7 +1804,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         // Only if truly no records at all for this class (no year filter fallback, active only)
         if (empty($students)) {
             $students = $this->db->table('student_records sr')
-                ->select('s.id, s.name, s.nisn, s.nis')
+                ->select('s.id, s.name, s.nisn, s.nis, s.religion')
                 ->join('students s', 's.id = sr.student_id')
                 ->where('sr.class_id', $classId)
                 ->where('sr.status', 'aktif')
@@ -1784,7 +1818,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         // Fetch subjects assigned to this class in teaching_assignments
         $taSubjects = $this->db->table('teaching_assignments ta')
-            ->select('s.id, s.name, s.code')
+            ->select('s.id, s.name, s.code, s.religion')
             ->join('subjects s', 's.id = ta.subject_id')
             ->where('ta.class_id', $classId)
             ->where('ta.academic_year_id', $yearId)
@@ -1794,7 +1828,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         $gradeSubjects = [];
         if (!empty($studentIds)) {
             $gradeSubjects = $this->db->table('grades g')
-                ->select('s.id, s.name, s.code')
+                ->select('s.id, s.name, s.code, s.religion')
                 ->join('subjects s', 's.id = g.subject_id')
                 ->whereIn('g.student_id', $studentIds)
                 ->where('g.year_id', $yearId)
@@ -1811,7 +1845,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         if (empty($subjectMap)) {
             $allSubs = $this->db->table('subjects')
-                ->select('id, name, code')
+                ->select('id, name, code, religion')
                 ->orderBy('name', 'ASC')
                 ->get()->getResultArray();
             foreach ($allSubs as $sub) {
@@ -1821,6 +1855,8 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         $assignedSubjects = array_values($subjectMap);
         usort($assignedSubjects, fn($a, $b) => strcmp($a['name'], $b['name']));
+
+        $studentRelMap = array_column($students, 'religion', 'id');
 
         // Fetch erapor scores from grades
         $scores = [];
@@ -1835,6 +1871,10 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 ->get()->getResultArray();
 
             foreach ($gradeRows as $gr) {
+                $subjInfo = $subjectMap[$gr['subject_id']] ?? [];
+                if (!student_matches_religion($studentRelMap[$gr['student_id']] ?? null, subject_target_religion($subjInfo))) {
+                    continue;
+                }
                 $val = $gr['erapor_score'] ?? $gr['report_score'];
                 $scores[$gr['student_id']][$gr['subject_id']] = $val;
             }
@@ -1947,7 +1987,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         }
 
         $students = $this->db->table('student_records sr')
-            ->select('s.id, s.name, s.nisn, s.nis')
+            ->select('s.id, s.name, s.nisn, s.nis, s.religion')
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.class_id', $classId)
             ->where('sr.academic_year_id', $yearId)
@@ -1957,7 +1997,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         if (empty($students)) {
             $students = $this->db->table('student_records sr')
-                ->select('s.id, s.name, s.nisn, s.nis')
+                ->select('s.id, s.name, s.nisn, s.nis, s.religion')
                 ->join('students s', 's.id = sr.student_id')
                 ->where('sr.class_id', $classId)
                 ->where('sr.status', 'aktif')
@@ -1971,7 +2011,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         // Fetch subjects assigned to this class in teaching_assignments
         $taSubjects = $this->db->table('teaching_assignments ta')
-            ->select('s.id, s.name, s.code')
+            ->select('s.id, s.name, s.code, s.religion')
             ->join('subjects s', 's.id = ta.subject_id')
             ->where('ta.class_id', $classId)
             ->where('ta.academic_year_id', $yearId)
@@ -1981,7 +2021,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         $gradeSubjects = [];
         if (!empty($studentIds)) {
             $gradeSubjects = $this->db->table('grades g')
-                ->select('s.id, s.name, s.code')
+                ->select('s.id, s.name, s.code, s.religion')
                 ->join('subjects s', 's.id = g.subject_id')
                 ->whereIn('g.student_id', $studentIds)
                 ->where('g.year_id', $yearId)
@@ -1998,7 +2038,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         if (empty($subjectMap)) {
             $allSubs = $this->db->table('subjects')
-                ->select('id, name, code')
+                ->select('id, name, code, religion')
                 ->orderBy('name', 'ASC')
                 ->get()->getResultArray();
             foreach ($allSubs as $sub) {
@@ -2008,6 +2048,8 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         $assignedSubjects = array_values($subjectMap);
         usort($assignedSubjects, fn($a, $b) => strcmp($a['name'], $b['name']));
+
+        $studentRelMap = array_column($students, 'religion', 'id');
 
         $scores = [];
         if (!empty($studentIds) && !empty($assignedSubjects)) {
@@ -2021,6 +2063,10 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 ->get()->getResultArray();
 
             foreach ($gradeRows as $gr) {
+                $subjInfo = $subjectMap[$gr['subject_id']] ?? [];
+                if (!student_matches_religion($studentRelMap[$gr['student_id']] ?? null, subject_target_religion($subjInfo))) {
+                    continue;
+                }
                 $val = $gr['erapor_score'] ?? $gr['report_score'];
                 $scores[$gr['student_id']][$gr['subject_id']] = $val;
             }

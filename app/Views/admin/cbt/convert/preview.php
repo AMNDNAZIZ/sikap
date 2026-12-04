@@ -95,7 +95,7 @@
                             <select name="dest_type" id="dest_type" class="form-select" required>
                                 <option value="">-- Pilih Tujuan --</option>
                                 <option value="formatif" <?= (isset($target_dest_type) && $target_dest_type === 'formatif') ? 'selected' : '' ?>>Nilai Formatif (Materi)</option>
-                                <option value="sumatif" <?= (isset($target_dest_type) && $target_dest_type === 'sumatif') ? 'selected' : '' ?>>Nilai Sumatif (STS/SAS)</option>
+                                <option value="sumatif" <?= (isset($target_dest_type) && $target_dest_type === 'sumatif') ? 'selected' : '' ?>>Nilai Sumatif (Tulis / Penugasan)</option>
                                 <option value="final" <?= (isset($target_dest_type) && $target_dest_type === 'final') ? 'selected' : '' ?>>Nilai Akhir (Semester)</option>
                                 <option value="pts" <?= (isset($target_dest_type) && $target_dest_type === 'pts') ? 'selected' : '' ?>>Nilai PTS (Tengah Semester)</option>
                             </select>
@@ -134,11 +134,12 @@
 
                         <!-- Sumatif Only -->
                         <div id="section_sumatif" class="mb-3 d-none">
-                            <label class="form-label">Jenis Sumatif</label>
-                            <select name="sumatif_method" class="form-select">
-                                <option value="STS">Sumatif Tengah Semester (STS)</option>
-                                <option value="SAS">Sumatif Akhir Semester (SAS)</option>
+                            <label class="form-label">Metode Sumatif</label>
+                            <select name="sumatif_method" id="sumatif_method" class="form-select">
+                                <option value="tulis" selected>Tulis (Ujian / Tes)</option>
+                                <option value="penugasan">Penugasan</option>
                             </select>
+                            <div class="form-text">Nilai dari ujian CBT secara default disimpan pada metode <strong>Tulis</strong>. Untuk nilai tengah semester, gunakan tujuan <em>Nilai PTS</em>.</div>
                         </div>
 
                         <hr>
@@ -164,11 +165,13 @@
 </div>
 
 <script>
-    document.getElementById('dest_type').addEventListener('change', function () {
-        const type = this.value;
+    function syncDestTypeSections() {
+        const destSelect = document.getElementById('dest_type');
+        const type = destSelect ? destSelect.value : '';
         const s_sem = document.getElementById('section_semester');
         const s_for = document.getElementById('section_formatif');
         const s_sum = document.getElementById('section_sumatif');
+        const sumMethodSelect = document.getElementById('sumatif_method');
 
         s_sem.classList.add('d-none');
         s_for.classList.add('d-none');
@@ -179,13 +182,19 @@
         } else if (type === 'sumatif') {
             s_sem.classList.remove('d-none');
             s_sum.classList.remove('d-none');
+            if (sumMethodSelect && !sumMethodSelect.value) {
+                sumMethodSelect.value = 'tulis';
+            }
         } else if (type === 'final') {
             s_sem.classList.remove('d-none');
         } else if (type === 'pts') {
             // PTS butuh semester
             s_sem.classList.remove('d-none');
         }
-    });
+    }
+
+    document.getElementById('dest_type').addEventListener('change', syncDestTypeSections);
+    document.addEventListener('DOMContentLoaded', syncDestTypeSections);
 </script>
 
 <?= $this->endSection() ?>

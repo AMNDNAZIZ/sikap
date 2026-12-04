@@ -173,7 +173,12 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
             <span id="selectedCount">0</span> dipilih
           </span>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <?php if ($type === 'sumatif'): ?>
+            <button type="button" id="btnMoveSelected" class="btn btn-sm btn-outline-primary d-none" onclick="openMoveSumatifModal('selected')">
+              ⇄ Pindah Terpilih<?= $selected_method === 'penugasan' ? ' ke Tulis' : ($selected_method === 'tulis' ? ' ke Penugasan' : '') ?> (<span id="btnMoveSelectedCount">0</span>)
+            </button>
+          <?php endif; ?>
           <button type="button" id="btnDeleteSelected" class="btn btn-sm btn-danger d-none" onclick="confirmBulkDelete()">
             🗑️ Hapus Terpilih (<span id="btnSelectedCount">0</span>)
           </button>
@@ -291,12 +296,22 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
               </button>
             </form>
           <?php elseif ($type === 'sumatif'): ?>
-            <form action="<?= site_url("admin/assessments/deleteBatch/sumatif/{$subject['id']}/{$semester}/{$selected_method}" . ($class_id ? "?class_id={$class_id}" : "")) ?>" method="post" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus semua nilai sumatif untuk semester dan metode ini di kelas <?= esc($currentClass['name'] ?? '') ?>?')">
-              <?= csrf_field() ?>
-              <button type="submit" class="btn btn-danger">
-                🗑 Hapus Semua (<?= count($scores) ?>)
-              </button>
-            </form>
+            <?php
+              $nonNullSumatifCount = count(array_filter($scores, static fn($row) => $row['score'] !== null && $row['score'] !== ''));
+            ?>
+            <div class="d-flex flex-wrap gap-2 justify-content-end">
+              <?php if (in_array($selected_method, ['penugasan', 'tulis'], true) && $nonNullSumatifCount > 0): ?>
+                <button type="button" class="btn btn-primary" onclick="openMoveSumatifModal('all')">
+                  ⇄ Pindah Semua ke <?= $selected_method === 'penugasan' ? 'Tulis' : 'Penugasan' ?> (<?= $nonNullSumatifCount ?>)
+                </button>
+              <?php endif; ?>
+              <form action="<?= site_url("admin/assessments/deleteBatch/sumatif/{$subject['id']}/{$semester}/{$selected_method}" . ($class_id ? "?class_id={$class_id}" : "")) ?>" method="post" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus semua nilai sumatif untuk semester dan metode ini di kelas <?= esc($currentClass['name'] ?? '') ?>?')">
+                <?= csrf_field() ?>
+                <button type="submit" class="btn btn-danger">
+                  🗑 Hapus Semua (<?= count($scores) ?>)
+                </button>
+              </form>
+            </div>
           <?php elseif ($type === 'final'): ?>
             <form action="<?= site_url("admin/assessments/deleteBatch/final/{$subject['id']}" . ($class_id ? "?class_id={$class_id}" : "")) ?>" method="post" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus semua nilai ujian akhir di kelas <?= esc($currentClass['name'] ?? '') ?>?')">
               <?= csrf_field() ?>
@@ -319,6 +334,78 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
 
 </div>
 
+<?php if ($type === 'sumatif' && !empty($subject)): ?>
+  <?php
+    $moveClassId = !empty($class_id) ? $class_id : ($currentClass['id'] ?? '');
+    $defaultTargetMethod = ($selected_method === 'tulis') ? 'penugasan' : 'tulis';
+  ?>
+  <!-- Modal Pindah Metode Sumatif (di luar #bulkDeleteForm agar form & CSRF valid) -->
+  <div class="modal fade" id="modalMoveSumatifMethod" tabindex="-1" aria-labelledby="modalMoveSumatifMethodLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="moveSumatifForm" action="<?= site_url("admin/assessments/moveSumatifMethod/{$subject['id']}/{$semester}") ?>" method="post">
+          <?= csrf_field() ?>
+          <input type="hidden" name="class_id" value="<?= esc($moveClassId) ?>">
+          <input type="hidden" name="source_method" id="moveSourceMethod" value="<?= esc($selected_method === 'all' ? '' : $selected_method) ?>">
+          <div id="moveSelectedIdsContainer"></div>
+
+          <div class="modal-header bg-primary text-white">
+            <h5 class="modal-title" id="modalMoveSumatifMethodLabel">
+              ⇄ Pindahkan Metode Nilai Sumatif
+            </h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+          </div>
+          <div class="modal-body">
+            <div class="alert alert-light border small mb-3" id="moveSummaryBox">
+              Memindahkan nilai sumatif untuk kelas <strong><?= esc($currentClass['name'] ?? '-') ?></strong> (Semester <?= esc($semester ?? '-') ?>).
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label fw-semibold">Metode Tujuan</label>
+              <select name="target_method" id="moveTargetMethod" class="form-select" required>
+                <option value="tulis" <?= $defaultTargetMethod === 'tulis' ? 'selected' : '' ?> <?= $selected_method === 'tulis' ? 'disabled' : '' ?>>
+                  Tulis (Ujian / Tes)
+                </option>
+                <option value="penugasan" <?= $defaultTargetMethod === 'penugasan' ? 'selected' : '' ?> <?= $selected_method === 'penugasan' ? 'disabled' : '' ?>>
+                  Penugasan
+                </option>
+              </select>
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label fw-semibold">Jika siswa sudah memiliki nilai di metode tujuan:</label>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="conflict_policy" id="policyKeepHigher" value="keep_higher" checked>
+                <label class="form-check-label" for="policyKeepHigher">
+                  <strong>Ambil nilai tertinggi</strong> <span class="text-muted small">(Direkomendasikan — mencegah nilai lebih bagus tertimpa)</span>
+                </label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="conflict_policy" id="policyOverwrite" value="overwrite">
+                <label class="form-check-label" for="policyOverwrite">
+                  Timpa nilai tujuan dengan nilai yang dipindahkan
+                </label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="conflict_policy" id="policySkip" value="skip">
+                <label class="form-check-label" for="policySkip">
+                  Lewati siswa yang sudah punya nilai di metode tujuan
+                </label>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-primary fw-semibold">
+              ⇄ Pindahkan Sekarang
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+<?php endif; ?>
+
 <?= $this->endSection() ?>
 
 <!-- Script Tambahan -->
@@ -336,20 +423,25 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
     const badge = document.getElementById('selectedCountBadge');
     const countSpan = document.getElementById('selectedCount');
     const btnCountSpan = document.getElementById('btnSelectedCount');
+    const btnMoveCountSpan = document.getElementById('btnMoveSelectedCount');
     const btnDelete = document.getElementById('btnDeleteSelected');
+    const btnMove = document.getElementById('btnMoveSelected');
 
     function updateBulkState() {
       const checked = document.querySelectorAll('.score-checkbox:checked');
       const count = checked.length;
       if (countSpan) countSpan.textContent = count;
       if (btnCountSpan) btnCountSpan.textContent = count;
+      if (btnMoveCountSpan) btnMoveCountSpan.textContent = count;
 
       if (count > 0) {
         if (badge) badge.classList.remove('d-none');
         if (btnDelete) btnDelete.classList.remove('d-none');
+        if (btnMove) btnMove.classList.remove('d-none');
       } else {
         if (badge) badge.classList.add('d-none');
         if (btnDelete) btnDelete.classList.add('d-none');
+        if (btnMove) btnMove.classList.add('d-none');
       }
 
       if (selectAll) {
@@ -380,6 +472,37 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
       if (confirm(`Apakah Anda yakin ingin menghapus ${checked.length} nilai siswa terpilih?`)) {
         document.getElementById('bulkDeleteForm').submit();
       }
+    };
+
+    window.openMoveSumatifModal = function(mode) {
+      const container = document.getElementById('moveSelectedIdsContainer');
+      const summaryBox = document.getElementById('moveSummaryBox');
+      const modalEl = document.getElementById('modalMoveSumatifMethod');
+      if (!container || !modalEl) return;
+
+      container.innerHTML = '';
+      if (mode === 'selected') {
+        const checked = document.querySelectorAll('.score-checkbox:checked');
+        if (checked.length === 0) {
+          alert('Silakan pilih minimal satu nilai siswa untuk dipindahkan.');
+          return;
+        }
+        checked.forEach(cb => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'ids[]';
+          input.value = cb.value;
+          container.appendChild(input);
+        });
+        if (summaryBox) {
+          summaryBox.innerHTML = `Memindahkan <strong>${checked.length} nilai siswa terpilih</strong> pada kelas <strong><?= esc($currentClass['name'] ?? '-') ?></strong> (Semester <?= esc($semester ?? '-') ?>).`;
+        }
+      } else if (summaryBox) {
+        summaryBox.innerHTML = `Memindahkan <strong>seluruh nilai</strong> pada metode aktif di kelas <strong><?= esc($currentClass['name'] ?? '-') ?></strong> (Semester <?= esc($semester ?? '-') ?>).`;
+      }
+
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modal.show();
     };
   });
 </script>
