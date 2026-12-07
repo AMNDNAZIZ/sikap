@@ -255,17 +255,33 @@ class RaporSemester extends BaseController
             ->groupEnd()
             ->get()->getResultArray();
 
+        $ekskuls = $this->db->table('ekskul_master')
+            ->where('is_active', 1)
+            ->orderBy('category', 'DESC')
+            ->orderBy('name', 'ASC')
+            ->get()->getResultArray();
+
+        $studentIds = array_values(array_filter(array_map('intval', array_column($students, 'id'))));
+        $ekskulScoresByStudent  = $this->getStudentEkskulScoresMap($studentIds, (int) $activeYearId, $semester);
+        $ekskulMembersByStudent = $this->getStudentEkskulMembersMap($studentIds, (int) $activeYearId);
+
+        $roleId = (int) (session()->get('user')['role_id'] ?? 0);
+
         return view('admin/rapor_semester/detail', [
-            'title'         => 'Kelola Rapor Semester – ' . $class['name'],
-            'class'         => $class,
-            'activeYear'    => $activeYear,
-            'semester'      => $semester,
-            'students'      => $students,
-            'notesMap'      => $notesMap,
-            'config'        => $config,
-            'school'        => $school,
-            'targetClasses' => $targetClasses,
-            'kokuDocs'      => $kokuDocs,
+            'title'                  => 'Kelola Rapor Semester – ' . $class['name'],
+            'class'                  => $class,
+            'activeYear'             => $activeYear,
+            'semester'               => $semester,
+            'students'               => $students,
+            'notesMap'               => $notesMap,
+            'config'                 => $config,
+            'school'                 => $school,
+            'targetClasses'          => $targetClasses,
+            'kokuDocs'               => $kokuDocs,
+            'ekskuls'                => $ekskuls,
+            'ekskulScoresByStudent'  => $ekskulScoresByStudent,
+            'ekskulMembersByStudent' => $ekskulMembersByStudent,
+            'isReadOnly'             => ($roleId === 2),
         ]);
     }
 
@@ -390,6 +406,359 @@ class RaporSemester extends BaseController
             'message'     => "Berhasil menyimpan catatan untuk {$savedCount} siswa.",
             'saved_count' => $savedCount,
             'csrf_hash'   => csrf_hash(),
+        ]);
+    }
+
+    // =========================================================
+    // EKSTRAKURIKULER — Input Nilai Ekskul oleh Wali Kelas / Admin
+    // =========================================================
+
+    /**
+     * Ambil daftar nilai ekskul per siswa pada tahun ajaran & semester tertentu.
+     */
+    protected function getStudentEkskulScoresMap(array $studentIds, int $yearId, string $semester): array
+    {
+        if (empty($studentIds) || $yearId <= 0) {
+            return [];
+        }
+
+        $semValues = ($semester === '2') ? ['2', 'genap'] : ['1', 'ganjil'];
+        $rows = $this->db->table('ekskul_scores es')
+            ->select('es.id, es.ekskul_id, es.student_id, es.predicate, es.description, em.name as ekskul_name, em.category')
+            ->join('ekskul_master em', 'em.id = es.ekskul_id', 'inner')
+            ->whereIn('es.student_id', $studentIds)
+            ->where('es.academic_year_id', $yearId)
+            ->whereIn('es.semester', $semValues)
+            ->orderBy('em.category', 'DESC')
+            ->orderBy('em.name', 'ASC')
+            ->get()->getResultArray();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $sid = (int) $row['student_id'];
+            $map[$sid][] = [
+                'id'          => (int) $row['id'],
+                'ekskul_id'   => (int) $row['ekskul_id'],
+                'ekskul_name' => $row['ekskul_name'],
+                'category'    => $row['category'],
+                'predicate'   => $row['predicate'],
+                'description' => $row['description'] ?? '',
+            ];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Ambil daftar ID ekskul yang diikuti siswa (status aktif) pada tahun ajaran aktif.
+     */
+    protected function getStudentEkskulMembersMap(array $studentIds, int $yearId): array
+    {
+        if (empty($studentIds) || $yearId <= 0) {
+            return [];
+        }
+
+        $rows = $this->db->table('ekskul_members')
+            ->select('student_id, ekskul_id')
+            ->whereIn('student_id', $studentIds)
+            ->where('academic_year_id', $yearId)
+            ->where('status', 'aktif')
+            ->get()->getResultArray();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row['student_id']][] = (int) $row['ekskul_id'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Validasi otorisasi kelas & siswa aktif untuk endpoint nilai ekskul Wali Kelas.
+     */
+    protected function validateClassEkskulContext(int $classId, int $yearId, string $semester): array
+    {
+        if ($classId <= 0 || $yearId <= 0 || !in_array($semester, ['1', '2'], true)) {
+            return ['ok' => false, 'status' => 400, 'message' => 'Parameter tidak lengkap atau semester tidak valid.'];
+        }
+
+        $roleId = (int) (session()->get('user')['role_id'] ?? 0);
+        if ($roleId === 2) {
+            return ['ok' => false, 'status' => 403, 'message' => 'Hak akses Anda hanya baca (Read-Only) untuk modul ini.'];
+        }
+
+        if (!$this->canAccessClass($classId)) {
+            return ['ok' => false, 'status' => 403, 'message' => 'Anda tidak memiliki akses ke kelas ini.'];
+        }
+
+        $validRows = $this->db->table('student_records')
+            ->select('student_id')
+            ->where('class_id', $classId)
+            ->where('academic_year_id', $yearId)
+            ->where('status', 'aktif')
+            ->get()->getResultArray();
+
+        $validStudentSet = array_flip(array_map('intval', array_column($validRows, 'student_id')));
+
+        return [
+            'ok'              => true,
+            'validStudentSet' => $validStudentSet,
+        ];
+    }
+
+    /**
+     * Pastikan keanggotaan aktif dan simpan/perbarui nilai ekskul siswa untuk semester terkait.
+     */
+    protected function upsertStudentEkskulScore(int $ekskulId, int $studentId, int $yearId, string $semester, string $predicate, string $description): void
+    {
+        $now = date('Y-m-d H:i:s');
+
+        $member = $this->db->table('ekskul_members')
+            ->where('ekskul_id', $ekskulId)
+            ->where('student_id', $studentId)
+            ->where('academic_year_id', $yearId)
+            ->get()->getRowArray();
+
+        if (!$member) {
+            $this->db->table('ekskul_members')->insert([
+                'ekskul_id'        => $ekskulId,
+                'student_id'       => $studentId,
+                'academic_year_id' => $yearId,
+                'status'           => 'aktif',
+                'created_at'       => $now,
+                'updated_at'       => $now,
+            ]);
+        } elseif (($member['status'] ?? '') !== 'aktif') {
+            $this->db->table('ekskul_members')
+                ->where('id', (int) $member['id'])
+                ->update(['status' => 'aktif', 'updated_at' => $now]);
+        }
+
+        $semValues = ($semester === '2') ? ['2', 'genap'] : ['1', 'ganjil'];
+        $existing = $this->db->table('ekskul_scores')
+            ->where('ekskul_id', $ekskulId)
+            ->where('student_id', $studentId)
+            ->where('academic_year_id', $yearId)
+            ->whereIn('semester', $semValues)
+            ->get()->getRowArray();
+
+        if ($existing) {
+            $this->db->table('ekskul_scores')
+                ->where('id', (int) $existing['id'])
+                ->update([
+                    'semester'    => $semester,
+                    'predicate'   => $predicate,
+                    'description' => $description,
+                    'updated_at'  => $now,
+                ]);
+        } else {
+            $this->db->table('ekskul_scores')->insert([
+                'ekskul_id'        => $ekskulId,
+                'student_id'       => $studentId,
+                'academic_year_id' => $yearId,
+                'semester'         => $semester,
+                'predicate'        => $predicate,
+                'description'      => $description,
+                'created_at'       => $now,
+                'updated_at'       => $now,
+            ]);
+        }
+    }
+
+    /**
+     * Simpan nilai ekskul untuk satu siswa (AJAX)
+     */
+    public function saveEkskul()
+    {
+        $classId     = (int) $this->request->getPost('class_id');
+        $yearId      = (int) $this->request->getPost('year_id');
+        $semester    = (string) $this->request->getPost('semester');
+        $studentId   = (int) $this->request->getPost('student_id');
+        $ekskulId    = (int) $this->request->getPost('ekskul_id');
+        $predicate   = trim((string) $this->request->getPost('predicate'));
+        $description = trim((string) $this->request->getPost('description'));
+
+        $ctx = $this->validateClassEkskulContext($classId, $yearId, $semester);
+        if (!$ctx['ok']) {
+            return $this->response->setStatusCode($ctx['status'])->setJSON([
+                'status'    => 'error',
+                'message'   => $ctx['message'],
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        if ($studentId <= 0 || !isset($ctx['validStudentSet'][$studentId])) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'    => 'error',
+                'message'   => 'Siswa bukan anggota aktif di kelas ini.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $ekskul = $this->db->table('ekskul_master')->where('id', $ekskulId)->where('is_active', 1)->get()->getRowArray();
+        if (!$ekskul) {
+            return $this->response->setJSON([
+                'status'    => 'error',
+                'message'   => 'Ekstrakurikuler tidak ditemukan atau tidak aktif.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $allowedPredicates = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang'];
+        if (!in_array($predicate, $allowedPredicates, true)) {
+            return $this->response->setJSON([
+                'status'    => 'error',
+                'message'   => 'Pilih predikat nilai ekstrakurikuler yang valid.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $this->upsertStudentEkskulScore($ekskulId, $studentId, $yearId, $semester, $predicate, $description);
+
+        $scoresMap  = $this->getStudentEkskulScoresMap([$studentId], $yearId, $semester);
+        $membersMap = $this->getStudentEkskulMembersMap([$studentId], $yearId);
+
+        return $this->response->setJSON([
+            'status'      => 'success',
+            'message'     => 'Nilai ekstrakurikuler berhasil disimpan.',
+            'student_id'  => $studentId,
+            'scores'      => $scoresMap[$studentId] ?? [],
+            'member_ids'  => $membersMap[$studentId] ?? [],
+            'csrf_hash'   => csrf_hash(),
+        ]);
+    }
+
+    /**
+     * Simpan nilai ekskul secara masal untuk satu kelas per ekstrakurikuler (AJAX)
+     */
+    public function saveEkskulBulk()
+    {
+        $classId   = (int) $this->request->getPost('class_id');
+        $yearId    = (int) $this->request->getPost('year_id');
+        $semester  = (string) $this->request->getPost('semester');
+        $ekskulId  = (int) $this->request->getPost('ekskul_id');
+        $rawScores = $this->request->getPost('scores');
+
+        $ctx = $this->validateClassEkskulContext($classId, $yearId, $semester);
+        if (!$ctx['ok']) {
+            return $this->response->setStatusCode($ctx['status'])->setJSON([
+                'status'    => 'error',
+                'message'   => $ctx['message'],
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $ekskul = $this->db->table('ekskul_master')->where('id', $ekskulId)->where('is_active', 1)->get()->getRowArray();
+        if (!$ekskul) {
+            return $this->response->setJSON([
+                'status'    => 'error',
+                'message'   => 'Pilih ekstrakurikuler yang valid terlebih dahulu.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        if (!is_array($rawScores) || empty($rawScores)) {
+            return $this->response->setJSON([
+                'status'    => 'error',
+                'message'   => 'Tidak ada data nilai yang dikirim.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $allowedPredicates = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang'];
+        $savedCount = 0;
+
+        foreach ($rawScores as $sidKey => $entry) {
+            $sid = (int) $sidKey;
+            if ($sid <= 0 || !isset($ctx['validStudentSet'][$sid]) || !is_array($entry)) {
+                continue;
+            }
+
+            $predicate   = trim((string) ($entry['predicate'] ?? ''));
+            $description = trim((string) ($entry['description'] ?? ''));
+
+            if (!in_array($predicate, $allowedPredicates, true)) {
+                continue;
+            }
+
+            $this->upsertStudentEkskulScore($ekskulId, $sid, $yearId, $semester, $predicate, $description);
+            $savedCount++;
+        }
+
+        if ($savedCount === 0) {
+            return $this->response->setJSON([
+                'status'    => 'error',
+                'message'   => 'Pilih minimal satu predikat siswa sebelum menyimpan.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $allStudentIds = array_keys($ctx['validStudentSet']);
+        $scoresMap     = $this->getStudentEkskulScoresMap($allStudentIds, $yearId, $semester);
+        $membersMap    = $this->getStudentEkskulMembersMap($allStudentIds, $yearId);
+
+        return $this->response->setJSON([
+            'status'            => 'success',
+            'message'           => "Berhasil menyimpan nilai {$ekskul['name']} untuk {$savedCount} siswa.",
+            'saved_count'       => $savedCount,
+            'scores_by_student' => $scoresMap,
+            'members_by_student'=> $membersMap,
+            'csrf_hash'         => csrf_hash(),
+        ]);
+    }
+
+    /**
+     * Hapus satu entri nilai ekskul siswa pada semester aktif (AJAX)
+     */
+    public function deleteEkskul()
+    {
+        $classId   = (int) $this->request->getPost('class_id');
+        $yearId    = (int) $this->request->getPost('year_id');
+        $semester  = (string) $this->request->getPost('semester');
+        $studentId = (int) $this->request->getPost('student_id');
+        $scoreId   = (int) $this->request->getPost('score_id');
+
+        $ctx = $this->validateClassEkskulContext($classId, $yearId, $semester);
+        if (!$ctx['ok']) {
+            return $this->response->setStatusCode($ctx['status'])->setJSON([
+                'status'    => 'error',
+                'message'   => $ctx['message'],
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        if ($studentId <= 0 || !isset($ctx['validStudentSet'][$studentId]) || $scoreId <= 0) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'    => 'error',
+                'message'   => 'Data nilai ekskul tidak valid untuk kelas ini.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $semValues = ($semester === '2') ? ['2', 'genap'] : ['1', 'ganjil'];
+        $deleted = $this->db->table('ekskul_scores')
+            ->where('id', $scoreId)
+            ->where('student_id', $studentId)
+            ->where('academic_year_id', $yearId)
+            ->whereIn('semester', $semValues)
+            ->delete();
+
+        if (!$deleted) {
+            return $this->response->setJSON([
+                'status'    => 'error',
+                'message'   => 'Data nilai ekskul tidak ditemukan atau sudah dihapus.',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $scoresMap = $this->getStudentEkskulScoresMap([$studentId], $yearId, $semester);
+
+        return $this->response->setJSON([
+            'status'     => 'success',
+            'message'    => 'Nilai ekstrakurikuler berhasil dihapus.',
+            'student_id' => $studentId,
+            'scores'     => $scoresMap[$studentId] ?? [],
+            'csrf_hash'  => csrf_hash(),
         ]);
     }
 

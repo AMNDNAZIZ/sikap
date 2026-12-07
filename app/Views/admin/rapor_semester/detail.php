@@ -86,8 +86,11 @@
         <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-people-fill me-2 text-primary"></i>Daftar Siswa (<?= count($students) ?> Siswa)</h6>
         <span class="small text-muted" id="mode-helper-text">Klik tombol "Catatan" per siswa atau aktifkan "Mode Isi Masal" untuk mengisi serentak.</span>
       </div>
-      <?php if (!empty($students)): ?>
+      <?php if (!empty($students) && empty($isReadOnly)): ?>
         <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-semibold" id="btn-open-bulk-ekskul">
+            🏆 Input Ekskul Kelas
+          </button>
           <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btn-toggle-bulk-mode">
             ⚡ Mode Isi Masal
           </button>
@@ -174,27 +177,29 @@
               <th style="width:40px;" class="text-center">#</th>
               <th style="width:130px;">NIS / NISN</th>
               <th style="min-width:180px;">Nama Siswa</th>
+              <th style="min-width:190px;">Ekstrakurikuler</th>
               <th>Catatan Wali Kelas</th>
               <?php if ($semester === '2'): ?>
                 <th style="width:210px;">Status Kenaikan</th>
               <?php endif; ?>
-              <th style="width:200px;" class="text-center">Aksi</th>
+              <th style="min-width:250px;" class="text-center">Aksi</th>
             </tr>
           </thead>
           <tbody>
             <?php if (empty($students)): ?>
               <tr>
-                <td colspan="<?= $semester === '2' ? '7' : '6' ?>" class="text-center py-4 text-muted">
+                <td colspan="<?= $semester === '2' ? '8' : '7' ?>" class="text-center py-4 text-muted">
                   Belum ada siswa aktif terdaftar di kelas ini pada tahun ajaran aktif.
                 </td>
               </tr>
             <?php else: ?>
               <?php foreach ($students as $i => $stu):
-                $sid      = (int) $stu['id'];
-                $noteItem = $notesMap[$sid] ?? null;
-                $tNote    = $noteItem['teacher_note'] ?? '';
-                $pStatus  = $noteItem['promotion_status'] ?? 'naik';
-                $pClass   = $noteItem['promotion_class_name'] ?? '';
+                $sid         = (int) $stu['id'];
+                $noteItem    = $notesMap[$sid] ?? null;
+                $tNote       = $noteItem['teacher_note'] ?? '';
+                $pStatus     = $noteItem['promotion_status'] ?? 'naik';
+                $pClass      = $noteItem['promotion_class_name'] ?? '';
+                $stuEkskuls  = $ekskulScoresByStudent[$sid] ?? [];
               ?>
                 <tr data-student-row="<?= $sid ?>">
                   <td class="text-center bulk-col d-none">
@@ -204,6 +209,19 @@
                   <td class="small text-muted"><?= esc($stu['nis'] ?: '-') ?> / <?= esc($stu['nisn'] ?: '-') ?></td>
                   <td>
                     <strong><?= esc($stu['name']) ?></strong>
+                  </td>
+                  <td>
+                    <div id="display-ekskul-<?= $sid ?>" class="d-flex flex-wrap gap-1">
+                      <?php if (!empty($stuEkskuls)): ?>
+                        <?php foreach ($stuEkskuls as $se): ?>
+                          <span class="badge bg-info-subtle text-dark border border-info-subtle" title="<?= esc($se['description'] ?: $se['predicate']) ?>">
+                            <?= esc($se['ekskul_name']) ?>: <strong><?= esc($se['predicate']) ?></strong>
+                          </span>
+                        <?php endforeach; ?>
+                      <?php else: ?>
+                        <span class="badge bg-light text-muted border small">Belum Ada</span>
+                      <?php endif; ?>
+                    </div>
                   </td>
                   <td>
                     <div class="view-mode-cell">
@@ -259,17 +277,26 @@
                     </td>
                   <?php endif; ?>
                   <td class="text-center">
-                    <div class="d-flex justify-content-center gap-1">
-                      <button type="button"
-                              class="btn btn-sm btn-outline-primary btn-edit-note"
-                              data-student-id="<?= $sid ?>"
-                              data-student-name="<?= esc($stu['name']) ?>"
-                              data-teacher-note="<?= esc($tNote) ?>"
-                              data-promotion-status="<?= esc($pStatus) ?>"
-                              data-promotion-class="<?= esc($pClass) ?>"
-                              title="Edit Catatan & Kenaikan">
-                        ✏️ Catatan
-                      </button>
+                    <div class="d-flex justify-content-center gap-1 flex-wrap">
+                      <?php if (empty($isReadOnly)): ?>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-warning text-dark btn-manage-ekskul"
+                                data-student-id="<?= $sid ?>"
+                                data-student-name="<?= esc($stu['name']) ?>"
+                                title="Input / Kelola Nilai Ekstrakurikuler">
+                          🏆 Ekskul
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary btn-edit-note"
+                                data-student-id="<?= $sid ?>"
+                                data-student-name="<?= esc($stu['name']) ?>"
+                                data-teacher-note="<?= esc($tNote) ?>"
+                                data-promotion-status="<?= esc($pStatus) ?>"
+                                data-promotion-class="<?= esc($pClass) ?>"
+                                title="Edit Catatan & Kenaikan">
+                          ✏️ Catatan
+                        </button>
+                      <?php endif; ?>
                       <div class="btn-group">
                         <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle"
                                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -382,6 +409,221 @@
           <button type="submit" class="btn btn-primary" id="btn-save-note">💾 Simpan Catatan Siswa</button>
         </div>
       </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Kelola Ekstrakurikuler Per Siswa -->
+<div class="modal fade" id="modalStudentEkskul" tabindex="-1" aria-labelledby="modalStudentEkskulLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalStudentEkskulLabel">🏆 Nilai Ekstrakurikuler Siswa</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-info py-2 small mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>Siswa: <strong id="ekskul_modal_student_name" class="fs-6">-</strong></div>
+          <div id="student-ekskul-members" class="small"></div>
+        </div>
+
+        <div id="student-ekskul-alert" class="alert d-none py-2 small" role="alert"></div>
+
+        <!-- Daftar Nilai Ekskul Tersimpan -->
+        <h6 class="fw-bold small text-uppercase text-muted mb-2">Nilai Ekskul Semester <?= $semester == '1' ? '1 (Ganjil)' : '2 (Genap)' ?></h6>
+        <div class="table-responsive mb-3">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Ekstrakurikuler</th>
+                <th style="width:130px;">Predikat</th>
+                <th>Keterangan</th>
+                <th style="width:120px;" class="text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="student-ekskul-list">
+              <tr><td colspan="4" class="text-center text-muted small py-3">Belum ada nilai ekstrakurikuler.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Form Tambah / Edit Nilai Ekskul -->
+        <div class="border rounded p-3 bg-light">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0 text-dark" id="ekskul-form-title">➕ Tambah / Perbarui Nilai Ekskul</h6>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btn-reset-ekskul-form">Reset</button>
+          </div>
+          <form id="form-student-ekskul">
+            <input type="hidden" name="student_id" id="ekskul_student_id">
+            <input type="hidden" name="class_id" value="<?= (int) $class['id'] ?>">
+            <input type="hidden" name="year_id" value="<?= (int) ($activeYear['id'] ?? 0) ?>">
+            <input type="hidden" name="semester" value="<?= esc($semester) ?>">
+            <?= csrf_field() ?>
+
+            <div class="row g-2 mb-2">
+              <div class="col-md-7">
+                <label class="form-label fw-bold small mb-1">Ekstrakurikuler</label>
+                <select name="ekskul_id" id="ekskul_select" class="form-select form-select-sm" required>
+                  <option value="">-- Pilih Ekstrakurikuler --</option>
+                  <?php foreach ($ekskuls ?? [] as $ek): ?>
+                    <option value="<?= (int) $ek['id'] ?>" data-name="<?= esc($ek['name']) ?>">
+                      <?= esc($ek['name']) ?> (<?= $ek['category'] === 'wajib' ? 'Wajib' : 'Pilihan' ?>)
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label fw-bold small mb-1">Predikat</label>
+                <select name="predicate" id="ekskul_predicate" class="form-select form-select-sm" required>
+                  <option value="">-- Pilih Predikat --</option>
+                  <option value="Sangat Baik">Sangat Baik</option>
+                  <option value="Baik">Baik</option>
+                  <option value="Cukup">Cukup</option>
+                  <option value="Kurang">Kurang</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label class="form-label fw-bold small mb-0">Keterangan / Deskripsi Capaian</label>
+                <div class="dropdown">
+                  <button class="btn btn-sm btn-outline-secondary dropdown-toggle py-0 px-2" type="button" data-bs-toggle="dropdown" style="font-size:0.78rem;">
+                    ✨ Kalimat Cepat
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end shadow">
+                    <li><a class="dropdown-item small preset-ekskul-desc" href="javascript:void(0)" data-text="Sangat aktif, disiplin, dan berprestasi dalam mengikuti kegiatan ekstrakurikuler {ekskul}.">🌟 Sangat Baik & Aktif</a></li>
+                    <li><a class="dropdown-item small preset-ekskul-desc" href="javascript:void(0)" data-text="Aktif mengikuti kegiatan ekstrakurikuler {ekskul} dengan baik dan tertib.">👍 Baik & Tertib</a></li>
+                    <li><a class="dropdown-item small preset-ekskul-desc" href="javascript:void(0)" data-text="Cukup aktif mengikuti kegiatan ekstrakurikuler {ekskul}, perlu ditingkatkan kehadirannya.">💪 Cukup Aktif</a></li>
+                  </ul>
+                </div>
+              </div>
+              <textarea name="description" id="ekskul_description" class="form-control form-control-sm" rows="2"
+                        placeholder="Contoh: Aktif dan disiplin mengikuti kegiatan latihan..."></textarea>
+            </div>
+
+            <div class="text-end">
+              <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="btn-save-student-ekskul">
+                💾 Simpan Nilai Ekskul
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Input Nilai Ekskul Masal Satu Kelas -->
+<div class="modal fade" id="modalBulkEkskul" tabindex="-1" aria-labelledby="modalBulkEkskulLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalBulkEkskulLabel">🏆 Input Nilai Ekstrakurikuler Kelas <?= esc($class['name']) ?></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <?php if (empty($ekskuls)): ?>
+          <div class="alert alert-warning mb-0">
+            Belum ada data ekstrakurikuler aktif pada Master Ekskul. Hubungi Admin untuk menambahkan master ekstrakurikuler.
+          </div>
+        <?php else: ?>
+          <div id="bulk-ekskul-alert" class="alert d-none py-2 small" role="alert"></div>
+
+          <div class="row g-3 align-items-end mb-3 p-3 bg-light border rounded">
+            <div class="col-md-4">
+              <label class="form-label fw-bold small mb-1">1. Pilih Ekstrakurikuler</label>
+              <select id="bulk_ekskul_id" class="form-select form-select-sm">
+                <option value="">-- Pilih Ekskul --</option>
+                <?php foreach ($ekskuls as $ek): ?>
+                  <option value="<?= (int) $ek['id'] ?>" data-name="<?= esc($ek['name']) ?>">
+                    <?= esc($ek['name']) ?> (<?= $ek['category'] === 'wajib' ? 'Wajib' : 'Pilihan' ?>)
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-bold small mb-1">2. Terapkan Predikat Cepat</label>
+              <select id="bulk_ekskul_quick_pred" class="form-select form-select-sm">
+                <option value="">-- Pilih Predikat --</option>
+                <option value="Sangat Baik">Sangat Baik</option>
+                <option value="Baik">Baik</option>
+                <option value="Cukup">Cukup</option>
+                <option value="Kurang">Kurang</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-bold small mb-1">Keterangan Cepat (Opsional)</label>
+              <input type="text" id="bulk_ekskul_quick_desc" class="form-control form-control-sm"
+                     placeholder="Gunakan {nama} / {ekskul}">
+            </div>
+            <div class="col-md-2 d-grid">
+              <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btn-apply-bulk-ekskul-template">
+                ✨ Isi Yang Kosong
+              </button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th style="width:40px;" class="text-center">#</th>
+                  <th style="min-width:190px;">Nama Siswa</th>
+                  <th style="width:120px;" class="text-center">Keanggotaan</th>
+                  <th style="width:180px;">Predikat</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody id="bulk-ekskul-tbody">
+                <?php foreach ($students as $idx => $stu):
+                  $sid = (int) $stu['id'];
+                ?>
+                  <tr data-bulk-ekskul-sid="<?= $sid ?>">
+                    <td class="text-center"><?= $idx + 1 ?></td>
+                    <td>
+                      <strong><?= esc($stu['name']) ?></strong>
+                      <div class="small text-muted">NIS: <?= esc($stu['nis'] ?: '-') ?></div>
+                    </td>
+                    <td class="text-center bulk-ekskul-member-cell">
+                      <span class="badge bg-light text-muted border">-</span>
+                    </td>
+                    <td>
+                      <select class="form-select form-select-sm bulk-ekskul-pred" data-student-id="<?= $sid ?>" disabled>
+                        <option value="">-- Lewati --</option>
+                        <option value="Sangat Baik">Sangat Baik</option>
+                        <option value="Baik">Baik</option>
+                        <option value="Cukup">Cukup</option>
+                        <option value="Kurang">Kurang</option>
+                      </select>
+                    </td>
+                    <td>
+                      <input type="text" class="form-control form-control-sm bulk-ekskul-desc"
+                             data-student-id="<?= $sid ?>"
+                             data-student-name="<?= esc($stu['name']) ?>"
+                             placeholder="Keterangan capaian..." disabled>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+          <small class="text-muted d-block mt-2">
+            Siswa dengan predikat <code>-- Lewati --</code> tidak akan disimpan. Jika siswa belum terdaftar di ekskul terpilih, sistem otomatis mendaftarkannya sebagai anggota aktif.
+          </small>
+        <?php endif; ?>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+        <?php if (!empty($ekskuls) && !empty($students)): ?>
+          <button type="button" class="btn btn-primary fw-semibold" id="btn-save-bulk-ekskul" disabled>
+            💾 Simpan Nilai Ekskul Kelas
+          </button>
+        <?php endif; ?>
+      </div>
     </div>
   </div>
 </div>
@@ -623,6 +865,342 @@ $(function() {
   var bulkModeActive = false;
   var csrfName = '<?= csrf_token() ?>';
   var csrfHash = '<?= csrf_hash() ?>';
+
+  function syncCsrf(newHash) {
+    if (newHash) {
+      csrfHash = newHash;
+      $('input[name="' + csrfName + '"]').val(newHash);
+    }
+  }
+
+  // =========================================================
+  // KELOLA NILAI EKSTRAKURIKULER (PER SISWA & MASAL KELAS)
+  // =========================================================
+  var ekskulScoresByStudent  = <?= json_encode($ekskulScoresByStudent ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var ekskulMembersByStudent = <?= json_encode($ekskulMembersByStudent ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var ekskulCatalog = {};
+  <?php foreach ($ekskuls ?? [] as $ek): ?>
+    ekskulCatalog[<?= (int) $ek['id'] ?>] = <?= json_encode($ek['name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  <?php endforeach; ?>
+
+  function renderStudentEkskulCell(sid) {
+    var container = $('#display-ekskul-' + sid);
+    if (!container.length) return;
+    var list = ekskulScoresByStudent[sid] || [];
+    if (!list.length) {
+      container.html('<span class="badge bg-light text-muted border small">Belum Ada</span>');
+      return;
+    }
+    var html = list.map(function(item) {
+      return '<span class="badge bg-info-subtle text-dark border border-info-subtle" title="' + escapeHtml(item.description || item.predicate) + '">' +
+        escapeHtml(item.ekskul_name) + ': <strong>' + escapeHtml(item.predicate) + '</strong></span>';
+    }).join(' ');
+    container.html(html);
+  }
+
+  function renderStudentEkskulModal(sid) {
+    var list = ekskulScoresByStudent[sid] || [];
+    var tbody = $('#student-ekskul-list');
+    if (!list.length) {
+      tbody.html('<tr><td colspan="4" class="text-center text-muted small py-3">Belum ada nilai ekstrakurikuler pada semester ini.</td></tr>');
+    } else {
+      var rowsHtml = list.map(function(item) {
+        return '<tr>' +
+          '<td class="fw-semibold">' + escapeHtml(item.ekskul_name) + '</td>' +
+          '<td><span class="badge bg-primary-subtle text-primary">' + escapeHtml(item.predicate) + '</span></td>' +
+          '<td class="small">' + escapeHtml(item.description || '-') + '</td>' +
+          '<td class="text-center">' +
+            '<div class="d-flex justify-content-center gap-1">' +
+              '<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-edit-student-ekskul" ' +
+                'data-ekskul-id="' + item.ekskul_id + '" ' +
+                'data-predicate="' + escapeHtml(item.predicate) + '" ' +
+                'data-description="' + escapeHtml(item.description || '') + '">Edit</button>' +
+              '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-delete-student-ekskul" ' +
+                'data-student-id="' + sid + '" data-score-id="' + item.id + '">Hapus</button>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+      tbody.html(rowsHtml);
+    }
+
+    // Tampilkan ekskul yang sudah diikuti siswa tapi belum dinilai sebagai pintasan klik
+    var scoredIds = list.map(function(item) { return parseInt(item.ekskul_id, 10); });
+    var memberIds = ekskulMembersByStudent[sid] || [];
+    var unscoredMembers = memberIds.filter(function(eid) {
+      return scoredIds.indexOf(parseInt(eid, 10)) === -1 && ekskulCatalog[eid];
+    });
+    var memberBox = $('#student-ekskul-members');
+    if (unscoredMembers.length) {
+      var chips = unscoredMembers.map(function(eid) {
+        return '<button type="button" class="badge bg-warning text-dark border-0 ms-1 btn-pick-member-ekskul" data-ekskul-id="' + eid + '">' +
+          '+ ' + escapeHtml(ekskulCatalog[eid]) + '</button>';
+      }).join('');
+      memberBox.html('<span>Terdaftar belum dinilai:</span>' + chips);
+    } else {
+      memberBox.html('');
+    }
+  }
+
+  function resetStudentEkskulForm() {
+    $('#ekskul_select').val('');
+    $('#ekskul_predicate').val('');
+    $('#ekskul_description').val('');
+    $('#ekskul-form-title').text('➕ Tambah / Perbarui Nilai Ekskul');
+  }
+
+  $(document).on('click', '.btn-manage-ekskul', function() {
+    var sid = parseInt($(this).data('student-id'), 10);
+    var sname = $(this).data('student-name');
+    $('#ekskul_student_id').val(sid);
+    $('#ekskul_modal_student_name').text(sname);
+    $('#student-ekskul-alert').addClass('d-none');
+    resetStudentEkskulForm();
+    renderStudentEkskulModal(sid);
+    $('#modalStudentEkskul').modal('show');
+  });
+
+  $('#btn-reset-ekskul-form').on('click', resetStudentEkskulForm);
+
+  $(document).on('click', '.btn-pick-member-ekskul', function() {
+    var eid = $(this).data('ekskul-id');
+    $('#ekskul_select').val(eid).focus();
+  });
+
+  $(document).on('click', '.btn-edit-student-ekskul', function() {
+    $('#ekskul_select').val($(this).data('ekskul-id'));
+    $('#ekskul_predicate').val($(this).data('predicate'));
+    $('#ekskul_description').val($(this).data('description'));
+    $('#ekskul-form-title').text('✏️ Edit Nilai Ekskul');
+  });
+
+  $('.preset-ekskul-desc').on('click', function() {
+    var tpl = $(this).data('text') || '';
+    var ekskulName = $('#ekskul_select option:selected').data('name') || 'ini';
+    $('#ekskul_description').val(tpl.replace(/\{ekskul\}/gi, ekskulName));
+  });
+
+  $('#form-student-ekskul').on('submit', function(e) {
+    e.preventDefault();
+    var btn = $('#btn-save-student-ekskul').prop('disabled', true).text('Menyimpan...');
+    var alertBox = $('#student-ekskul-alert');
+
+    $.ajax({
+      url: "<?= site_url('admin/rapor-semester/save-ekskul') ?>",
+      type: 'POST',
+      data: $(this).serialize(),
+      dataType: 'json',
+      success: function(res) {
+        syncCsrf(res.csrf_hash);
+        if (res.status === 'success') {
+          var sid = parseInt(res.student_id, 10);
+          ekskulScoresByStudent[sid]  = res.scores || [];
+          ekskulMembersByStudent[sid] = res.member_ids || [];
+          renderStudentEkskulCell(sid);
+          renderStudentEkskulModal(sid);
+          resetStudentEkskulForm();
+          alertBox.removeClass('d-none alert-danger').addClass('alert-success').text('✅ ' + res.message);
+        } else {
+          alertBox.removeClass('d-none alert-success').addClass('alert-danger').text(res.message || 'Gagal menyimpan nilai ekskul.');
+        }
+      },
+      error: function(xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Terjadi kesalahan koneksi.';
+        alertBox.removeClass('d-none alert-success').addClass('alert-danger').text(msg);
+      },
+      complete: function() {
+        btn.prop('disabled', false).text('💾 Simpan Nilai Ekskul');
+      }
+    });
+  });
+
+  $(document).on('click', '.btn-delete-student-ekskul', function() {
+    if (!confirm('Hapus nilai ekstrakurikuler ini dari rapor semester siswa?')) return;
+    var sid = parseInt($(this).data('student-id'), 10);
+    var scoreId = parseInt($(this).data('score-id'), 10);
+    var alertBox = $('#student-ekskul-alert');
+
+    var postData = {
+      class_id: <?= (int) $class['id'] ?>,
+      year_id: <?= (int) ($activeYear['id'] ?? 0) ?>,
+      semester: '<?= esc($semester) ?>',
+      student_id: sid,
+      score_id: scoreId
+    };
+    postData[csrfName] = csrfHash;
+
+    $.ajax({
+      url: "<?= site_url('admin/rapor-semester/delete-ekskul') ?>",
+      type: 'POST',
+      data: postData,
+      dataType: 'json',
+      success: function(res) {
+        syncCsrf(res.csrf_hash);
+        if (res.status === 'success') {
+          ekskulScoresByStudent[sid] = res.scores || [];
+          renderStudentEkskulCell(sid);
+          renderStudentEkskulModal(sid);
+          alertBox.removeClass('d-none alert-danger').addClass('alert-success').text('✅ ' + res.message);
+        } else {
+          alertBox.removeClass('d-none alert-success').addClass('alert-danger').text(res.message || 'Gagal menghapus nilai ekskul.');
+        }
+      },
+      error: function(xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Terjadi kesalahan koneksi.';
+        alertBox.removeClass('d-none alert-success').addClass('alert-danger').text(msg);
+      }
+    });
+  });
+
+  // Modal Input Nilai Ekskul Masal Satu Kelas
+  function populateBulkEkskulTable(ekskulId) {
+    var eid = parseInt(ekskulId, 10) || 0;
+    $('#bulk-ekskul-tbody tr[data-bulk-ekskul-sid]').each(function() {
+      var sid = parseInt($(this).data('bulk-ekskul-sid'), 10);
+      var predEl = $(this).find('.bulk-ekskul-pred');
+      var descEl = $(this).find('.bulk-ekskul-desc');
+      var memCell = $(this).find('.bulk-ekskul-member-cell');
+
+      if (!eid) {
+        predEl.val('').prop('disabled', true);
+        descEl.val('').prop('disabled', true);
+        memCell.html('<span class="badge bg-light text-muted border">-</span>');
+        return;
+      }
+
+      var memberIds = ekskulMembersByStudent[sid] || [];
+      var isMember = memberIds.indexOf(eid) !== -1;
+      memCell.html(isMember
+        ? '<span class="badge bg-success-subtle text-success">Anggota Aktif</span>'
+        : '<span class="badge bg-secondary-subtle text-secondary">Otomatis Daftar</span>');
+
+      var existing = (ekskulScoresByStudent[sid] || []).find(function(item) {
+        return parseInt(item.ekskul_id, 10) === eid;
+      });
+
+      predEl.val(existing ? existing.predicate : '').prop('disabled', false);
+      descEl.val(existing ? (existing.description || '') : '').prop('disabled', false);
+    });
+
+    $('#btn-save-bulk-ekskul').prop('disabled', !eid);
+  }
+
+  $('#btn-open-bulk-ekskul').on('click', function() {
+    $('#bulk-ekskul-alert').addClass('d-none');
+    populateBulkEkskulTable($('#bulk_ekskul_id').val());
+    $('#modalBulkEkskul').modal('show');
+  });
+
+  $('#bulk_ekskul_id').on('change', function() {
+    $('#bulk-ekskul-alert').addClass('d-none');
+    populateBulkEkskulTable($(this).val());
+  });
+
+  $('#btn-apply-bulk-ekskul-template').on('click', function() {
+    var eid = parseInt($('#bulk_ekskul_id').val(), 10) || 0;
+    if (!eid) {
+      alert('Pilih ekstrakurikuler terlebih dahulu.');
+      return;
+    }
+    var pred = $('#bulk_ekskul_quick_pred').val();
+    var descTpl = $.trim($('#bulk_ekskul_quick_desc').val());
+    var ekskulName = $('#bulk_ekskul_id option:selected').data('name') || '';
+    if (!pred && !descTpl) {
+      alert('Pilih predikat atau isi keterangan cepat terlebih dahulu.');
+      return;
+    }
+
+    var count = 0;
+    $('#bulk-ekskul-tbody tr[data-bulk-ekskul-sid]').each(function() {
+      var predEl = $(this).find('.bulk-ekskul-pred');
+      var descEl = $(this).find('.bulk-ekskul-desc');
+      var stuName = String(descEl.data('student-name') || '').trim();
+
+      if (pred && !predEl.val()) {
+        predEl.val(pred);
+        count++;
+      }
+      if (descTpl && !$.trim(descEl.val())) {
+        var resolvedDesc = descTpl
+          .replace(/\{nama\}/gi, stuName)
+          .replace(/\{ekskul\}/gi, ekskulName);
+        descEl.val(resolvedDesc);
+      }
+    });
+
+    $('#bulk-ekskul-alert').removeClass('d-none alert-danger alert-success').addClass('alert-info')
+      .text('Template diterapkan ke baris yang masih kosong (' + count + ' predikat diisi). Klik Simpan Nilai Ekskul Kelas untuk menyimpan.');
+  });
+
+  $('#btn-save-bulk-ekskul').on('click', function() {
+    var eid = parseInt($('#bulk_ekskul_id').val(), 10) || 0;
+    if (!eid) {
+      alert('Pilih ekstrakurikuler terlebih dahulu.');
+      return;
+    }
+
+    var scoresPayload = {};
+    $('#bulk-ekskul-tbody tr[data-bulk-ekskul-sid]').each(function() {
+      var sid = parseInt($(this).data('bulk-ekskul-sid'), 10);
+      var pred = $(this).find('.bulk-ekskul-pred').val();
+      var desc = $(this).find('.bulk-ekskul-desc').val();
+      if (pred) {
+        scoresPayload[sid] = { predicate: pred, description: desc };
+      }
+    });
+
+    if ($.isEmptyObject(scoresPayload)) {
+      alert('Pilih predikat minimal untuk satu siswa sebelum menyimpan.');
+      return;
+    }
+
+    var btn = $(this).prop('disabled', true).text('Menyimpan...');
+    var alertBox = $('#bulk-ekskul-alert');
+
+    var postData = {
+      class_id: <?= (int) $class['id'] ?>,
+      year_id: <?= (int) ($activeYear['id'] ?? 0) ?>,
+      semester: '<?= esc($semester) ?>',
+      ekskul_id: eid,
+      scores: scoresPayload
+    };
+    postData[csrfName] = csrfHash;
+
+    $.ajax({
+      url: "<?= site_url('admin/rapor-semester/save-ekskul-bulk') ?>",
+      type: 'POST',
+      data: postData,
+      dataType: 'json',
+      success: function(res) {
+        syncCsrf(res.csrf_hash);
+        if (res.status === 'success') {
+          if (res.scores_by_student) {
+            ekskulScoresByStudent = res.scores_by_student;
+          }
+          if (res.members_by_student) {
+            ekskulMembersByStudent = res.members_by_student;
+          }
+          $('#bulk-ekskul-tbody tr[data-bulk-ekskul-sid]').each(function() {
+            var sid = parseInt($(this).data('bulk-ekskul-sid'), 10);
+            renderStudentEkskulCell(sid);
+          });
+          populateBulkEkskulTable(eid);
+          alertBox.removeClass('d-none alert-danger alert-info').addClass('alert-success')
+            .text('✅ ' + res.message);
+        } else {
+          alertBox.removeClass('d-none alert-success alert-info').addClass('alert-danger')
+            .text(res.message || 'Gagal menyimpan nilai ekskul kelas.');
+        }
+      },
+      error: function(xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Terjadi kesalahan koneksi.';
+        alertBox.removeClass('d-none alert-success alert-info').addClass('alert-danger').text(msg);
+      },
+      complete: function() {
+        btn.prop('disabled', false).text('💾 Simpan Nilai Ekskul Kelas');
+      }
+    });
+  });
 
   function setBulkMode(active) {
     bulkModeActive = active;
