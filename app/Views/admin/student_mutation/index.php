@@ -30,8 +30,9 @@
         <select name="status" class="form-select">
           <option value="">Semua Status</option>
           <option value="pending" <?= ($filters['status'] ?? '') == 'pending' ? 'selected' : '' ?>>Pending</option>
-          <option value="approved" <?= ($filters['status'] ?? '') == 'approved' ? 'selected' : '' ?>>Disetujui</option>
+          <option value="approved" <?= ($filters['status'] ?? '') == 'approved' ? 'selected' : '' ?>>Disetujui / Berlaku</option>
           <option value="rejected" <?= ($filters['status'] ?? '') == 'rejected' ? 'selected' : '' ?>>Ditolak</option>
+          <option value="dibatalkan" <?= ($filters['status'] ?? '') == 'dibatalkan' ? 'selected' : '' ?>>Dibatalkan</option>
         </select>
       </div>
       <div class="col-md-2">
@@ -67,9 +68,9 @@
             <?php $no = 1; foreach ($mutations as $m): ?>
               <?php
                 $typeLabel = ['masuk' => 'Masuk', 'keluar' => 'Keluar', 'pindah_kelas' => 'Pindah Kelas'];
-                $typeBadge = ['masuk' => 'success', 'keluar' => 'warning', 'pindah_kelas' => 'info'];
-                $statusBadge = ['pending' => 'warning', 'approved' => 'success', 'rejected' => 'danger'];
-                $statusLabel = ['pending' => 'Pending', 'approved' => 'Disetujui', 'rejected' => 'Ditolak'];
+                $typeBadge = ['masuk' => 'success', 'keluar' => 'warning text-dark', 'pindah_kelas' => 'info'];
+                $statusBadge = ['pending' => 'warning text-dark', 'approved' => 'success', 'rejected' => 'danger', 'dibatalkan' => 'secondary'];
+                $statusLabel = ['pending' => 'Pending', 'approved' => 'Berlaku', 'rejected' => 'Ditolak', 'dibatalkan' => 'Dibatalkan'];
 
                 $direction = '';
                 if ($m['type'] === 'masuk') {
@@ -91,9 +92,19 @@
                     <span class="text-muted">Siswa baru (pending)</span>
                   <?php endif ?>
                 </td>
-                <td><span class="badge bg-<?= $typeBadge[$m['type']] ?>"><?= $typeLabel[$m['type']] ?></span></td>
-                <td><?= $direction ?></td>
-                <td><span class="badge bg-<?= $statusBadge[$m['status']] ?>"><?= $statusLabel[$m['status']] ?></span></td>
+                <td><span class="badge bg-<?= $typeBadge[$m['type']] ?? 'secondary' ?>"><?= $typeLabel[$m['type']] ?? $m['type'] ?></span></td>
+                <td>
+                  <?= $direction ?>
+                  <?php if (!empty($m['letter_number'])): ?>
+                    <br><small class="font-monospace text-muted"><?= esc($m['letter_number']) ?></small>
+                  <?php endif ?>
+                </td>
+                <td>
+                  <span class="badge bg-<?= $statusBadge[$m['status']] ?? 'secondary' ?>"><?= $statusLabel[$m['status']] ?? ucfirst($m['status']) ?></span>
+                  <?php if (!empty($m['signed_file'])): ?>
+                    <br><span class="badge bg-primary-subtle text-primary border border-primary-subtle mt-1" title="PDF Final Bertanda Tangan"><i class="bi bi-patch-check-fill"></i> Final</span>
+                  <?php endif ?>
+                </td>
                 <td>
                   <a href="<?= base_url('admin/student-mutation/show/' . $m['id']) ?>"
                      class="btn btn-info btn-sm" title="Detail">
@@ -105,7 +116,7 @@
                       <i class="bi bi-printer"></i>
                     </a>
                   <?php endif ?>
-                  <?php if ($m['status'] !== 'approved'): ?>
+                  <?php if (!in_array($m['status'], ['approved', 'dibatalkan'], true)): ?>
                     <form action="<?= base_url('admin/student-mutation/delete/' . $m['id']) ?>" method="post"
                           class="d-inline" onsubmit="return confirm('Yakin hapus mutasi ini?')">
                       <?= csrf_field() ?>

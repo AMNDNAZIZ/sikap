@@ -75,6 +75,7 @@
           <option value="all" <?= $selectedStatus === 'all' ? 'selected' : '' ?>>Semua Status</option>
           <option value="aktif" <?= $selectedStatus === 'aktif' ? 'selected' : '' ?>>Aktif</option>
           <option value="lulus" <?= $selectedStatus === 'lulus' ? 'selected' : '' ?>>Lulus</option>
+          <option value="mutasi_keluar" <?= $selectedStatus === 'mutasi_keluar' ? 'selected' : '' ?>>Mutasi Keluar</option>
           <option value="pindah" <?= $selectedStatus === 'pindah' ? 'selected' : '' ?>>Pindah</option>
           <option value="dropout" <?= $selectedStatus === 'dropout' ? 'selected' : '' ?>>Drop Out</option>
           <option value="nonaktif" <?= $selectedStatus === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option>
@@ -127,10 +128,18 @@
                   'aktif' => 'success',
                   'nonaktif' => 'secondary',
                   'dropout' => 'danger',
-                  'lulus' => 'primary'
+                  'lulus' => 'primary',
+                  'mutasi_keluar' => 'warning text-dark',
                 ][$status] ?? 'secondary';
+                $statusLabel = [
+                  'aktif' => 'Aktif',
+                  'nonaktif' => 'Nonaktif',
+                  'dropout' => 'Dropout',
+                  'lulus' => 'Lulus',
+                  'mutasi_keluar' => 'Mutasi Keluar',
+                ][$status] ?? ucfirst($status);
                 ?>
-                <span class="badge bg-<?= $badgeClass ?>"><?= ucfirst($status) ?></span>
+                <span class="badge bg-<?= $badgeClass ?>"><?= esc($statusLabel) ?></span>
               </td>
               <td>
                 <?php if (session()->get('user')['role_id'] != 2): ?>

@@ -265,13 +265,15 @@
           <input type="hidden" name="recipient_name" id="recipient_name" value="<?= esc(old('recipient_name', '')) ?>">
 
           <!-- Autocomplete Siswa -->
-          <div id="recipient-siswa-section" class="position-relative">
+          <div id="recipient-siswa-section">
             <label class="form-label fw-semibold" for="recipient_search_siswa">Nama Siswa <span class="text-danger">*</span></label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" id="recipient_search_siswa" class="form-control" placeholder="Ketik nama atau NISN siswa..." autocomplete="off">
+            <div class="position-relative">
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="recipient_search_siswa" class="form-control" placeholder="Ketik nama atau NISN siswa..." autocomplete="off">
+              </div>
+              <div id="siswa-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             </div>
-            <div id="siswa-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             <input type="hidden" name="alamat_domisili" id="f_alamat">
 
             <!-- Detail Data Siswa (Visible & Editable) -->
@@ -333,13 +335,15 @@
           </div>
 
           <!-- Autocomplete Guru -->
-          <div id="recipient-guru-section" class="position-relative" style="display:none;">
+          <div id="recipient-guru-section" style="display:none;">
             <label class="form-label fw-semibold" for="recipient_search_guru">Nama Guru <span class="text-danger">*</span></label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" id="recipient_search_guru" class="form-control" placeholder="Ketik nama atau NIP guru..." autocomplete="off">
+            <div class="position-relative">
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="recipient_search_guru" class="form-control" placeholder="Ketik nama atau NIP guru..." autocomplete="off">
+              </div>
+              <div id="guru-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             </div>
-            <div id="guru-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             
             <!-- Detail Data Guru (Visible & Editable) -->
             <div id="guru-detail-fields" class="mt-3 p-3 bg-light rounded border" style="display:none;">
@@ -369,7 +373,6 @@
                   <input type="text" name="status_kepegawaian" id="f_status_kepegawaian" class="form-control form-control-sm" placeholder="PNS / PPPK / Honorer">
                 </div>
               </div>
-            </div>
             </div>
           </div>
 
@@ -470,13 +473,15 @@
           </div>
 
           <!-- Multi Guru Section (Pilih Lebih Dari 1 Guru) -->
-          <div id="recipient-multi-guru-section" class="position-relative" style="display:none;">
+          <div id="recipient-multi-guru-section" style="display:none;">
             <label class="form-label fw-semibold" for="recipient_search_multi_guru">Cari &amp; Tambah Guru / Tendik <span class="text-danger">*</span></label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" id="recipient_search_multi_guru" class="form-control" placeholder="Ketik nama atau NIP guru untuk menambah penerima..." autocomplete="off">
+            <div class="position-relative">
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="recipient_search_multi_guru" class="form-control" placeholder="Ketik nama atau NIP guru untuk menambah penerima..." autocomplete="off">
+              </div>
+              <div id="multi-guru-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             </div>
-            <div id="multi-guru-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             
             <div class="mt-2 p-2 bg-light rounded border" id="multi-guru-selected-wrapper">
               <small class="fw-semibold text-secondary d-block mb-1"><i class="bi bi-people me-1"></i>Daftar Penerima Guru Ditambahkan:</small>
@@ -487,13 +492,15 @@
           </div>
 
           <!-- Multi Siswa Section (Pilih Lebih Dari 1 Siswa) -->
-          <div id="recipient-multi-siswa-section" class="position-relative" style="display:none;">
+          <div id="recipient-multi-siswa-section" style="display:none;">
             <label class="form-label fw-semibold" for="recipient_search_multi_siswa">Cari &amp; Tambah Siswa <span class="text-danger">*</span></label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" id="recipient_search_multi_siswa" class="form-control" placeholder="Ketik nama atau NISN siswa untuk menambah penerima..." autocomplete="off">
+            <div class="position-relative">
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="recipient_search_multi_siswa" class="form-control" placeholder="Ketik nama atau NISN siswa untuk menambah penerima..." autocomplete="off">
+              </div>
+              <div id="multi-siswa-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             </div>
-            <div id="multi-siswa-autocomplete-result" class="autocomplete-suggestions list-group"></div>
             
             <div class="mt-2 p-2 bg-light rounded border" id="multi-siswa-selected-wrapper">
               <small class="fw-semibold text-secondary d-block mb-1"><i class="bi bi-people me-1"></i>Daftar Penerima Siswa Ditambahkan:</small>

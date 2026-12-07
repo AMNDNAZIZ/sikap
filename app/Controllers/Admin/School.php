@@ -108,6 +108,25 @@ class School extends BaseController
             'longitude' => $this->request->getPost('longitude') ?: null,
         ];
 
+        // Kolom tambahan untuk Kop Dinas & Surat Mutasi (aman jika migrasi belum dijalankan)
+        $db = \Config\Database::connect();
+        $dinasLevel = $this->request->getPost('dinas_level');
+        $dinasLevel = in_array($dinasLevel, ['kota', 'provinsi'], true) ? $dinasLevel : 'provinsi';
+        $mutationSchoolFields = [
+            'postal_code'       => trim((string) $this->request->getPost('postal_code')) ?: null,
+            'dinas_level'       => $dinasLevel,
+            'sudin_region'      => trim((string) $this->request->getPost('sudin_region')) ?: null,
+            'kasatpel_name'     => trim((string) $this->request->getPost('kasatpel_name')) ?: null,
+            'kasatpel_nip'      => trim((string) $this->request->getPost('kasatpel_nip')) ?: null,
+            'kepala_sudin_name' => trim((string) $this->request->getPost('kepala_sudin_name')) ?: null,
+            'kepala_sudin_nip'  => trim((string) $this->request->getPost('kepala_sudin_nip')) ?: null,
+        ];
+        foreach ($mutationSchoolFields as $col => $val) {
+            if ($db->fieldExists($col, 'school_profile')) {
+                $data[$col] = $val;
+            }
+        }
+
         if ($logoName) {
             $data['logo'] = $logoName;
         }

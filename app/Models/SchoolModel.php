@@ -11,6 +11,7 @@ class SchoolModel extends Model
     protected $useTimestamps = true;
     protected $allowedFields = [
         'name', 'npsn', 'nis_nss_nds', 'address', 'village', 'district', 'city_regency', 'province',
+        'postal_code', 'dinas_level', 'sudin_region', 'kasatpel_name', 'kasatpel_nip', 'kepala_sudin_name', 'kepala_sudin_nip',
         'phone', 'email', 'website', 'tinymce_api_key',
         'logo', 'regional_logo', 'headmaster', 'principal_nip', 'principal_signature', 'level', 'status',
         'vision', 'mission', 'vision_image',

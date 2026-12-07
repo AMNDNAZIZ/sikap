@@ -36,6 +36,7 @@
             <select name="status" class="form-select">
               <?php $currStatus = $record['status'] ?? 'aktif'; ?>
               <option value="aktif" <?= $currStatus == 'aktif' ? 'selected' : '' ?>>Aktif</option>
+              <option value="mutasi_keluar" <?= $currStatus == 'mutasi_keluar' ? 'selected' : '' ?>>Mutasi Keluar</option>
               <option value="nonaktif" <?= $currStatus == 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option>
               <option value="dropout" <?= $currStatus == 'dropout' ? 'selected' : '' ?>>Dropout</option>
               <option value="lulus" <?= $currStatus == 'lulus' ? 'selected' : '' ?>>Lulus</option>

@@ -22,6 +22,8 @@
 $typeName = $letter_types[$letter['letter_type']] ?? $letter['letter_type'];
 $ld = $letter['letter_data'] ?? [];
 $isRevoked = $letter['status'] === 'revoked';
+$isFromMutation = ($letter['letter_type'] ?? '') === 'mutasi_keluar';
+$linkedMutationId = (int) ($ld['mutation_id'] ?? 0);
 ?>
 
 <!-- ===== TOP HEADER ===== -->
@@ -39,32 +41,47 @@ $isRevoked = $letter['status'] === 'revoked';
     <a href="<?= base_url('admin/surat-keluar') ?>" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-xs">
       <i class="bi bi-arrow-left me-1"></i>Kembali
     </a>
-    <?php if (!$isRevoked): ?>
-      <a href="<?= base_url('admin/surat-keluar/edit/' . $letter['id']) ?>"
-         class="btn btn-primary btn-sm rounded-pill px-3 shadow-xs">
-        <i class="bi bi-pencil-square me-1"></i>Edit Surat
+    <?php if ($isFromMutation): ?>
+      <?php if ($linkedMutationId > 0): ?>
+        <a href="<?= base_url('admin/student-mutation/show/' . $linkedMutationId) ?>"
+           class="btn btn-primary btn-sm rounded-pill px-3 shadow-xs">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Kelola di Mutasi Siswa
+        </a>
+        <?php if (!$isRevoked): ?>
+          <a href="<?= base_url('admin/student-mutation/print/' . $linkedMutationId . '?doc=paket') ?>"
+             target="_blank" class="btn btn-success btn-sm rounded-pill px-3 shadow-xs">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Cetak Paket F4
+          </a>
+        <?php endif; ?>
+      <?php endif; ?>
+    <?php else: ?>
+      <?php if (!$isRevoked): ?>
+        <a href="<?= base_url('admin/surat-keluar/edit/' . $letter['id']) ?>"
+           class="btn btn-primary btn-sm rounded-pill px-3 shadow-xs">
+          <i class="bi bi-pencil-square me-1"></i>Edit Surat
+        </a>
+        <button type="button"
+                class="btn btn-success btn-sm rounded-pill px-3 shadow-xs btn-trigger-download"
+                data-bs-toggle="modal"
+                data-bs-target="#modalDownloadPdf"
+                data-letter-id="<?= $letter['id'] ?>"
+                data-letter-number="<?= esc($letter['letter_number']) ?>"
+                data-recipient-name="<?= esc($letter['recipient_name']) ?>"
+                data-letter-type="<?= esc($letter_types[$letter['letter_type']] ?? $letter['letter_type']) ?>"
+                id="btn-download-pdf">
+          <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF
+        </button>
+      <?php endif; ?>
+      <a href="<?= base_url('admin/surat-keluar/duplicate/' . $letter['id']) ?>"
+         class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-xs">
+        <i class="bi bi-copy me-1"></i>Salin Naskah
       </a>
-      <button type="button"
-              class="btn btn-success btn-sm rounded-pill px-3 shadow-xs btn-trigger-download"
-              data-bs-toggle="modal"
-              data-bs-target="#modalDownloadPdf"
-              data-letter-id="<?= $letter['id'] ?>"
-              data-letter-number="<?= esc($letter['letter_number']) ?>"
-              data-recipient-name="<?= esc($letter['recipient_name']) ?>"
-              data-letter-type="<?= esc($letter_types[$letter['letter_type']] ?? $letter['letter_type']) ?>"
-              id="btn-download-pdf">
-        <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF
-      </button>
-    <?php endif; ?>
-    <a href="<?= base_url('admin/surat-keluar/duplicate/' . $letter['id']) ?>"
-       class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-xs">
-      <i class="bi bi-copy me-1"></i>Salin Naskah
-    </a>
-    <?php if (!$isRevoked): ?>
-      <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 shadow-xs" id="btn-revoke-open"
-              data-bs-toggle="modal" data-bs-target="#modal-revoke">
-        <i class="bi bi-x-circle me-1"></i>Cabut Surat
-      </button>
+      <?php if (!$isRevoked): ?>
+        <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 shadow-xs" id="btn-revoke-open"
+                data-bs-toggle="modal" data-bs-target="#modal-revoke">
+          <i class="bi bi-x-circle me-1"></i>Cabut Surat
+        </button>
+      <?php endif; ?>
     <?php endif; ?>
   </div>
 </div>
