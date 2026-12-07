@@ -230,12 +230,13 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
                              class="btn btn-warning" title="Edit Nilai">
                             ✏️ Edit
                           </a>
-                        <form action="<?= site_url("admin/assessments/deleteOne/{$s['id']}/{$type}") ?>" method="post" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus nilai siswa <?= esc($s['student_name'] ?? '-') ?>?')">
-                          <?= csrf_field() ?>
-                          <button type="submit" class="btn btn-danger" title="Hapus Nilai">
+                          <button type="button"
+                                  class="btn btn-danger btn-delete-one"
+                                  data-delete-url="<?= esc(site_url("admin/assessments/deleteOne/{$s['id']}/{$type}")) ?>"
+                                  data-student-name="<?= esc($s['student_name'] ?? '-') ?>"
+                                  title="Hapus Nilai">
                             🗑 Hapus
                           </button>
-                        </form>
                       </div>
                     </td>
                   </tr>
@@ -258,6 +259,12 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
         </div>
       </div>
     </div>
+  </form>
+
+  <!-- Form Hapus Satuan (di luar #bulkDeleteForm agar HTML tidak bersarang) -->
+  <form id="deleteOneForm" method="POST" class="d-none">
+    <?= csrf_field() ?>
+    <input type="hidden" name="redirect_url" value="<?= esc(current_url(true)) ?>">
   </form>
 
   <!-- Tombol Aksi -->
@@ -473,6 +480,21 @@ function buildTabUrl($type, $entityId, $method, $semester = null, $classId = nul
         document.getElementById('bulkDeleteForm').submit();
       }
     };
+
+    document.querySelectorAll('.btn-delete-one').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const url = this.getAttribute('data-delete-url');
+        const name = this.getAttribute('data-student-name') || '-';
+        if (!url) return;
+        if (confirm(`Yakin ingin menghapus nilai siswa ${name}?`)) {
+          const form = document.getElementById('deleteOneForm');
+          if (form) {
+            form.setAttribute('action', url);
+            form.submit();
+          }
+        }
+      });
+    });
 
     window.openMoveSumatifModal = function(mode) {
       const container = document.getElementById('moveSelectedIdsContainer');

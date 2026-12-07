@@ -1332,31 +1332,126 @@ class Assessment extends BaseController
     }
 
 
+    /**
+     * Petakan tipe penilaian ke nama tabel skor di database.
+     */
+    private function resolveScoreTable(string $type): ?string
+    {
+        $map = [
+            'formatif' => 'material_scores',
+            'sumatif'  => 'summative_scores',
+            'final'    => 'final_exam_scores',
+            'pts'      => 'pts_scores',
+        ];
+
+        return $map[$type] ?? null;
+    }
+
+    /**
+     * Validasi URL redirect internal agar aman dari open redirect.
+     */
+    private function resolveValidRedirect(?string $redirectUrl): string
+    {
+        if (empty($redirectUrl)) {
+            return '';
+        }
+
+        $siteBase = rtrim(site_url(), '/');
+        if (stripos($redirectUrl, $siteBase) === 0) {
+            return $redirectUrl;
+        }
+        if (strpos($redirectUrl, '/') === 0) {
+            return $siteBase . $redirectUrl;
+        }
+
+        return '';
+    }
+
+    /**
+     * Filter daftar ID skor agar guru hanya dapat menghapus nilai pada mata pelajaran yang diampunya.
+     *
+     * @param string $type
+     * @param array  $ids
+     * @return array
+     */
+    private function filterAuthorizedScoreIds(string $type, array $ids): array
+    {
+        helper('cbt');
+        $ctx = get_cbt_user_context();
+        if (!in_array($ctx['role_id'], [1, 2, 3], true)) {
+            return [];
+        }
+
+        if (!$ctx['is_teacher']) {
+            return $ids;
+        }
+
+        if (empty($ctx['teacher_id']) || empty($ids)) {
+            return [];
+        }
+
+        $activeYear = $this->academicYearModel->getActiveYear();
+        $taQuery    = $this->db->table('teaching_assignments')
+            ->distinct()
+            ->select('subject_id')
+            ->where('teacher_id', $ctx['teacher_id']);
+        if (!empty($activeYear['id'])) {
+            $taQuery->where('academic_year_id', $activeYear['id']);
+        }
+        $allowedSubjects = array_map('intval', array_column($taQuery->get()->getResultArray(), 'subject_id'));
+        if (empty($allowedSubjects)) {
+            return [];
+        }
+
+        if ($type === 'formatif') {
+            $rows = $this->db->table('material_scores ms')
+                ->select('ms.id')
+                ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id')
+                ->whereIn('ms.id', $ids)
+                ->whereIn('atp.subject_id', $allowedSubjects)
+                ->get()->getResultArray();
+            return array_map('intval', array_column($rows, 'id'));
+        }
+
+        $table = $this->resolveScoreTable($type);
+        if (!$table) {
+            return [];
+        }
+
+        $rows = $this->db->table($table)
+            ->select('id')
+            ->whereIn('id', $ids)
+            ->whereIn('subject_id', $allowedSubjects)
+            ->get()->getResultArray();
+
+        return array_map('intval', array_column($rows, 'id'));
+    }
+
     public function deleteOne($id, $type)
     {
-        if ($type === 'formatif') {
-            // Soft delete → kosongkan score saja
-            $this->db->table('material_scores')
-                ->where('id', $id)
-                ->update(['score' => null]);
-
-        } elseif ($type === 'sumatif') {
-            $this->db->table('summative_scores')
-                ->where('id', $id)
-                ->update(['score' => null]);
-
-        } elseif ($type === 'final') {
-            $this->db->table('final_exam_scores')
-                ->where('id', $id)
-                ->update(['score' => null]);
-
-        } elseif ($type === 'pts') {
-            // Hapus baris PTS (bukan soft delete) agar siswa muncul lagi di form input
-            $this->db->table('pts_scores')
-                ->where('id', $id)
-                ->delete();
-        } else {
+        $table = $this->resolveScoreTable((string) $type);
+        if (!$table) {
             return redirect()->back()->with('error', 'Jenis penilaian tidak valid.');
+        }
+
+        $id = (int) $id;
+        if ($id <= 0) {
+            return redirect()->back()->with('error', 'ID nilai tidak valid.');
+        }
+
+        $authorizedIds = $this->filterAuthorizedScoreIds((string) $type, [$id]);
+        if (empty($authorizedIds)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses atau data nilai tidak ditemukan.');
+        }
+
+        // Hapus baris nilai secara langsung (kolom score di material_scores/summative_scores/final_exam_scores bertipe NOT NULL)
+        $this->db->table($table)
+            ->where('id', $id)
+            ->delete();
+
+        $validRedirect = $this->resolveValidRedirect($this->request->getPost('redirect_url'));
+        if (!empty($validRedirect)) {
+            return redirect()->to($validRedirect)->with('success', 'Nilai siswa berhasil dihapus.');
         }
 
         return redirect()->back()->with('success', 'Nilai siswa berhasil dihapus.');
@@ -1374,45 +1469,29 @@ class Assessment extends BaseController
             return redirect()->back()->with('error', 'Tidak ada data nilai yang dipilih untuk dihapus.');
         }
 
-        $ids = array_filter(array_map('intval', $ids));
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
         if (empty($ids)) {
             return redirect()->back()->with('error', 'Pilihan nilai tidak valid.');
         }
 
-        if ($type === 'pts') {
-            // Hapus baris PTS (bukan soft delete) agar siswa muncul kembali di input form & impor CBT
-            $this->db->table('pts_scores')
-                ->whereIn('id', $ids)
-                ->delete();
-        } elseif ($type === 'formatif') {
-            $this->db->table('material_scores')
-                ->whereIn('id', $ids)
-                ->update(['score' => null]);
-        } elseif ($type === 'sumatif') {
-            $this->db->table('summative_scores')
-                ->whereIn('id', $ids)
-                ->update(['score' => null]);
-        } elseif ($type === 'final') {
-            $this->db->table('final_exam_scores')
-                ->whereIn('id', $ids)
-                ->update(['score' => null]);
-        } else {
+        $table = $this->resolveScoreTable((string) $type);
+        if (!$table) {
             return redirect()->back()->with('error', 'Jenis penilaian tidak valid.');
         }
 
-        $count = count($ids);
-        $message = "Berhasil menghapus {$count} nilai siswa terpilih.";
-
-        $siteBase = rtrim(site_url(), '/');
-        $validRedirect = '';
-        if (!empty($redirectUrl)) {
-            if (stripos($redirectUrl, $siteBase) === 0) {
-                $validRedirect = $redirectUrl;
-            } elseif (strpos($redirectUrl, '/') === 0) {
-                $validRedirect = $siteBase . $redirectUrl;
-            }
+        $authorizedIds = $this->filterAuthorizedScoreIds((string) $type, $ids);
+        if (empty($authorizedIds)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses untuk menghapus nilai terpilih.');
         }
 
+        $this->db->table($table)
+            ->whereIn('id', $authorizedIds)
+            ->delete();
+
+        $count = count($authorizedIds);
+        $message = "Berhasil menghapus {$count} nilai siswa terpilih.";
+
+        $validRedirect = $this->resolveValidRedirect($redirectUrl);
         if (!empty($validRedirect)) {
             return redirect()->to($validRedirect)->with('success', $message);
         }
