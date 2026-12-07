@@ -400,6 +400,15 @@
           Pilihan ini <strong>berlaku untuk semua kelas pada Tingkat/Level <?= esc($classLevel) ?></strong>.
         </div>
 
+        <?php if (!empty($tpSettingsMeta['set_by_other'])): ?>
+          <div class="alert alert-warning py-2 small mb-3 border-warning">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            <strong>Perhatian:</strong> TP Acuan untuk Level <?= esc($classLevel) ?> ini sebelumnya telah diatur oleh
+            <strong><?= esc($tpSettingsMeta['owner_name'] ?? 'guru lain') ?></strong><?= !empty($tpSettingsMeta['updated_at']) ? ' (' . esc(date('d/m/Y H:i', strtotime($tpSettingsMeta['updated_at']))) . ')' : '' ?>.
+            Jika Anda mengubah dan menyimpan pilihan di sini, daftar TP Acuan untuk seluruh kelas pada Level <?= esc($classLevel) ?> akan ikut diperbarui.
+          </div>
+        <?php endif; ?>
+
         <?php if (empty($allTps)): ?>
           <div class="alert alert-warning py-3 text-center">
             <i class="bi bi-exclamation-triangle fa-2x mb-2 d-block"></i>
@@ -624,7 +633,20 @@ $(function() {
   });
 
   // ── Simpan Pengaturan TP Acuan (AJAX) ───────────────────────────────
+  var tpSetByOther = <?= !empty($tpSettingsMeta['set_by_other']) ? 'true' : 'false' ?>;
+  var tpOwnerName  = <?= json_encode((string) ($tpSettingsMeta['owner_name'] ?? 'guru lain')) ?>;
+  var tpClassLevel = <?= json_encode((string) ($classLevel ?? '')) ?>;
+
   $('#btn-save-tp-settings').on('click', function() {
+    if (tpSetByOther) {
+      var confirmMsg = 'TP Acuan untuk Level ' + tpClassLevel + ' sebelumnya telah diatur oleh ' + tpOwnerName + '.\n\n'
+        + 'Menyimpan perubahan ini akan memperbarui TP Acuan untuk seluruh kelas pada Level ' + tpClassLevel + '.\n\n'
+        + 'Apakah Anda yakin ingin tetap menyimpan perubahan?';
+      if (!confirm(confirmMsg)) {
+        return;
+      }
+    }
+
     var btn = $(this).prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...');
 
     $.ajax({

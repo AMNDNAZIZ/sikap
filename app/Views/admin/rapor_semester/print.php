@@ -164,11 +164,27 @@ $renderFooter = function ($stu, $class, $pageNum) {
     }
     .identitas-col {
       display: table-cell;
-      width: 50%;
       vertical-align: top;
     }
-    .identitas-col:first-child { padding-right: 20px; }
-    .identitas-col:last-child  { padding-left: 10px; }
+    .identitas-col:first-child {
+      width: auto;
+      padding-right: 24px;
+    }
+    .identitas-col:last-child {
+      width: 1%;
+      white-space: nowrap;
+      padding-left: 16px;
+    }
+    .identitas-col:last-child .id-label {
+      width: 92px;
+      white-space: nowrap;
+    }
+    .identitas-col:last-child .id-sep {
+      width: 12px;
+    }
+    .identitas-col:last-child .id-val {
+      white-space: nowrap;
+    }
 
     .id-row {
       display: table;
@@ -212,9 +228,11 @@ $renderFooter = function ($stu, $class, $pageNum) {
       background-color: #f2f2f2;
       font-weight: bold;
       text-align: center;
+      vertical-align: middle;
     }
-    .nomor { width: 38px; text-align: center; }
-    .angka { width: 80px; text-align: center; }
+    .nomor { width: 38px; text-align: center; vertical-align: middle !important; }
+    .mapel { vertical-align: middle !important; }
+    .angka { width: 80px; text-align: center; vertical-align: middle !important; }
     .desc  { text-align: justify; font-size: 8.8pt; line-height: 1.35; }
 
     /* ── Layout Presensi & Catatan Wali Kelas Sejajar ── */
@@ -533,7 +551,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                 <?php if (($row['subject_group'] ?? 'A') !== 'B'): ?>
                   <tr>
                     <td class="nomor"><?= $noA++ ?></td>
-                    <td><?= esc($row['subject_name']) ?></td>
+                    <td class="mapel"><?= esc($row['subject_name']) ?></td>
                     <td class="angka"><?= $row['nilai'] !== null ? number_format($row['nilai'], 0) : '-' ?></td>
                     <td class="desc"><?= nl2br(esc($row['deskripsi'])) ?></td>
                   </tr>
@@ -548,7 +566,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                 <?php if (($row['subject_group'] ?? 'A') === 'B'): ?>
                   <tr>
                     <td class="nomor"><?= $noB++ ?></td>
-                    <td><?= esc($row['subject_name']) ?></td>
+                    <td class="mapel"><?= esc($row['subject_name']) ?></td>
                     <td class="angka"><?= $row['nilai'] !== null ? number_format($row['nilai'], 0) : '-' ?></td>
                     <td class="desc"><?= nl2br(esc($row['deskripsi'])) ?></td>
                   </tr>
@@ -558,7 +576,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
               <?php $no = 1; foreach ($rows as $row): ?>
                 <tr>
                   <td class="nomor"><?= $no++ ?></td>
-                  <td><?= esc($row['subject_name']) ?></td>
+                  <td class="mapel"><?= esc($row['subject_name']) ?></td>
                   <td class="angka"><?= $row['nilai'] !== null ? number_format($row['nilai'], 0) : '-' ?></td>
                   <td class="desc"><?= nl2br(esc($row['deskripsi'])) ?></td>
                 </tr>

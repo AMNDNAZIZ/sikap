@@ -399,6 +399,43 @@ class Erapor extends BaseController
             }
         }
 
+        // Metadata pembuat TP Acuan level ini (untuk peringatan bila sebelumnya diatur guru/pengguna lain)
+        $currentUserId = (int) ($user['id'] ?? 0);
+        $tpOwnerUserId = 0;
+        $tpUpdatedAt   = null;
+        foreach ($selectedTpRows as $sRow) {
+            if (!empty($sRow['created_by'])) {
+                $tpOwnerUserId = (int) $sRow['created_by'];
+            }
+            if (!empty($sRow['updated_at'])) {
+                $tpUpdatedAt = $sRow['updated_at'];
+            }
+        }
+
+        $tpOwnerName      = null;
+        $isTpSetByOther   = (!empty($selectedTpRows) && $tpOwnerUserId > 0 && $tpOwnerUserId !== $currentUserId);
+        if ($isTpSetByOther) {
+            $ownerRow = $this->db->table('users u')
+                ->select('u.fullname, u.username, t.name as teacher_name')
+                ->join('teachers t', "t.user_id = u.id OR (u.related_type = 'teacher' AND t.id = u.related_id)", 'left')
+                ->where('u.id', $tpOwnerUserId)
+                ->get()->getRowArray();
+            if ($ownerRow) {
+                $tpOwnerName = trim((string) ($ownerRow['teacher_name'] ?: ($ownerRow['fullname'] ?: $ownerRow['username'])));
+            }
+            if (empty($tpOwnerName)) {
+                $tpOwnerName = 'guru/pengguna lain';
+            }
+        }
+
+        $tpSettingsMeta = [
+            'has_existing'  => !empty($selectedTpRows),
+            'set_by_other'  => $isTpSetByOther,
+            'owner_user_id' => $tpOwnerUserId,
+            'owner_name'    => $tpOwnerName,
+            'updated_at'    => $tpUpdatedAt,
+        ];
+
         // Filter TP aktif yang terpilih
         $activeSelectedTps = [];
         if (!empty($selectedTpIds)) {
@@ -444,6 +481,7 @@ class Erapor extends BaseController
             'studentTpMap'      => $studentTpMap,
             'classLevel'        => $classLevel,
             'prevContext'       => $prevContext,
+            'tpSettingsMeta'    => $tpSettingsMeta,
         ]);
     }
 
