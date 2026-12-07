@@ -26,6 +26,7 @@ class SuratKeluar extends BaseController
 
     // Label human-readable untuk setiap jenis surat
     public const LETTER_TYPES = [
+        'mutasi_keluar'           => 'Surat Pengantar Mutasi Keluar',
         'keterangan_mutasi_masuk' => 'Ket. Mutasi Masuk',
         'keterangan_mengajar'     => 'Ket. Mengajar (Guru)',
         'keterangan_aktif'        => 'Ket. Siswa Aktif',
@@ -369,6 +370,11 @@ class SuratKeluar extends BaseController
             return redirect()->to(base_url('admin/surat-keluar'))->with('error', 'Surat tidak ditemukan.');
         }
 
+        if (($letter['letter_type'] ?? '') === 'mutasi_keluar') {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id))
+                             ->with('error', 'Surat asal Mutasi Siswa terkunci dan tidak dapat diedit dari menu Surat Keluar.');
+        }
+
         if ($letter['status'] === 'revoked') {
             return redirect()->to(base_url('admin/surat-keluar/detail/' . $id))
                              ->with('error', 'Surat yang sudah dicabut tidak dapat diedit.');
@@ -412,6 +418,11 @@ class SuratKeluar extends BaseController
         $letter = $this->model->find($id);
         if (!$letter) {
             return redirect()->to(base_url('admin/surat-keluar'))->with('error', 'Surat tidak ditemukan.');
+        }
+
+        if (($letter['letter_type'] ?? '') === 'mutasi_keluar') {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id))
+                             ->with('error', 'Surat asal Mutasi Siswa terkunci dan tidak dapat diedit dari menu Surat Keluar.');
         }
 
         if ($letter['status'] === 'revoked') {
@@ -515,6 +526,11 @@ class SuratKeluar extends BaseController
             return redirect()->to(base_url('admin/surat-keluar'))->with('error', 'Surat tidak ditemukan.');
         }
 
+        if (($letter['letter_type'] ?? '') === 'mutasi_keluar') {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id))
+                             ->with('error', 'Surat asal Mutasi Siswa terkunci dan tidak dapat disalin dari menu Surat Keluar.');
+        }
+
         $letter = $this->model->decodeJson($letter);
         session()->setFlashdata('duplicated_letter', $letter);
 
@@ -571,6 +587,16 @@ class SuratKeluar extends BaseController
             return redirect()->back()->with('error', 'Surat tidak ditemukan.');
         }
 
+        if (($letter['letter_type'] ?? '') === 'mutasi_keluar') {
+            $decoded = $this->model->decodeJson($letter);
+            $mutId   = (int) ($decoded['letter_data']['mutation_id'] ?? 0);
+            if ($mutId > 0) {
+                return redirect()->to(base_url('admin/student-mutation/print/' . $mutId . '?doc=paket'));
+            }
+            return redirect()->to(base_url('admin/student-mutation'))
+                             ->with('error', 'Silakan cetak surat mutasi melalui submodul Mutasi Siswa.');
+        }
+
         $school   = (new SchoolModel())->first();
         $settings = new SettingsModel();
 
@@ -624,6 +650,11 @@ class SuratKeluar extends BaseController
         $letter = $this->model->find($id);
         if (! $letter) {
             return redirect()->back()->with('error', 'Surat tidak ditemukan.');
+        }
+
+        if (($letter['letter_type'] ?? '') === 'mutasi_keluar') {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id))
+                             ->with('error', 'Surat asal Mutasi Siswa hanya dapat dicabut melalui tombol "Batalkan Mutasi" di submodul Mutasi Siswa.');
         }
 
         $this->model->update($id, [
@@ -1263,6 +1294,16 @@ class SuratKeluar extends BaseController
         $letter = $this->model->find($id);
         if (! $letter) {
             return redirect()->back()->with('error', 'Surat tidak ditemukan.');
+        }
+
+        if (($letter['letter_type'] ?? '') === 'mutasi_keluar') {
+            $decoded = $this->model->decodeJson($letter);
+            $mutId   = (int) ($decoded['letter_data']['mutation_id'] ?? 0);
+            if ($mutId > 0) {
+                return redirect()->to(base_url('admin/student-mutation/print/' . $mutId . '?doc=paket'));
+            }
+            return redirect()->to(base_url('admin/student-mutation'))
+                             ->with('error', 'Silakan cetak surat mutasi melalui submodul Mutasi Siswa.');
         }
 
         $school   = (new SchoolModel())->first();

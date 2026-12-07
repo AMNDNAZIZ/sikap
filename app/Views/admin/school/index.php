@@ -157,7 +157,56 @@
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">Provinsi</label>
                                 <input type="text" name="province" class="form-control"
-                                    value="<?= $school['province'] ?? '' ?>" placeholder="Contoh: Prov. D.K.I. Jakarta">
+                                    value="<?= esc($school['province'] ?? '') ?>" placeholder="Contoh: Daerah Khusus Ibukota Jakarta">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Kode Pos</label>
+                                <input type="text" name="postal_code" class="form-control" maxlength="15"
+                                    value="<?= esc($school['postal_code'] ?? '') ?>" placeholder="Contoh: 11180">
+                            </div>
+
+                            <div class="col-12 mt-4">
+                                <h6 class="fw-bold section-title mb-1">
+                                    <i class="bi bi-file-earmark-text me-2"></i>Pengaturan Kop Dinas &amp; Pejabat Surat Mutasi
+                                </h6>
+                                <small class="text-muted">Digunakan secara otomatis pada Kop Surat Dinas dan blok tanda tangan Surat Mutasi Keluar (SD).</small>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Tingkat Dinas Pendidikan</label>
+                                <select name="dinas_level" class="form-select">
+                                    <option value="provinsi" <?= ($school['dinas_level'] ?? 'provinsi') === 'provinsi' ? 'selected' : '' ?>>Provinsi (PEMERINTAH PROVINSI ...)</option>
+                                    <option value="kota" <?= ($school['dinas_level'] ?? '') === 'kota' ? 'selected' : '' ?>>Kota / Kabupaten (PEMERINTAH KOTA ...)</option>
+                                </select>
+                                <small class="text-muted">Mengambil nama daerah dari kolom Provinsi atau Kota/Kabupaten di atas.</small>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold">Wilayah Suku Dinas (Sudin) / Cabang Dinas</label>
+                                <input type="text" name="sudin_region" class="form-control" maxlength="200"
+                                    value="<?= esc($school['sudin_region'] ?? '') ?>"
+                                    placeholder="Contoh: Suku Dinas Pendidikan Wilayah 1 Kota Administrasi Jakarta Barat">
+                                <small class="text-muted">Dicetak pada baris ketiga kop surat dinas dan blok persetujuan Kepala Sudin. Kosongkan jika tidak ada.</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Nama Kasatpel Pendidikan Kecamatan</label>
+                                <input type="text" name="kasatpel_name" class="form-control" maxlength="150"
+                                    value="<?= esc($school['kasatpel_name'] ?? '') ?>" placeholder="Contoh: Tolib, MM">
+                                <small class="text-muted">Kosongkan agar tercetak titik-titik (.......) pada surat.</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">NIP Kasatpel Pendidikan Kecamatan</label>
+                                <input type="text" name="kasatpel_nip" class="form-control" maxlength="50"
+                                    value="<?= esc($school['kasatpel_nip'] ?? '') ?>" placeholder="Contoh: 197008162008011015">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Nama Kepala Suku Dinas Pendidikan</label>
+                                <input type="text" name="kepala_sudin_name" class="form-control" maxlength="150"
+                                    value="<?= esc($school['kepala_sudin_name'] ?? '') ?>" placeholder="Kosongkan untuk titik-titik">
+                                <small class="text-muted">Kosongkan agar tercetak titik-titik (.......) pada blok Menyetujui.</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">NIP Kepala Suku Dinas Pendidikan</label>
+                                <input type="text" name="kepala_sudin_nip" class="form-control" maxlength="50"
+                                    value="<?= esc($school['kepala_sudin_nip'] ?? '') ?>" placeholder="Kosongkan untuk titik-titik">
                             </div>
                         </div>
                     </div>

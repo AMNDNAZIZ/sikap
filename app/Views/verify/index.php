@@ -119,9 +119,20 @@
                 <td class="fw-medium"><?= date('d F Y', strtotime($letter['issued_at'])) ?></td>
               </tr>
               <tr>
-                <th class="text-muted">Penerima</th>
-                <td class="fw-semibold"><?= esc($letter['recipient_name']) ?></td>
+                <th class="text-muted"><?= !empty($isMutationLetter) ? 'Peserta Didik' : 'Penerima' ?></th>
+                <td class="fw-semibold">
+                  <?= esc($letter['recipient_name']) ?>
+                  <?php if (!empty($isMutationLetter)): ?>
+                    <span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:0.7rem;">Disamarkan demi privasi</span>
+                  <?php endif; ?>
+                </td>
               </tr>
+              <?php if (!empty($letter['letter_type_label'])): ?>
+              <tr>
+                <th class="text-muted">Jenis Surat</th>
+                <td><?= esc($letter['letter_type_label']) ?></td>
+              </tr>
+              <?php endif; ?>
               <tr>
                 <th class="text-muted">Perihal / Hal</th>
                 <td><?= esc($letter['subject']) ?></td>
@@ -156,9 +167,20 @@
                 <td class="fw-bold font-monospace text-danger"><?= esc($letter['letter_number']) ?></td>
               </tr>
               <tr>
-                <th class="text-muted">Penerima</th>
-                <td><?= esc($letter['recipient_name']) ?></td>
+                <th class="text-muted"><?= !empty($isMutationLetter) ? 'Peserta Didik' : 'Penerima' ?></th>
+                <td>
+                  <?= esc($letter['recipient_name']) ?>
+                  <?php if (!empty($isMutationLetter)): ?>
+                    <span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:0.7rem;">Disamarkan demi privasi</span>
+                  <?php endif; ?>
+                </td>
               </tr>
+              <?php if (!empty($letter['letter_type_label'])): ?>
+              <tr>
+                <th class="text-muted">Jenis Surat</th>
+                <td><?= esc($letter['letter_type_label']) ?></td>
+              </tr>
+              <?php endif; ?>
               <tr>
                 <th class="text-muted">Perihal</th>
                 <td><?= esc($letter['subject']) ?></td>

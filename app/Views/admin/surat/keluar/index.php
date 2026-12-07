@@ -384,17 +384,25 @@ function applySortCombo(val) {
                        class="action-btn-pill btn btn-outline-primary btn-sm" title="Lihat Detail">
                       <i class="bi bi-eye"></i>
                     </a>
-                    <button type="button"
-                            class="action-btn-pill btn btn-outline-success btn-sm btn-trigger-download"
-                            data-bs-toggle="modal"
-                            data-bs-target="#modalDownloadPdf"
-                            data-letter-id="<?= $l['id'] ?>"
-                            data-letter-number="<?= esc($l['letter_number']) ?>"
-                            data-recipient-name="<?= esc($l['recipient_name']) ?>"
-                            data-letter-type="<?= esc($letter_types[$l['letter_type']] ?? $l['letter_type']) ?>"
-                            title="Download PDF Resmi">
-                      <i class="bi bi-file-earmark-pdf"></i>
-                    </button>
+                    <?php if (($l['letter_type'] ?? '') === 'mutasi_keluar'): ?>
+                      <a href="<?= base_url('admin/surat-keluar/download-pdf/' . $l['id']) ?>"
+                         target="_blank"
+                         class="action-btn-pill btn btn-outline-success btn-sm" title="Cetak Paket Mutasi F4">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                      </a>
+                    <?php else: ?>
+                      <button type="button"
+                              class="action-btn-pill btn btn-outline-success btn-sm btn-trigger-download"
+                              data-bs-toggle="modal"
+                              data-bs-target="#modalDownloadPdf"
+                              data-letter-id="<?= $l['id'] ?>"
+                              data-letter-number="<?= esc($l['letter_number']) ?>"
+                              data-recipient-name="<?= esc($l['recipient_name']) ?>"
+                              data-letter-type="<?= esc($letter_types[$l['letter_type']] ?? $l['letter_type']) ?>"
+                              title="Download PDF Resmi">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                      </button>
+                    <?php endif; ?>
                   </div>
                 </td>
               </tr>

@@ -244,10 +244,14 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
 
     $routes->get('student-mutation', 'StudentMutation::index', $auth127);
     $routes->get('student-mutation/create', 'StudentMutation::create', $auth127);
+    $routes->get('student-mutation/student-info/(:num)', 'StudentMutation::studentInfo/$1', $auth127);
     $routes->post('student-mutation/store', 'StudentMutation::store', $auth127);
     $routes->get('student-mutation/show/(:num)', 'StudentMutation::show/$1', $auth127);
     $routes->post('student-mutation/approve/(:num)', 'StudentMutation::approve/$1', $auth127);
     $routes->post('student-mutation/reject/(:num)', 'StudentMutation::reject/$1', $auth127);
+    $routes->post('student-mutation/cancel/(:num)', 'StudentMutation::cancel/$1', $auth127);
+    $routes->post('student-mutation/signed/upload/(:num)', 'StudentMutation::uploadSigned/$1', $auth127);
+    $routes->get('student-mutation/signed/download/(:num)', 'StudentMutation::downloadSigned/$1', $auth127);
     $routes->get('student-mutation/print/(:num)', 'StudentMutation::print/$1', $auth127);
     $routes->post('student-mutation/delete/(:num)', 'StudentMutation::delete/$1', $auth127);
 

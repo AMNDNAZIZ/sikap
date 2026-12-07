@@ -438,7 +438,7 @@ class Students extends BaseController
                 }
 
                 // deactivate user account for non-active statuses
-                if ($newStatus && in_array($newStatus, ['lulus', 'dropout', 'nonaktif'])) {
+                if ($newStatus && in_array($newStatus, ['lulus', 'dropout', 'nonaktif', 'mutasi_keluar'])) {
                     if (!empty($student['user_id'])) {
                         $this->db->table('users')
                              ->where('id', $student['user_id'])
@@ -447,7 +447,7 @@ class Students extends BaseController
                     $this->db->table('users')
                          ->where(['related_id' => $id, 'role_id' => 4, 'related_type' => 'student'])
                          ->update(['is_active' => 0]);
-                } elseif ($newStatus === 'aktif' && in_array($record['status'], ['lulus', 'dropout', 'nonaktif'])) {
+                } elseif ($newStatus === 'aktif' && in_array($record['status'], ['lulus', 'dropout', 'nonaktif', 'mutasi_keluar'])) {
                     // reactivate if changed back to aktif
                     if (!empty($student['user_id'])) {
                         $this->db->table('users')

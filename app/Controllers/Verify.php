@@ -79,12 +79,22 @@ class Verify extends BaseController
 
         $status = ($letter['status'] ?? 'active') === 'active' ? 'valid' : 'revoked';
 
+        // Privasi publik untuk surat mutasi keluar: samarkan nama siswa, tanpa NIK/NISN/berkas
+        $isMutationLetter = (($letter['letter_type'] ?? '') === 'mutasi_keluar');
+        if ($isMutationLetter) {
+            $letter['recipient_name'] = \App\Services\MutationLetterService::maskStudentName(
+                (string) ($letter['recipient_name'] ?? '')
+            );
+            $letter['letter_type_label'] = 'Surat Pengantar Perpindahan Peserta Didik (Mutasi Keluar)';
+        }
+
         return view('verify/index', [
-            'title'    => 'Verifikasi Surat — ' . strtoupper($status),
-            'status'   => $status,
-            'letter'   => $letter,
-            'qrCodeId' => $qrCodeId,
-            'school'   => $school,
+            'title'            => 'Verifikasi Surat — ' . strtoupper($status),
+            'status'           => $status,
+            'letter'           => $letter,
+            'isMutationLetter' => $isMutationLetter,
+            'qrCodeId'         => $qrCodeId,
+            'school'           => $school,
         ]);
     }
 
