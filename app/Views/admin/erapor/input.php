@@ -1,3 +1,4 @@
+<?php /* 🎯 Standar Skill Diterapkan: high-end-visual-design (UI Bootstrap 5 terpadu) */ ?>
 <?= $this->extend('layouts/app') ?>
 <?= $this->section('content') ?>
 
@@ -138,6 +139,12 @@
             <tr>
               <th style="width:35px;">#</th>
               <th class="text-start" style="min-width:170px;">Nama Siswa</th>
+              <?php if (!empty($prevContext['show'])): ?>
+                <th style="width:110px;" class="bg-secondary-subtle text-dark">
+                  Nilai Kelas <?= esc($prevContext['prev_level']) ?><br>
+                  <small class="fw-normal text-muted"><?= esc($prevContext['year_label']) ?> Sem <?= (int) $prevContext['semester'] ?></small>
+                </th>
+              <?php endif; ?>
               <th style="width:85px;" class="bg-success-subtle">
                 Rerata<br><small class="fw-normal">Formatif</small>
               </th>
@@ -165,7 +172,7 @@
           <tbody>
             <?php if (empty($students)): ?>
               <tr>
-                <td colspan="8" class="text-center text-muted py-4">
+                <td colspan="<?= !empty($prevContext['show']) ? 9 : 8 ?>" class="text-center text-muted py-4">
                   <?php if (!empty($targetReligion)): ?>
                     Tidak ada siswa beragama <strong><?= esc(ucfirst($targetReligion)) ?></strong> di kelas ini.
                   <?php else: ?>
@@ -183,6 +190,42 @@
                     <span class="badge bg-secondary-subtle text-secondary small ms-1"><?= esc($stu['religion']) ?></span>
                   <?php endif; ?>
                 </td>
+
+                <?php if (!empty($prevContext['show'])): ?>
+                  <?php
+                    $prevScore   = $stu['prev_score'] ?? null;
+                    $prevSource  = $stu['prev_score_source'] ?? null;
+                    $prevClass   = $stu['prev_class_name'] ?? null;
+                    $isRepeating = !empty($stu['is_repeating']);
+                    $sourceTitle = $prevSource === 'erapor'
+                      ? 'Sumber: Nilai Erapor Tahun Sebelumnya'
+                      : ($prevSource === 'report_score' ? 'Sumber: Nilai Acuan Sistem Tahun Sebelumnya' : 'Belum ada nilai kelas sebelumnya');
+                  ?>
+                  <td class="text-center bg-light">
+                    <?php if ($prevScore !== null): ?>
+                      <span class="fw-semibold text-dark" title="<?= esc($sourceTitle) ?>">
+                        <?= number_format((float) $prevScore, 2) ?>
+                      </span>
+                      <?php if ($prevSource === 'report_score'): ?>
+                        <span class="text-muted" style="font-size:0.7rem;" title="<?= esc($sourceTitle) ?>">*</span>
+                      <?php endif; ?>
+                    <?php else: ?>
+                      <span class="text-muted small" title="<?= esc($sourceTitle) ?>">—</span>
+                    <?php endif; ?>
+
+                    <?php if (!empty($prevClass) || $isRepeating): ?>
+                      <div class="mt-1 lh-sm">
+                        <?php if ($isRepeating): ?>
+                          <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.68rem;" title="Siswa mengulang tingkat kelas yang sama pada tahun ajaran sebelumnya">
+                            Mengulang<?= !empty($prevClass) ? ' (' . esc($prevClass) . ')' : '' ?>
+                          </span>
+                        <?php elseif (!empty($prevClass)): ?>
+                          <small class="text-muted d-block" style="font-size:0.72rem;"><?= esc($prevClass) ?></small>
+                        <?php endif; ?>
+                      </div>
+                    <?php endif; ?>
+                  </td>
+                <?php endif; ?>
 
                 <!-- Rerata Formatif -->
                 <td class="text-center bg-success-subtle">
@@ -206,6 +249,24 @@
                 <td class="text-center bg-info-subtle">
                   <?php if ($stu['acuan'] !== null): ?>
                     <span class="fw-bold text-primary"><?= number_format($stu['acuan'], 2) ?></span>
+                    <?php if (!empty($prevContext['show']) && isset($stu['acuan_delta']) && $stu['acuan_delta'] !== null): ?>
+                      <?php $delta = (float) $stu['acuan_delta']; ?>
+                      <div class="mt-1 lh-1">
+                        <?php if ($delta > 0): ?>
+                          <small class="text-success fw-semibold" style="font-size:0.73rem;" title="Naik dibanding nilai kelas sebelumnya">
+                            ▲ +<?= number_format($delta, 2) ?>
+                          </small>
+                        <?php elseif ($delta < 0): ?>
+                          <small class="text-danger fw-semibold" style="font-size:0.73rem;" title="Turun dibanding nilai kelas sebelumnya">
+                            ▼ <?= number_format($delta, 2) ?>
+                          </small>
+                        <?php else: ?>
+                          <small class="text-muted fw-semibold" style="font-size:0.73rem;" title="Sama dengan nilai kelas sebelumnya">
+                            ● 0.00
+                          </small>
+                        <?php endif; ?>
+                      </div>
+                    <?php endif; ?>
                   <?php else: ?>
                     <span class="text-muted small">—</span>
                   <?php endif; ?>

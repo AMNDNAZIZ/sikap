@@ -7,6 +7,8 @@ use App\Models\AcademicYearModel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 /**
+ * 🎯 Standar Skill Diterapkan: api-design-quality-review, api-security
+ *
  * Erapor — Input Nilai Erapor (Prerogratif Guru)
  *
  * Nilai erapor adalah nilai rapor final yang diinput langsung oleh guru.
@@ -221,6 +223,7 @@ class Erapor extends BaseController
         $savedErapor = [];
         $savedRapor  = [];
         $savedDesc   = [];
+        $semesterLabel = $semester == 1 ? 'ganjil' : 'genap';
 
         if (!empty($studentIds)) {
             // Nilai formatif per siswa
@@ -247,7 +250,6 @@ class Erapor extends BaseController
             $sumatifAvg = array_column($sRows, 'avg_score', 'student_id');
 
             // Nilai erapor yang sudah tersimpan
-            $semesterLabel = $semester == 1 ? 'ganjil' : 'genap';
             $savedRows = $this->db->table('grades')
                 ->select('student_id, erapor_score, report_score, competency_desc')
                 ->whereIn('student_id', $studentIds)
@@ -259,6 +261,13 @@ class Erapor extends BaseController
             $savedRapor   = array_column($savedRows, 'report_score', 'student_id');
             $savedDesc    = array_column($savedRows, 'competency_desc', 'student_id');
         }
+
+        // Referensi nilai kelas & tahun ajaran sebelumnya (semester yang sama)
+        $prevBundle  = $this->loadPreviousGradeReferences($year, $class, (int) $subjectId, (int) $semester, $semesterLabel, $studentIds);
+        $prevContext = $prevBundle['context'];
+        $prevScores  = $prevBundle['scores'];
+        $prevRecords = $prevBundle['records'];
+        $currentLevelInt = (int) ($class['level'] ?? 0);
 
         // Gabungkan data per siswa
         $data = [];
@@ -273,15 +282,30 @@ class Erapor extends BaseController
                 $acuan = round((($fAvg ?? 0) * $fWeight) + (($sAvg ?? 0) * $sWeight), 2);
             }
 
+            $prevScoreRow    = $prevScores[$sid] ?? null;
+            $prevScore       = $prevScoreRow['score'] ?? null;
+            $prevScoreSource = $prevScoreRow['source'] ?? null;
+            $prevRec         = $prevRecords[$sid] ?? null;
+            $prevClassName   = $prevRec['class_name'] ?? null;
+            $prevClassLevel  = isset($prevRec['class_level']) ? (int) $prevRec['class_level'] : null;
+            $isRepeating     = ($prevClassLevel !== null && $currentLevelInt > 0 && $prevClassLevel >= $currentLevelInt);
+            $acuanDelta      = ($acuan !== null && $prevScore !== null) ? round($acuan - $prevScore, 2) : null;
+
             $data[] = [
-                'id'           => $sid,
-                'name'         => $stu['name'],
-                'religion'     => $stu['religion'],
-                'formatif_avg' => $fAvg,
-                'sumatif_avg'  => $sAvg,
-                'acuan'        => $acuan,                          // nilai acuan sistem
-                'erapor'       => $savedErapor[$sid] ?? null,      // nilai erapor tersimpan
-                'desc'         => $savedDesc[$sid] ?? '',          // deskripsi capaian tersimpan
+                'id'                => $sid,
+                'name'              => $stu['name'],
+                'religion'          => $stu['religion'],
+                'formatif_avg'      => $fAvg,
+                'sumatif_avg'       => $sAvg,
+                'acuan'             => $acuan,                          // nilai acuan sistem
+                'erapor'            => $savedErapor[$sid] ?? null,      // nilai erapor tersimpan
+                'desc'              => $savedDesc[$sid] ?? '',          // deskripsi capaian tersimpan
+                'prev_score'        => $prevScore,
+                'prev_score_source' => $prevScoreSource,
+                'prev_class_name'   => $prevClassName,
+                'prev_class_level'  => $prevClassLevel,
+                'is_repeating'      => $isRepeating,
+                'acuan_delta'       => $acuanDelta,
             ];
         }
 
@@ -419,7 +443,132 @@ class Erapor extends BaseController
             'activeSelectedTps' => $activeSelectedTps,
             'studentTpMap'      => $studentTpMap,
             'classLevel'        => $classLevel,
+            'prevContext'       => $prevContext,
         ]);
+    }
+
+    /**
+     * Cari tahun ajaran tepat sebelum tahun ajaran yang sedang dibuka.
+     * Prioritas parsing format YYYY/YYYY agar tetap akurat meski start_date belum rapi,
+     * lalu fallback ke start_date < current_year.start_date.
+     */
+    private function resolvePreviousAcademicYear(array $currentYear): ?array
+    {
+        $yearLabel = trim((string) ($currentYear['year'] ?? ''));
+        $currentId = (int) ($currentYear['id'] ?? 0);
+
+        if (preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', $yearLabel, $m)) {
+            $prevLabel = ((int) $m[1] - 1) . '/' . ((int) $m[2] - 1);
+            $byLabel   = $this->db->table('academic_years')
+                ->where('year', $prevLabel)
+                ->where('id !=', $currentId)
+                ->get()->getRowArray();
+            if ($byLabel) {
+                return $byLabel;
+            }
+        }
+
+        if (!empty($currentYear['start_date'])) {
+            $byDate = $this->db->table('academic_years')
+                ->where('start_date <', $currentYear['start_date'])
+                ->where('id !=', $currentId)
+                ->orderBy('start_date', 'DESC')
+                ->get()->getRowArray();
+            if ($byDate) {
+                return $byDate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Ambil referensi nilai dan kelas tahun ajaran sebelumnya secara batch
+     * untuk semester dan mata pelajaran yang sama.
+     */
+    private function loadPreviousGradeReferences(
+        array $currentYear,
+        array $class,
+        int $subjectId,
+        int $semester,
+        string $semesterLabel,
+        array $studentIds
+    ): array {
+        $prevYear     = $this->resolvePreviousAcademicYear($currentYear);
+        $currentLevel = (int) ($class['level'] ?? 0);
+
+        $minLevelRow = $this->db->table('classes')->selectMin('level', 'min_level')->get()->getRowArray();
+        $minLevel    = isset($minLevelRow['min_level']) ? (int) $minLevelRow['min_level'] : 1;
+
+        $showPrev = ($prevYear !== null && $currentLevel > $minLevel);
+        $context  = [
+            'show'       => $showPrev,
+            'year_id'    => $prevYear ? (int) $prevYear['id'] : null,
+            'year_label' => (string) ($prevYear['year'] ?? ''),
+            'prev_level' => $showPrev ? ($currentLevel - 1) : null,
+            'semester'   => $semester,
+        ];
+
+        if (!$showPrev || empty($studentIds)) {
+            return [
+                'context' => $context,
+                'scores'  => [],
+                'records' => [],
+            ];
+        }
+
+        $prevYearId = (int) $prevYear['id'];
+
+        // Prioritaskan erapor_score tahun lalu, fallback ke report_score jika erapor_score belum terisi
+        $gradeRows = $this->db->table('grades')
+            ->select('student_id, erapor_score, report_score')
+            ->whereIn('student_id', $studentIds)
+            ->where('subject_id', $subjectId)
+            ->where('year_id', $prevYearId)
+            ->where('semester', $semesterLabel)
+            ->get()->getResultArray();
+
+        $scores = [];
+        foreach ($gradeRows as $row) {
+            $sid = (int) $row['student_id'];
+            if ($row['erapor_score'] !== null && $row['erapor_score'] !== '') {
+                $scores[$sid] = [
+                    'score'  => round((float) $row['erapor_score'], 2),
+                    'source' => 'erapor',
+                ];
+            } elseif ($row['report_score'] !== null && $row['report_score'] !== '') {
+                $scores[$sid] = [
+                    'score'  => round((float) $row['report_score'], 2),
+                    'source' => 'report_score',
+                ];
+            }
+        }
+
+        // Ambil kelas siswa pada tahun ajaran sebelumnya untuk konteks paralel & deteksi tinggal kelas
+        $recordRows = $this->db->table('student_records sr')
+            ->select('sr.student_id, c.name as class_name, c.level as class_level')
+            ->join('classes c', 'c.id = sr.class_id')
+            ->whereIn('sr.student_id', $studentIds)
+            ->where('sr.academic_year_id', $prevYearId)
+            ->orderBy('sr.id', 'DESC')
+            ->get()->getResultArray();
+
+        $records = [];
+        foreach ($recordRows as $rec) {
+            $sid = (int) $rec['student_id'];
+            if (!isset($records[$sid])) {
+                $records[$sid] = [
+                    'class_name'  => $rec['class_name'],
+                    'class_level' => (int) $rec['class_level'],
+                ];
+            }
+        }
+
+        return [
+            'context' => $context,
+            'scores'  => $scores,
+            'records' => $records,
+        ];
     }
 
     // =========================================================
