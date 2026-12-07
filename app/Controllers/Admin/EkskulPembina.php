@@ -42,7 +42,15 @@ class EkskulPembina extends BaseController
     }
 
     /**
-     * Dashboard Pembina - Daftar ekskul yang diampu
+     * Helper terpusat untuk membaca role_id pengguna saat ini
+     */
+    private function currentRoleId(): int
+    {
+        return (int) (session()->get('user')['role_id'] ?? session()->get('role_id') ?? 0);
+    }
+
+    /**
+     * Dashboard Pembina - Daftar ekskul yang diampu (plus seluruh ekskul aktif untuk Admin)
      */
     public function index()
     {
@@ -51,7 +59,8 @@ class EkskulPembina extends BaseController
             return redirect()->back()->with('error', 'Tahun ajaran aktif belum diset.');
         }
 
-        $userId = session()->get('user')['id'] ?? 0;
+        $userId = (int) (session()->get('user')['id'] ?? 0);
+        $isAdmin = $this->currentRoleId() === 1;
 
         $myEkskuls = $this->pembinaModel->select('ekskul_pembina.*, ekskul_master.name, ekskul_master.kode')
             ->join('ekskul_master', 'ekskul_master.id = ekskul_pembina.ekskul_id')
@@ -59,9 +68,15 @@ class EkskulPembina extends BaseController
             ->where('academic_year_id', $activeYear['id'])
             ->findAll();
 
+        $allEkskuls = $isAdmin
+            ? $this->ekskulModel->where('is_active', 1)->orderBy('name', 'ASC')->findAll()
+            : [];
+
         $data = [
-            'title' => 'Dashboard Pembina Ekskul',
-            'myEkskuls' => $myEkskuls,
+            'title'      => 'Dashboard Pembina Ekskul',
+            'myEkskuls'  => $myEkskuls,
+            'allEkskuls' => $allEkskuls,
+            'isAdmin'    => $isAdmin,
             'activeYear' => $activeYear
         ];
 
@@ -89,6 +104,12 @@ class EkskulPembina extends BaseController
         }
 
         $members = $this->memberModel->getMembers($ekskul_id, $activeYear['id']);
+        $activeMemberIds = [];
+        foreach ($members as $m) {
+            if (($m['status'] ?? '') === 'aktif') {
+                $activeMemberIds[(int) $m['student_id']] = true;
+            }
+        }
         
         // Ambil semua siswa aktif untuk dropdown tambah (filter by active student records)
         $db = \Config\Database::connect();
@@ -102,12 +123,20 @@ class EkskulPembina extends BaseController
             ->orderBy('students.name', 'ASC')
             ->get()->getResultArray();
 
+        $fromMaster = $this->request->getGet('from') === 'master';
+        $backUrl    = ($fromMaster && $this->currentRoleId() === 1)
+            ? base_url('admin/ekskul')
+            : base_url('admin/ekskul-pembina');
+
         $data = [
-            'title' => 'Anggota Ekskul: ' . $ekskul['name'],
-            'ekskul' => $ekskul,
-            'members' => $members,
-            'allStudents' => $allStudents,
-            'activeYear' => $activeYear
+            'title'           => 'Anggota Ekskul: ' . $ekskul['name'],
+            'ekskul'          => $ekskul,
+            'members'         => $members,
+            'allStudents'     => $allStudents,
+            'activeMemberIds' => $activeMemberIds,
+            'activeYear'      => $activeYear,
+            'backUrl'         => $backUrl,
+            'fromMaster'      => $fromMaster,
         ];
 
         return view('admin/ekskul_pembina/members', $data);
@@ -138,32 +167,71 @@ class EkskulPembina extends BaseController
     public function storeMember($ekskul_id)
     {
         $activeYear = $this->getActiveYear();
+        if (!$activeYear) {
+            return redirect()->back()->with('error', 'Tahun ajaran aktif belum diset.');
+        }
         $this->checkAccess($ekskul_id, $activeYear['id']);
 
-        $student_id = $this->request->getPost('student_id');
-
-        // Cek apakah sudah terdaftar
-        $existing = $this->memberModel->where('ekskul_id', $ekskul_id)
-            ->where('student_id', $student_id)
-            ->where('academic_year_id', $activeYear['id'])
-            ->first();
-
-        if ($existing) {
-            if ($existing['status'] === 'pending') {
-                $this->memberModel->update($existing['id'], ['status' => 'aktif']);
-                return redirect()->back()->with('success', 'Pendaftaran siswa berstatus pending berhasil disetujui & diaktifkan.');
-            }
-            return redirect()->back()->with('error', 'Siswa tersebut sudah menjadi anggota aktif.');
+        // Mendukung input multi-siswa (student_ids[]) maupun satu siswa (student_id)
+        $rawIds = $this->request->getPost('student_ids');
+        if (empty($rawIds)) {
+            $singleId = $this->request->getPost('student_id');
+            $rawIds = $singleId ? [$singleId] : [];
         }
 
-        $this->memberModel->insert([
-            'ekskul_id' => $ekskul_id,
-            'student_id' => $student_id,
-            'academic_year_id' => $activeYear['id'],
-            'status' => 'aktif'
-        ]);
+        $studentIds = array_values(array_unique(array_filter(array_map('intval', (array) $rawIds), static function ($id) {
+            return $id > 0;
+        })));
 
-        return redirect()->back()->with('success', 'Anggota berhasil ditambahkan.');
+        if (empty($studentIds)) {
+            return redirect()->back()->with('error', 'Pilih minimal satu siswa terlebih dahulu.');
+        }
+
+        $addedCount = 0;
+        $approvedCount = 0;
+        $alreadyActiveCount = 0;
+
+        foreach ($studentIds as $studentId) {
+            $existing = $this->memberModel->where('ekskul_id', $ekskul_id)
+                ->where('student_id', $studentId)
+                ->where('academic_year_id', $activeYear['id'])
+                ->first();
+
+            if ($existing) {
+                if ($existing['status'] === 'pending') {
+                    $this->memberModel->update($existing['id'], ['status' => 'aktif']);
+                    $approvedCount++;
+                } else {
+                    $alreadyActiveCount++;
+                }
+                continue;
+            }
+
+            $this->memberModel->insert([
+                'ekskul_id'        => $ekskul_id,
+                'student_id'       => $studentId,
+                'academic_year_id' => $activeYear['id'],
+                'status'           => 'aktif'
+            ]);
+            $addedCount++;
+        }
+
+        $parts = [];
+        if ($addedCount > 0) {
+            $parts[] = "{$addedCount} anggota baru berhasil ditambahkan";
+        }
+        if ($approvedCount > 0) {
+            $parts[] = "{$approvedCount} pendaftar pending diaktifkan";
+        }
+        if ($alreadyActiveCount > 0) {
+            $parts[] = "{$alreadyActiveCount} siswa sudah menjadi anggota aktif";
+        }
+
+        if ($addedCount === 0 && $approvedCount === 0) {
+            return redirect()->back()->with('error', 'Siswa yang dipilih sudah menjadi anggota aktif.');
+        }
+
+        return redirect()->back()->with('success', implode(', ', $parts) . '.');
     }
 
     public function approveMember($member_id)
@@ -800,8 +868,8 @@ class EkskulPembina extends BaseController
             ->first();
 
         // Allow admin (role 1) bypass
-        $roleId = session()->get('role_id') ?? (session()->get('user')['role_id'] ?? 0);
-        if (!$isPembina && $roleId != 1) {
+        $roleId = $this->currentRoleId();
+        if (!$isPembina && $roleId !== 1) {
             echo view('errors/html/error_403', ['message' => 'Anda tidak memiliki akses sebagai pembina di ekstrakurikuler ini.']);
             exit;
         }

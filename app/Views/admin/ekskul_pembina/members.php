@@ -5,7 +5,7 @@
     <div class="row mb-3">
         <div class="col-12 d-flex justify-content-between align-items-center">
             <h1 class="h3 mb-0 text-gray-800">Anggota Ekskul: <?= esc($ekskul['name']) ?></h1>
-            <a href="<?= base_url('admin/ekskul-pembina') ?>" class="btn btn-secondary">
+            <a href="<?= esc($backUrl ?? base_url('admin/ekskul-pembina')) ?>" class="btn btn-secondary">
                 <i class="fas fa-arrow-left fa-sm text-white-50"></i> Kembali
             </a>
         </div>
@@ -14,17 +14,13 @@
     <?php if (session()->getFlashdata('success')) : ?>
         <div class="alert alert-success alert-dismissible fade show" role="alert">
             <?= session()->getFlashdata('success') ?>
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                <span aria-hidden="true">&times;</span>
-            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     <?php endif; ?>
     <?php if (session()->getFlashdata('error')) : ?>
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             <?= session()->getFlashdata('error') ?>
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                <span aria-hidden="true">&times;</span>
-            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     <?php endif; ?>
 
@@ -65,18 +61,20 @@
                     <?php endif; ?>
                     <form action="<?= base_url('admin/ekskul-pembina/storeMember/' . $ekskul['id']) ?>" method="post">
                         <?= csrf_field() ?>
-                        <div class="form-group">
-                            <label>Pilih Siswa</label>
-                            <select name="student_id" class="form-control select2" required>
-                                <option value="">-- Cari Nama Siswa --</option>
-                                <?php foreach ($allStudents as $s) : ?>
-                                    <option value="<?= $s['id'] ?>">
-                                        <?= esc($s['name']) ?> (<?= esc($s['class_name'] ?? 'Tanpa Kelas') ?>) - NIS: <?= esc($s['nis']) ?>
+                        <div class="form-group mb-3">
+                            <label class="form-label fw-semibold">Pilih Siswa (bisa lebih dari satu)</label>
+                            <select name="student_ids[]" class="form-control select2" multiple="multiple" required>
+                                <?php foreach ($allStudents as $s) :
+                                    $isAlreadyActive = !empty($activeMemberIds[(int) $s['id']]);
+                                ?>
+                                    <option value="<?= $s['id'] ?>" <?= $isAlreadyActive ? 'disabled' : '' ?>>
+                                        <?= esc($s['name']) ?> (<?= esc($s['class_name'] ?? 'Tanpa Kelas') ?>) - NIS: <?= esc($s['nis']) ?><?= $isAlreadyActive ? ' [Sudah Anggota]' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
+                            <small class="text-muted">Ketik nama siswa atau nama kelas untuk memfilter.</small>
                         </div>
-                        <button type="submit" class="btn btn-primary btn-block">Tambahkan ke Ekskul</button>
+                        <button type="submit" class="btn btn-primary w-100">Tambahkan ke Ekskul</button>
                     </form>
                 </div>
             </div>
@@ -96,6 +94,7 @@
                                     <th>No</th>
                                     <th>NIS</th>
                                     <th>Nama Siswa</th>
+                                    <th>Kelas</th>
                                     <th>Status</th>
                                     <th>Aksi</th>
                                 </tr>
@@ -106,6 +105,7 @@
                                         <td><?= $i + 1 ?></td>
                                         <td><?= esc($m['nis']) ?></td>
                                         <td><?= esc($m['student_name']) ?></td>
+                                        <td><?= esc($m['class_name'] ?? '-') ?></td>
                                         <td>
                                             <?php if ($m['status'] == 'aktif'): ?>
                                                 <span class="badge bg-success text-white">Aktif</span>
@@ -156,8 +156,9 @@
     $(document).ready(function() {
         if ($('.select2').length) {
             $('.select2').select2({
-                theme: 'bootstrap4',
-                placeholder: "-- Cari Nama Siswa --"
+                theme: 'bootstrap-5',
+                width: '100%',
+                placeholder: "-- Cari Nama Siswa / Kelas --"
             });
         }
         if ($('.datatable').length) {

@@ -53,8 +53,11 @@
                                     <?php endif; ?>
                                 </td>
                                 <td>
+                                    <a href="<?= base_url('admin/ekskul-pembina/members/' . $e['id'] . '?from=master') ?>" class="btn btn-sm btn-success">
+                                        <i class="fas fa-users"></i> Anggota
+                                    </a>
                                     <a href="<?= base_url('admin/ekskul/pembina/' . $e['id']) ?>" class="btn btn-sm btn-info">
-                                        <i class="fas fa-users"></i> Pembina
+                                        <i class="fas fa-user-tie"></i> Pembina
                                     </a>
                                     <button class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#editModal<?= $e['id'] ?>">
                                         <i class="fas fa-edit"></i> Edit
