@@ -284,6 +284,39 @@ class Assessment extends BaseController
             $semester = $this->request->getGet('semester');
             $method   = $this->request->getGet('method');
 
+            if (!empty($semester)) {
+                // Hitung status kelengkapan tiap metode agar opsi dropdown akurat (sudah ada / belum lengkap)
+                $eligibleStudents = filter_students_by_subject_religion(
+                    $this->studentModel
+                        ->select('students.id, students.religion')
+                        ->join('student_records sr', 'sr.student_id = students.id')
+                        ->where('sr.class_id', $classId)
+                        ->where('sr.academic_year_id', $activeYear['id'])
+                        ->where('sr.status', 'aktif')
+                        ->findAll(),
+                    $subjectInfo ?: []
+                );
+                $eligibleIds   = array_map('intval', array_column($eligibleStudents, 'id'));
+                $totalEligible = count($eligibleIds);
+
+                if ($totalEligible > 0) {
+                    $statusRows = $this->db->table('summative_scores')
+                        ->select('type, COUNT(DISTINCT student_id) as total')
+                        ->where('subject_id', (int) $subjectId)
+                        ->where('year_id', (int) $activeYear['id'])
+                        ->where('semester', (int) $semester)
+                        ->where('score IS NOT NULL')
+                        ->whereIn('student_id', $eligibleIds)
+                        ->groupBy('type')
+                        ->get()
+                        ->getResultArray();
+
+                    foreach ($statusRows as $r) {
+                        $methodStatus[$r['type']] = ((int) $r['total'] >= $totalEligible) ? 'full' : 'partial';
+                    }
+                }
+            }
+
             if (!empty($semester) && !empty($method)) {
                 $q = $this->studentModel
                     ->select('students.*')
@@ -293,8 +326,9 @@ class Assessment extends BaseController
                     ->where('sr.status', 'aktif')
                     ->where("students.id NOT IN (
                         SELECT student_id FROM summative_scores 
-                        WHERE subject_id = {$subjectId} 
-                          AND semester = " . $this->db->escape($semester) . " 
+                        WHERE student_id IS NOT NULL
+                          AND subject_id = " . (int) $subjectId . " 
+                          AND semester = " . (int) $semester . " 
                           AND type = " . $this->db->escape($method) . "
                           AND year_id = " . (int) $activeYear['id'] . "
                           AND score IS NOT NULL
@@ -305,17 +339,8 @@ class Assessment extends BaseController
                     $subjectInfo ?: []
                 );
             } else {
-                $q = $this->studentModel
-                    ->select('students.*')
-                    ->join('student_records sr', 'sr.student_id = students.id')
-                    ->where('sr.class_id', $classId)
-                    ->where('sr.academic_year_id', $activeYear['id'])
-                    ->where('sr.status', 'aktif');
-
-                $students = filter_students_by_subject_religion(
-                    $q->orderBy('students.name', 'ASC')->findAll(),
-                    $subjectInfo ?: []
-                );
+                // Sebelum semester dan metode dipilih, jangan tampilkan daftar siswa
+                $students = [];
             }
 
         } elseif ($type === 'final') {

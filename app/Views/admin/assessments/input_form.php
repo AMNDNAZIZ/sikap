@@ -73,29 +73,42 @@
           <label class="form-label">Semester</label>
           <input type="text" class="form-control" value="Semester <?= esc($semester) ?>" readonly>
         </div>
+      <?php else: ?>
+        <div class="mb-3">
+          <label class="form-label">Semester</label>
+          <select name="semester" class="form-select" required
+            onchange="if(this.value){ window.location='<?= base_url("admin/assessments/input/{$classId}/{$subjectId}/sumatif") ?>?semester='+this.value }">
+            <option value="">-- Pilih Semester --</option>
+            <option value="1">Semester 1 (Ganjil)</option>
+            <option value="2">Semester 2 (Genap)</option>
+          </select>
+        </div>
       <?php endif; ?>
 
       <!-- Metode -->
-      <div class="mb-3">
-        <label class="form-label">Metode</label>
-        <select name="method" class="form-select" required>
-          <option value="">-- Pilih Metode --</option>
-          <?php foreach (['tulis', 'penugasan'] as $mtd): ?>
-            <?php
-            $status = $methodStatus[$mtd] ?? null;
-            $disabled = ($status === 'full' && $method !== $mtd) ? 'disabled' : '';
-            $label = ucfirst($mtd);
-            if ($status === 'full' && $method !== $mtd)
-              $label .= ' (sudah ada)';
-            elseif ($status === 'partial')
-              $label .= ' (belum lengkap)';
-            ?>
-            <option value="<?= $mtd ?>" <?= $method === $mtd ? 'selected' : '' ?>       <?= $disabled ?>>
-              <?= $label ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
-      </div>
+      <?php if (!empty($semester)): ?>
+        <div class="mb-3">
+          <label class="form-label">Metode</label>
+          <select name="method" class="form-select" required
+            onchange="if(this.value){ window.location='<?= base_url("admin/assessments/input/{$classId}/{$subjectId}/sumatif") ?>?semester=<?= urlencode((string) $semester) ?>&method='+this.value }">
+            <option value="">-- Pilih Metode --</option>
+            <?php foreach (['tulis', 'penugasan'] as $mtd): ?>
+              <?php
+              $status = $methodStatus[$mtd] ?? null;
+              $disabled = ($status === 'full' && $method !== $mtd) ? 'disabled' : '';
+              $label = ucfirst($mtd);
+              if ($status === 'full' && $method !== $mtd)
+                $label .= ' (sudah ada)';
+              elseif ($status === 'partial')
+                $label .= ' (belum lengkap)';
+              ?>
+              <option value="<?= $mtd ?>" <?= $method === $mtd ? 'selected' : '' ?>       <?= $disabled ?>>
+                <?= $label ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+      <?php endif; ?>
 
       <div class="alert alert-info">
         📅 Tahun Ajaran: <?= esc($activeYear['name'] ?? 'N/A') ?>
@@ -139,6 +152,8 @@
     $showTable = true;
     if ($type === 'formatif') {
         $showTable = ($materialId && $method);
+    } elseif ($type === 'sumatif') {
+        $showTable = (!empty($semester) && !empty($method));
     } elseif ($type === 'pts') {
         $showTable = !empty($semester);
     }
@@ -170,7 +185,7 @@
             <?php endforeach ?>
           <?php else: ?>
             <tr>
-              <td colspan="3" class="text-center text-muted">
+              <td colspan="4" class="text-center text-muted">
                 ✅ Semua siswa sudah memiliki nilai untuk kombinasi ini.<br>
                 <small>Jika ada nilai dihapus, siswa tersebut akan muncul kembali di sini.</small>
               </td>
