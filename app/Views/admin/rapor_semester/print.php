@@ -330,15 +330,16 @@ $renderFooter = function ($stu, $class, $pageNum) {
       overflow: hidden;
     }
     .ttd-space-kepsek {
-      height: 114px;
-      margin: 2px 0;
+      height: 94px;
+      margin: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      overflow: visible;
     }
     .ttd-row-3col .ttd-space {
-      height: 114px;
+      height: 94px;
+      margin: 0;
     }
     .ttd-img {
       max-height: 50px;
