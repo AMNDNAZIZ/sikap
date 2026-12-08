@@ -360,12 +360,19 @@ $principalSigBase64 = $principalSigBase64 ?? '';
       margin-bottom: 0;
     }
     .student-ttd-space {
-      height: 55px;
+      height: 115px;
       display: flex;
       align-items: center;
     }
     .student-ttd-img {
       max-height: 50px;
+      display: block;
+    }
+    .student-ttd-img-kepsek {
+      height: 110px;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
       display: block;
     }
     .student-ttd-name {
@@ -975,7 +982,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
               <div class="student-ttd-role">Kepala Sekolah</div>
               <div class="student-ttd-space">
                 <?php if ($showSignature && !empty($principalSigBase64)): ?>
-                  <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="student-ttd-img">
+                  <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="student-ttd-img-kepsek">
                 <?php endif; ?>
               </div>
               <div class="student-ttd-name"><?= esc($school['headmaster'] ?? '-') ?></div>

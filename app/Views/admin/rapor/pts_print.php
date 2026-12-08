@@ -182,7 +182,7 @@
     }
     .ttd-role { font-size: 10.5pt; margin-bottom: 0; }
     .ttd-space { 
-      height: 60px; 
+      height: 128px; 
       position: relative;
       display: flex;
       align-items: center;
@@ -191,6 +191,14 @@
     .ttd-img {
       max-height: 56px;
       max-width: 140px;
+      display: block;
+      margin: auto;
+    }
+    .ttd-img-kepsek {
+      height: 123px;
+      width: auto;
+      max-width: 308px;
+      object-fit: contain;
       display: block;
       margin: auto;
     }
@@ -405,7 +413,7 @@
         <div class="ttd-role">Kepala Sekolah</div>
         <div class="ttd-space">
           <?php if ($showSignature && !empty($principalSigBase64)): ?>
-            <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img">
+            <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img-kepsek">
           <?php endif; ?>
         </div>
         <div><span class="ttd-nama"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></span></div>
