@@ -162,7 +162,7 @@
           <p class="fw-bold mb-0">Kepala Sekolah</p>
           <div class="signature-space">
             <?php if (!empty($principal['sig_base64'])): ?>
-              <img src="<?= $principal['sig_base64'] ?>" alt="TTD Kepala Sekolah" class="signature-img">
+              <img src="<?= $principal['sig_base64'] ?>" alt="TTD Kepala Sekolah" class="signature-img-kepsek">
             <?php endif; ?>
           </div>
           <p class="fw-bold text-decoration-underline mb-0"><?= esc($principal['name']) ?></p>
@@ -264,7 +264,7 @@ function executePrintTab() {
 
 <style>
 .signature-space {
-  height: 55px;
+  height: 121px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,6 +274,15 @@ function executePrintTab() {
 .signature-img {
   max-height: 55px;
   max-width: 150px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+}
+
+.signature-img-kepsek {
+  height: 121px;
+  width: auto;
+  max-width: 330px;
   object-fit: contain;
   display: block;
   margin: 0 auto;
@@ -380,12 +389,18 @@ function executePrintTab() {
   }
 
   .signature-space {
-    height: 45px !important;
+    height: 99px !important;
   }
 
   .signature-img {
     max-height: 45px !important;
     max-width: 140px !important;
+  }
+
+  .signature-img-kepsek {
+    height: 99px !important;
+    width: auto !important;
+    max-width: 308px !important;
   }
 }
 </style>
