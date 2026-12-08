@@ -15,15 +15,15 @@
         min-height: 38px;
     }
     
-    /* Prevent dropdown from overflowing */
-    .select2-dropdown {
+    /* Ensure dropdown appears cleanly above all cards and submit buttons */
+    .select2-dropdown,
+    .select2-container--open {
         z-index: 10000 !important;
     }
     
-    /* Ensure dropdown stays within container */
+    /* Hindari z-index lokal agar dropdown tidak terperangkap di belakang card berikutnya */
     .form-group-select2 {
         position: relative;
-        z-index: 1;
         margin-bottom: 1.5rem;
     }
     
@@ -563,7 +563,7 @@ $(document).ready(function() {
         theme: 'bootstrap-5',
         placeholder: 'Pilih level kelas',
         allowClear: true,
-        dropdownParent: $('#level_kelas').parent(),
+        dropdownParent: $('body'),
         width: '100%'
     });
 
@@ -572,7 +572,7 @@ $(document).ready(function() {
         placeholder: 'Pilih dimensi profil (min 1, max 3)',
         maximumSelectionLength: 3,
         allowClear: true,
-        dropdownParent: $('#dimensi_profil').parent(),
+        dropdownParent: $('body'),
         width: '100%'
     });
 
@@ -588,7 +588,7 @@ $(document).ready(function() {
         theme: 'bootstrap-5',
         placeholder: 'Pilih kemitraan pembelajaran',
         allowClear: true,
-        dropdownParent: $('#kemitraan').parent(),
+        dropdownParent: $('body'),
         width: '100%'
     });
 
@@ -596,7 +596,7 @@ $(document).ready(function() {
         theme: 'bootstrap-5',
         placeholder: 'Pilih teknologi digital',
         allowClear: true,
-        dropdownParent: $('#teknologi_digital').parent(),
+        dropdownParent: $('body'),
         width: '100%'
     });
 
@@ -726,7 +726,7 @@ $(document).ready(function() {
             theme: 'bootstrap-5',
             placeholder: 'Pilih tujuan pembelajaran',
             allowClear: true,
-            dropdownParent: $item.find('.atp-select').parent(),
+            dropdownParent: $('body'),
             width: '100%'
         });
         

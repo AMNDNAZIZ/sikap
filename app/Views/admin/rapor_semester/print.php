@@ -160,6 +160,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
     .identitas-grid {
       display: table;
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
     }
     .identitas-col {
@@ -167,12 +168,11 @@ $renderFooter = function ($stu, $class, $pageNum) {
       vertical-align: top;
     }
     .identitas-col:first-child {
-      width: auto;
-      padding-right: 24px;
+      width: 65%;
+      padding-right: 20px;
     }
     .identitas-col:last-child {
-      width: 1%;
-      white-space: nowrap;
+      width: 35%;
       padding-left: 16px;
     }
     .identitas-col:last-child .id-label {
@@ -180,20 +180,22 @@ $renderFooter = function ($stu, $class, $pageNum) {
       white-space: nowrap;
     }
     .identitas-col:last-child .id-sep {
-      width: 12px;
+      width: 14px;
     }
     .identitas-col:last-child .id-val {
+      width: auto;
       white-space: nowrap;
     }
 
     .id-row {
       display: table;
       width: 100%;
+      table-layout: fixed;
       margin-bottom: 1.5px;
     }
     .id-label { display: table-cell; width: 100px; font-size: 9.5pt; vertical-align: top; }
     .id-sep   { display: table-cell; width: 14px; font-size: 9.5pt; vertical-align: top; }
-    .id-val   { display: table-cell; font-size: 9.5pt; vertical-align: top; }
+    .id-val   { display: table-cell; width: auto; font-size: 9.5pt; vertical-align: top; }
 
     .header-divider {
       border-top: 1.5px solid #000;
@@ -371,7 +373,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
       }
       .rapor-sheet, .rapor-sheet-last {
         width: 100%;
-        height: 272mm;
+        height: auto;
         min-height: 272mm;
         margin: 0;
         padding: 0;

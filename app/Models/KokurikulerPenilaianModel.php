@@ -222,4 +222,83 @@ class KokurikulerPenilaianModel extends Model
 
         return $students;
     }
+
+    /**
+     * Bangun narasi deskripsi kokurikuler lengkap untuk satu siswa berdasarkan rubrik & capaian penilaian.
+     *
+     * @param array       $student
+     * @param array       $document
+     * @param array       $rubrik
+     * @param array       $penilaianDetail Map [rubrik_id => 'Berkembang'|'Cakap'|'Mahir']
+     * @param string|null $catatanTambahan
+     * @return string
+     */
+    public static function buildStudentDescription(
+        array $student,
+        array $document,
+        array $rubrik,
+        array $penilaianDetail,
+        ?string $catatanTambahan = null
+    ): string {
+        $capaianLabel = [
+            'Berkembang' => 'berkembang',
+            'Cakap'      => 'cakap',
+            'Mahir'      => 'mahir',
+        ];
+
+        $kegiatan    = !empty($document['bentuk_kegiatan_konkret']) ? $document['bentuk_kegiatan_konkret'] : ($document['tema'] ?? '-');
+        $studentName = trim((string) ($student['name'] ?? 'Ananda'));
+        $catatan     = trim((string) ($catatanTambahan ?? ''));
+
+        $counts    = ['Berkembang' => 0, 'Cakap' => 0, 'Mahir' => 0];
+        $ratedRows = [];
+        foreach ($rubrik as $r) {
+            $rubrikId = (string) ($r['id'] ?? '');
+            $capaian  = $penilaianDetail[$rubrikId] ?? ($penilaianDetail[(int) $rubrikId] ?? null);
+            if ($capaian) {
+                if (isset($counts[$capaian])) {
+                    $counts[$capaian]++;
+                }
+                $ratedRows[] = [
+                    'rubrik'  => $r,
+                    'capaian' => $capaian,
+                ];
+            }
+        }
+
+        if (!empty($ratedRows)) {
+            if ($counts['Mahir'] >= $counts['Cakap'] && $counts['Mahir'] >= $counts['Berkembang']) {
+                $overallLabel = 'sangat baik';
+            } elseif ($counts['Cakap'] >= $counts['Berkembang']) {
+                $overallLabel = 'baik';
+            } else {
+                $overallLabel = 'cukup baik';
+            }
+
+            $deskripsi = "Pada semester ini, ananda {$studentName} menunjukkan capaian yang {$overallLabel} dalam penguatan profil lulusan, "
+                . "yang ditunjukkan melalui kegiatan kokurikuler {$kegiatan}.";
+
+            foreach ($ratedRows as $item) {
+                $r          = $item['rubrik'];
+                $capaian    = $item['capaian'];
+                $label      = $capaianLabel[$capaian] ?? strtolower((string) $capaian);
+                $dimensi    = strtolower((string) ($r['dimensi_profil'] ?? ''));
+                $subDimensi = strtolower((string) ($r['sub_dimensi'] ?? ''));
+
+                $deskripsi .= " Pada dimensi {$dimensi}, ananda {$label} dalam subdimensi {$subDimensi}.";
+            }
+
+            if ($catatan !== '') {
+                $deskripsi .= ' ' . $catatan;
+            }
+
+            return $deskripsi;
+        }
+
+        if ($catatan !== '') {
+            return $catatan;
+        }
+
+        return "Ananda aktif berpartisipasi dan menunjukkan perkembangan karakter serta dimensi profil yang sangat baik dalam projek {$kegiatan}.";
+    }
 }

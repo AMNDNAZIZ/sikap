@@ -1014,15 +1014,86 @@ class RaporSemester extends BaseController
 
         $students = $stuBuilder->orderBy('s.name', 'ASC')->get()->getResultArray();
 
-        // Dokumen Kokurikuler
-        $kokuDocs = $this->db->table('kokurikuler_documents')
+        // Dokumen Kokurikuler (dukung class_id spesifik maupun level_kelas tunggal/multi-level)
+        $allYearSemKoku = $this->db->table('kokurikuler_documents')
             ->where('year_id', $activeYearId)
             ->where('semester', $semester)
-            ->groupStart()
-                ->where('class_id', $classId)
-                ->orWhere('level_kelas', (string) $class['level'])
-            ->groupEnd()
+            ->where('status', 'completed')
             ->get()->getResultArray();
+
+        $classLevelStr     = trim((string) ($class['level'] ?? ''));
+        $classSpecificKoku = [];
+        $levelWideKoku     = [];
+        foreach ($allYearSemKoku as $kDoc) {
+            if (!empty($kDoc['class_id'])) {
+                if ((int) $kDoc['class_id'] === $classId) {
+                    $classSpecificKoku[] = $kDoc;
+                }
+            } elseif ($classLevelStr !== '' && !empty($kDoc['level_kelas'])) {
+                $levels = array_map('trim', explode(',', (string) $kDoc['level_kelas']));
+                if (in_array($classLevelStr, $levels, true)) {
+                    $levelWideKoku[] = $kDoc;
+                }
+            }
+        }
+
+        $studentIds = array_map('intval', array_column($students, 'id'));
+
+        if (!empty($classSpecificKoku)) {
+            $kokuDocs = $classSpecificKoku;
+            // Sertakan dokumen level jika memang memiliki penilaian langsung untuk siswa kelas ini
+            if (!empty($levelWideKoku) && !empty($studentIds)) {
+                $levelWideIds = array_map('intval', array_column($levelWideKoku, 'id'));
+                $assessedLevelIds = array_unique(array_map('intval', array_column(
+                    $this->db->table('kokurikuler_penilaian')
+                        ->distinct()->select('document_id')
+                        ->whereIn('document_id', $levelWideIds)
+                        ->whereIn('student_id', $studentIds)
+                        ->get()->getResultArray(),
+                    'document_id'
+                )));
+                foreach ($levelWideKoku as $lDoc) {
+                    if (in_array((int) $lDoc['id'], $assessedLevelIds, true)) {
+                        $kokuDocs[] = $lDoc;
+                    }
+                }
+            }
+        } elseif (!empty($levelWideKoku)) {
+            $kokuDocs = $levelWideKoku;
+        } else {
+            $kokuDocs = $this->db->table('kokurikuler_documents')
+                ->where('year_id', $activeYearId)
+                ->where('semester', $semester)
+                ->groupStart()
+                    ->where('class_id', $classId)
+                    ->orWhere('level_kelas', $classLevelStr)
+                ->groupEnd()
+                ->get()->getResultArray();
+        }
+
+        // Pre-fetch rubrik & penilaian kokurikuler sekaligus (hindari N+1 query)
+        $kokuDocIds       = array_map('intval', array_column($kokuDocs, 'id'));
+        $kokuRubrikMap    = [];
+        $kokuPenilaianMap = [];
+        if (!empty($kokuDocIds)) {
+            $rubrikRows = $this->db->table('kokurikuler_rubrik')
+                ->whereIn('document_id', $kokuDocIds)
+                ->orderBy('dimensi_profil', 'ASC')
+                ->get()->getResultArray();
+            foreach ($rubrikRows as $rRow) {
+                $kokuRubrikMap[(int) $rRow['document_id']][] = $rRow;
+            }
+
+            if (!empty($studentIds)) {
+                $penRows = $this->db->table('kokurikuler_penilaian')
+                    ->whereIn('document_id', $kokuDocIds)
+                    ->whereIn('student_id', $studentIds)
+                    ->get()->getResultArray();
+                foreach ($penRows as $pRow) {
+                    $kokuPenilaianMap[(int) $pRow['document_id']][(int) $pRow['student_id']] = $pRow;
+                }
+            }
+        }
 
         $notesMap      = $this->noteModel->getNotesByClass($classId, $activeYearId, $semester);
         $semesterLabel = $semester === '1' ? 'ganjil' : 'genap';
@@ -1104,22 +1175,24 @@ class RaporSemester extends BaseController
                 ];
             }
 
-            // 2. KOKURIKULER (Terintegrasi)
+            // 2. KOKURIKULER (Terintegrasi penuh sesuai rubrik & penilaian di /admin/kokurikuler/pelaporan)
             $kokurikulerList = [];
             foreach ($kokuDocs as $kDoc) {
-                $docId = (int) $kDoc['id'];
-                $penilaian = $this->db->table('kokurikuler_penilaian')
-                    ->where('document_id', $docId)
-                    ->where('student_id', $sid)
-                    ->get()->getRowArray();
-
-                $narasiKoku = '';
-                if ($penilaian && !empty($penilaian['catatan_tambahan'])) {
-                    $narasiKoku = trim($penilaian['catatan_tambahan']);
-                } else {
-                    $kegiatan = !empty($kDoc['bentuk_kegiatan_konkret']) ? $kDoc['bentuk_kegiatan_konkret'] : $kDoc['tema'];
-                    $narasiKoku = "Ananda aktif berpartisipasi dan menunjukkan perkembangan karakter serta dimensi profil yang sangat baik dalam projek {$kegiatan}.";
+                $docId     = (int) $kDoc['id'];
+                $penilaian = $kokuPenilaianMap[$docId][$sid] ?? null;
+                $rubrik    = $kokuRubrikMap[$docId] ?? [];
+                $detail    = [];
+                if ($penilaian && !empty($penilaian['penilaian_detail'])) {
+                    $detail = json_decode($penilaian['penilaian_detail'], true) ?: [];
                 }
+
+                $narasiKoku = \App\Models\KokurikulerPenilaianModel::buildStudentDescription(
+                    $stu,
+                    $kDoc,
+                    $rubrik,
+                    $detail,
+                    $penilaian['catatan_tambahan'] ?? null
+                );
 
                 $kokurikulerList[] = [
                     'tema'      => $kDoc['tema'],

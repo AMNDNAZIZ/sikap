@@ -2928,49 +2928,12 @@ class Kokurikuler extends BaseController
      */
     private function _generateDeskripsi($student, $document, $rubrik)
     {
-        $capaianLabel = [
-            'Berkembang' => 'berkembang',
-            'Cakap'      => 'cakap',
-            'Mahir'      => 'mahir',
-        ];
-
-        $kegiatan = $document['bentuk_kegiatan_konkret'] ?: $document['tema'];
-        $detail = $student['penilaian_detail'];
-
-        // Count capaian values to determine overall label
-        $counts = ['Berkembang' => 0, 'Cakap' => 0, 'Mahir' => 0];
-        foreach ($rubrik as $r) {
-            $capaian = $detail[(string)$r['id']] ?? null;
-            if ($capaian && isset($counts[$capaian])) {
-                $counts[$capaian]++;
-            }
-        }
-
-        // Determine overall capaian: majority wins; tie goes to higher
-        if ($counts['Mahir'] >= $counts['Cakap'] && $counts['Mahir'] >= $counts['Berkembang']) {
-            $overallLabel = 'sangat baik';
-        } elseif ($counts['Cakap'] >= $counts['Berkembang']) {
-            $overallLabel = 'baik';
-        } else {
-            $overallLabel = 'cukup baik';
-        }
-
-        $deskripsi = "Pada semester ini, ananda {$student['name']} menunjukkan capaian yang {$overallLabel} dalam penguatan profil lulusan, "
-            . "yang ditunjukkan melalui kegiatan kokurikuler {$kegiatan}.";
-
-        foreach ($rubrik as $r) {
-            $rubrikId = (string)$r['id'];
-            $capaian = $detail[$rubrikId] ?? null;
-            if (!$capaian) continue;
-
-            $label = $capaianLabel[$capaian] ?? strtolower($capaian);
-            $dimensi = strtolower($r['dimensi_profil']);
-            $subDimensi = strtolower($r['sub_dimensi']);
-
-            $deskripsi .= " Pada dimensi {$dimensi}, ananda {$label} dalam subdimensi {$subDimensi}.";
-        }
-
-        return $deskripsi;
+        return \App\Models\KokurikulerPenilaianModel::buildStudentDescription(
+            (array) $student,
+            (array) $document,
+            (array) $rubrik,
+            (array) ($student['penilaian_detail'] ?? [])
+        );
     }
 
     /**
