@@ -24,6 +24,7 @@ $semester           = (string) ($semester ?? '1');
 $fase               = (string) ($fase ?? 'A');
 $titimangsaDate     = $titimangsaDate ?? date('d F Y');
 $titimangsaCity     = $titimangsaCity ?? 'Jakarta';
+$ttdLayout          = (string) ($ttdLayout ?? '2_baris');
 $showSignature      = !empty($showSignature);
 $showWatermark      = !empty($showWatermark);
 $logoBase64         = $logoBase64 ?? '';
@@ -283,6 +284,19 @@ $renderFooter = function ($stu, $class, $pageNum) {
       display: table;
       width: 100%;
     }
+    .ttd-row-3col {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+    .ttd-col-3 {
+      display: table-cell;
+      width: 33.333%;
+      text-align: center;
+      vertical-align: top;
+      font-size: 9.5pt;
+      padding: 0 6px;
+    }
     .ttd-left {
       display: table-cell;
       width: 50%;
@@ -293,25 +307,34 @@ $renderFooter = function ($stu, $class, $pageNum) {
     .ttd-right {
       display: table-cell;
       width: 50%;
-      text-align: center;
+      text-align: right;
       vertical-align: top;
       font-size: 9.5pt;
-      padding-left: 100px;
+    }
+    .ttd-right-inner {
+      display: inline-block;
+      min-width: 220px;
+      text-align: center;
     }
     .ttd-center {
-      margin-top: 6px;
+      margin-top: 8px;
       text-align: center;
       font-size: 9.5pt;
     }
     .ttd-space {
-      height: 52px;
+      height: 54px;
+      margin: 2px 0;
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
     .ttd-img {
       max-height: 50px;
-      max-width: 140px;
+      max-width: 145px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
       display: block;
       margin: 0 auto;
     }
@@ -705,37 +728,73 @@ $renderFooter = function ($stu, $class, $pageNum) {
           </tbody>
         </table>
 
-        <!-- Tanda Tangan Resmi Rapor (Format Sesuai Gambar) -->
+        <!-- Tanda Tangan Resmi Rapor (Mendukung Layout 1 Baris & 2 Baris) -->
         <div class="ttd-area">
-          <div class="ttd-row">
-            <div class="ttd-left">
-              Orang Tua Murid
-              <div class="ttd-space"></div>
-              <div class="ttd-dots">....................................................</div>
+          <?php if ($ttdLayout === '1_baris'): ?>
+            <div class="ttd-row-3col">
+              <div class="ttd-col-3" style="text-align: left;">
+                &nbsp;<br>
+                Orang Tua Murid
+                <div class="ttd-space"></div>
+                <div class="ttd-dots">............................................</div>
+              </div>
+              <div class="ttd-col-3">
+                &nbsp;<br>
+                Kepala Sekolah
+                <div class="ttd-space">
+                  <?php if ($showSignature && !empty($principalSigBase64)): ?>
+                    <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img">
+                  <?php endif; ?>
+                </div>
+                <div class="ttd-name"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>
+                <div class="ttd-nip">NIP. <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?></div>
+              </div>
+              <div class="ttd-col-3">
+                <?= esc($titimangsaCity) ?>, <?= esc($indoTitimangsaDate) ?><br>
+                Wali Kelas
+                <div class="ttd-space">
+                  <?php if ($showSignature && !empty($waliSig)): ?>
+                    <img src="<?= $waliSig ?>" alt="TTD Wali Kelas" class="ttd-img">
+                  <?php endif; ?>
+                </div>
+                <div class="ttd-name"><?= esc($class['wali_name'] ?? 'Wali Kelas') ?></div>
+                <div class="ttd-nip">NIP. <?= esc(!empty($class['wali_nip']) ? $class['wali_nip'] : '-') ?></div>
+              </div>
             </div>
-            <div class="ttd-right">
-              <?= esc($titimangsaCity) ?>, <?= esc($indoTitimangsaDate) ?><br>
-              Wali Kelas
+          <?php else: ?>
+            <div class="ttd-row">
+              <div class="ttd-left">
+                &nbsp;<br>
+                Orang Tua Murid
+                <div class="ttd-space"></div>
+                <div class="ttd-dots">....................................................</div>
+              </div>
+              <div class="ttd-right">
+                <div class="ttd-right-inner">
+                  <?= esc($titimangsaCity) ?>, <?= esc($indoTitimangsaDate) ?><br>
+                  Wali Kelas
+                  <div class="ttd-space">
+                    <?php if ($showSignature && !empty($waliSig)): ?>
+                      <img src="<?= $waliSig ?>" alt="TTD Wali Kelas" class="ttd-img">
+                    <?php endif; ?>
+                  </div>
+                  <div class="ttd-name"><?= esc($class['wali_name'] ?? 'Wali Kelas') ?></div>
+                  <div class="ttd-nip">NIP. <?= esc(!empty($class['wali_nip']) ? $class['wali_nip'] : '-') ?></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="ttd-center">
+              Kepala Sekolah
               <div class="ttd-space">
-                <?php if ($showSignature && !empty($waliSig)): ?>
-                  <img src="<?= $waliSig ?>" alt="TTD Wali Kelas" class="ttd-img">
+                <?php if ($showSignature && !empty($principalSigBase64)): ?>
+                  <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img">
                 <?php endif; ?>
               </div>
-              <div class="ttd-name"><?= esc($class['wali_name'] ?? 'Wali Kelas') ?></div>
-              <div class="ttd-nip">NIP. <?= esc(!empty($class['wali_nip']) ? $class['wali_nip'] : '-') ?></div>
+              <div class="ttd-name"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>
+              <div class="ttd-nip">NIP. <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?></div>
             </div>
-          </div>
-
-          <div class="ttd-center">
-            Kepala Sekolah
-            <div class="ttd-space">
-              <?php if ($showSignature && !empty($principalSigBase64)): ?>
-                <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img">
-              <?php endif; ?>
-            </div>
-            <div class="ttd-name"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>
-            <div class="ttd-nip">NIP. <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?></div>
-          </div>
+          <?php endif; ?>
         </div>
       </div>
 

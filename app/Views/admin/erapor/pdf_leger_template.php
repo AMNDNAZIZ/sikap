@@ -83,6 +83,13 @@
     }
     .signature-space {
       height: 45px;
+      margin: 4px 0;
+    }
+    .signature-img {
+      max-height: 45px;
+      max-width: 140px;
+      display: block;
+      margin: 0 auto;
     }
   </style>
 </head>
@@ -208,14 +215,22 @@
           <td style="width: 50%;">
             Mengetahui,<br>
             <strong>Kepala Sekolah</strong>
-            <div class="signature-space"></div>
+            <div class="signature-space">
+              <?php if (!empty($principal['sig_base64'])): ?>
+                <img src="<?= $principal['sig_base64'] ?>" alt="TTD Kepala Sekolah" class="signature-img">
+              <?php endif; ?>
+            </div>
             <strong style="text-decoration: underline;"><?= esc($principal['name']) ?></strong><br>
             NIP. <?= esc($principal['nip']) ?>
           </td>
           <td style="width: 50%;">
             <?= esc($kota) ?>, <?= $tglCetak ?><br>
             <strong>Wali Kelas <?= esc($class['name']) ?></strong>
-            <div class="signature-space"></div>
+            <div class="signature-space">
+              <?php if (!empty($waliKelas['sig_base64'])): ?>
+                <img src="<?= $waliKelas['sig_base64'] ?>" alt="TTD Wali Kelas" class="signature-img">
+              <?php endif; ?>
+            </div>
             <strong style="text-decoration: underline;"><?= esc($waliKelas['name']) ?></strong><br>
             NIP. <?= esc($waliKelas['nip']) ?>
           </td>

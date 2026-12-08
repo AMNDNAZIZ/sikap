@@ -695,7 +695,7 @@
             <label class="form-label fw-bold d-block"><i class="bi bi-sliders me-1"></i> Opsi Tampilan Lembar Cetak</label>
             <div class="form-check form-switch mb-2">
               <input class="form-check-input" type="checkbox" role="switch" name="show_signature" id="show_signature" value="1"
-                     <?= !empty($config['show_signature']) ? 'checked' : '' ?>>
+                     <?= ($config === null || !empty($config['show_signature'])) ? 'checked' : '' ?>>
               <label class="form-check-label fw-semibold" for="show_signature">
                 Tampilkan Foto / Gambar Tanda Tangan Digital (Guru Wali Kelas & Kepala Sekolah)
               </label>

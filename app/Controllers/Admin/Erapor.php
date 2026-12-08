@@ -2067,62 +2067,16 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             }
         }
 
-        // Fetch attendance recaps
-        $attendanceRecaps = [];
-        if (!empty($studentIds)) {
-            $recapRows = $this->db->table('attendance_recaps')
-                ->select('student_id, sick, permitted, absent')
-                ->whereIn('student_id', $studentIds)
-                ->where('academic_year_id', $yearId)
-                ->where('semester', $semesterLabel)
-                ->get()->getResultArray();
+        // Fetch attendance recaps (sinkron dari absensi harian `attendances` + fallback/override `attendance_recaps`)
+        $attendanceRecaps = $this->_buildLegerAttendanceRecaps(
+            (int) $classId,
+            $year,
+            $semesterLabel === 'ganjil' ? 1 : 2,
+            $semesterLabel,
+            array_map('intval', $studentIds)
+        );
 
-            foreach ($recapRows as $rr) {
-                $attendanceRecaps[$rr['student_id']] = [
-                    'sick'      => $rr['sick'],
-                    'permitted' => $rr['permitted'],
-                    'absent'    => $rr['absent'],
-                ];
-            }
-        }
-
-        // Fetch School Profile & Principal Info
-        $settingsModel = new \App\Models\SettingsModel();
-        $schoolModel   = new \App\Models\SchoolModel();
-        $school        = $schoolModel->first() ?? [];
-
-        $pName = trim($settingsModel->getValue('principal_name') ?? '');
-        if ($pName === '' || $pName === '-') {
-            $pName = trim($school['headmaster'] ?? '');
-        }
-        if ($pName === '' || $pName === '-') {
-            $kepsek = $this->db->table('teachers')->like('functional_position', 'Kepala Sekolah')->get()->getRowArray();
-            if ($kepsek) {
-                $pName = trim($kepsek['name']);
-            }
-        }
-
-        $pNip = trim($settingsModel->getValue('principal_nip') ?? '');
-        if ($pNip === '' || $pNip === '-') {
-            $pNip = trim($school['principal_nip'] ?? '');
-        }
-        if ($pNip === '' || $pNip === '-') {
-            if (!isset($kepsek)) {
-                $kepsek = $this->db->table('teachers')->like('functional_position', 'Kepala Sekolah')->get()->getRowArray();
-            }
-            if ($kepsek && !empty($kepsek['nip'])) {
-                $pNip = trim($kepsek['nip']);
-            }
-        }
-
-        // Fetch Wali Kelas (Homeroom Teacher)
-        $waliKelas = null;
-        if (!empty($class['teacher_id'])) {
-            $waliKelas = $this->db->table('teachers')
-                ->select('name, nip')
-                ->where('id', $class['teacher_id'])
-                ->get()->getRowArray();
-        }
+        $sigData = $this->_buildLegerSignatureData($class);
 
         return view('admin/erapor/leger_view', [
             'title'            => 'Leger Nilai & Rekap Absen — ' . $class['name'],
@@ -2134,15 +2088,9 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             'students'         => $students,
             'scores'           => $scores,
             'attendanceRecaps' => $attendanceRecaps,
-            'school'           => $school,
-            'principal'        => [
-                'name' => ($pName !== '' && $pName !== '-') ? $pName : '—',
-                'nip'  => ($pNip !== '' && $pNip !== '-') ? $pNip : '—',
-            ],
-            'waliKelas'        => [
-                'name' => $waliKelas['name'] ?? '—',
-                'nip'  => $waliKelas['nip'] ?? '—',
-            ],
+            'school'           => $sigData['school'],
+            'principal'        => $sigData['principal'],
+            'waliKelas'        => $sigData['waliKelas'],
             'isAdmin'          => in_array($roleId, [1, 2]),
         ]);
     }
@@ -2259,67 +2207,19 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             }
         }
 
-        $attendanceRecaps = [];
-        if (!empty($studentIds)) {
-            $recapRows = $this->db->table('attendance_recaps')
-                ->select('student_id, sick, permitted, absent')
-                ->whereIn('student_id', $studentIds)
-                ->where('academic_year_id', $yearId)
-                ->where('semester', $semesterLabel)
-                ->get()->getResultArray();
+        // Fetch attendance recaps (sinkron dari absensi harian `attendances` + fallback/override `attendance_recaps`)
+        $attendanceRecaps = $this->_buildLegerAttendanceRecaps(
+            (int) $classId,
+            $year,
+            $semesterLabel === 'ganjil' ? 1 : 2,
+            $semesterLabel,
+            array_map('intval', $studentIds)
+        );
 
-            foreach ($recapRows as $rr) {
-                $attendanceRecaps[$rr['student_id']] = [
-                    'sick'      => $rr['sick'],
-                    'permitted' => $rr['permitted'],
-                    'absent'    => $rr['absent'],
-                ];
-            }
-        }
+        $sigData = $this->_buildLegerSignatureData($class);
+        $school  = $sigData['school'];
 
-        // Fetch School Profile & Principal Info
-        $settingsModel = new \App\Models\SettingsModel();
-        $schoolModel   = new \App\Models\SchoolModel();
-        $school        = $schoolModel->first() ?? [];
-
-        $pName = trim($settingsModel->getValue('principal_name') ?? '');
-        if ($pName === '' || $pName === '-') {
-            $pName = trim($school['headmaster'] ?? '');
-        }
-        if ($pName === '' || $pName === '-') {
-            $kepsek = $this->db->table('teachers')->like('functional_position', 'Kepala Sekolah')->get()->getRowArray();
-            if ($kepsek) {
-                $pName = trim($kepsek['name']);
-            }
-        }
-
-        $pNip = trim($settingsModel->getValue('principal_nip') ?? '');
-        if ($pNip === '' || $pNip === '-') {
-            $pNip = trim($school['principal_nip'] ?? '');
-        }
-        if ($pNip === '' || $pNip === '-') {
-            if (!isset($kepsek)) {
-                $kepsek = $this->db->table('teachers')->like('functional_position', 'Kepala Sekolah')->get()->getRowArray();
-            }
-            if ($kepsek && !empty($kepsek['nip'])) {
-                $pNip = trim($kepsek['nip']);
-            }
-        }
-
-        $waliKelas = null;
-        if (!empty($class['teacher_id'])) {
-            $waliKelas = $this->db->table('teachers')
-                ->select('name, nip')
-                ->where('id', $class['teacher_id'])
-                ->get()->getRowArray();
-        }
-
-        $logoBase64 = null;
-        if (!empty($school['logo']) && file_exists(FCPATH . $school['logo'])) {
-            $ext = pathinfo(FCPATH . $school['logo'], PATHINFO_EXTENSION);
-            $mime = 'image/' . ($ext === 'jpg' || $ext === 'jpeg' ? 'jpeg' : 'png');
-            $logoBase64 = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents(FCPATH . $school['logo']));
-        }
+        $logoBase64 = $this->_imageToBase64($school['logo'] ?? '');
 
         $pdfGenerator = new \App\Libraries\PdfGenerator();
         $safeClassName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $class['name']);
@@ -2338,17 +2238,11 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 'scores'           => $scores,
                 'attendanceRecaps' => $attendanceRecaps,
                 'school'           => $school,
-                'principal'        => [
-                    'name' => ($pName !== '' && $pName !== '-') ? $pName : '—',
-                    'nip'  => ($pNip !== '' && $pNip !== '-') ? $pNip : '—',
-                ],
-                'waliKelas'        => [
-                    'name' => $waliKelas['name'] ?? '—',
-                    'nip'  => $waliKelas['nip'] ?? '—',
-                ],
+                'principal'        => $sigData['principal'],
+                'waliKelas'        => $sigData['waliKelas'],
                 'useKop'           => $useKop,
                 'useSignature'     => $useSignature,
-                'logo_base64'      => $logoBase64,
+                'logo_base64'      => $logoBase64 ?: null,
             ],
             $filename,
             'landscape',
@@ -2356,6 +2250,254 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             false, // Attachment = false (Stream langsung di tab browser)
             'A4'
         );
+    }
+
+    /**
+     * Hitung rekap ketidakhadiran (Sakit, Izin, Alpa) untuk Leger E-Rapor.
+     * Konsisten dengan modul Rekap Absensi (tabel `attendances` sesuai rentang semester,
+     * mengecualikan akhir pekan berdasarkan `school_days` & tabel `holidays`), dan tetap
+     * mendukung data `attendance_recaps` hasil impor Excel.
+     */
+    private function _buildLegerAttendanceRecaps(
+        int $classId,
+        array $year,
+        int $semesterNum,
+        string $semesterLabel,
+        array $studentIds
+    ): array {
+        $studentIds = array_values(array_unique(array_filter(array_map('intval', $studentIds))));
+        if (empty($studentIds)) {
+            return [];
+        }
+
+        helper('holiday');
+
+        $yearId    = (int) ($year['id'] ?? 0);
+        $yearStart = !empty($year['start_date']) ? date('Y-m-d', strtotime($year['start_date'])) : date('Y-07-01');
+        $yearEnd   = !empty($year['end_date'])   ? date('Y-m-d', strtotime($year['end_date']))   : date('Y-06-30');
+        $startYear = (int) date('Y', strtotime($yearStart));
+
+        if ($semesterNum === 1) {
+            $startDate = "{$startYear}-07-01";
+            $endDate   = "{$startYear}-12-31";
+        } else {
+            $nextYear  = $startYear + 1;
+            $startDate = "{$nextYear}-01-01";
+            $endDate   = "{$nextYear}-06-30";
+        }
+
+        if ($startDate < $yearStart) {
+            $startDate = $yearStart;
+        }
+        if ($endDate > $yearEnd) {
+            $endDate = $yearEnd;
+        }
+
+        $today      = date('Y-m-d');
+        $schoolDays = (int) ($year['school_days'] ?? 5);
+
+        // Hari libur nasional / sekolah pada rentang semester
+        $holidayRows = $this->db->table('holidays')
+            ->select('date')
+            ->where('date >=', $startDate)
+            ->where('date <=', $endDate)
+            ->get()->getResultArray();
+        $holidays = [];
+        foreach ($holidayRows as $h) {
+            $holidays[$h['date']] = true;
+        }
+
+        // Hitung dari absensi harian `attendances`
+        $dailyCounts = [];
+        $attRows = $this->db->table('attendances')
+            ->select('student_id, date, status')
+            ->where('class_id', $classId)
+            ->whereIn('student_id', $studentIds)
+            ->where('date >=', $startDate)
+            ->where('date <=', $endDate)
+            ->where('date <=', $today)
+            ->whereIn('status', ['S', 'I', 'A'])
+            ->get()->getResultArray();
+
+        foreach ($attRows as $row) {
+            $d = (string) $row['date'];
+            if (is_weekend($d, $schoolDays) || isset($holidays[$d])) {
+                continue;
+            }
+            $sid = (int) $row['student_id'];
+            if (!isset($dailyCounts[$sid])) {
+                $dailyCounts[$sid] = ['sick' => 0, 'permitted' => 0, 'absent' => 0];
+            }
+            if ($row['status'] === 'S') {
+                $dailyCounts[$sid]['sick']++;
+            } elseif ($row['status'] === 'I') {
+                $dailyCounts[$sid]['permitted']++;
+            } elseif ($row['status'] === 'A') {
+                $dailyCounts[$sid]['absent']++;
+            }
+        }
+
+        // Ambil data `attendance_recaps` (hasil impor Excel bila ada)
+        $importedMap = [];
+        if ($yearId > 0) {
+            $recapRows = $this->db->table('attendance_recaps')
+                ->select('student_id, sick, permitted, absent')
+                ->whereIn('student_id', $studentIds)
+                ->where('academic_year_id', $yearId)
+                ->where('semester', $semesterLabel)
+                ->get()->getResultArray();
+            foreach ($recapRows as $rr) {
+                $importedMap[(int) $rr['student_id']] = [
+                    'sick'      => (int) $rr['sick'],
+                    'permitted' => (int) $rr['permitted'],
+                    'absent'    => (int) $rr['absent'],
+                ];
+            }
+        }
+
+        // Gabungkan: prioritaskan data absensi harian jika ada catatan; fallback ke attendance_recaps
+        $result = [];
+        foreach ($studentIds as $sid) {
+            $daily    = $dailyCounts[$sid] ?? ['sick' => 0, 'permitted' => 0, 'absent' => 0];
+            $dailySum = $daily['sick'] + $daily['permitted'] + $daily['absent'];
+
+            if ($dailySum > 0) {
+                $result[$sid] = $daily;
+            } elseif (isset($importedMap[$sid])) {
+                $result[$sid] = $importedMap[$sid];
+            } else {
+                $result[$sid] = $daily;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Susun profil sekolah serta nama, NIP, dan gambar tanda tangan Kepala Sekolah & Wali Kelas untuk Leger.
+     */
+    private function _buildLegerSignatureData(array $class): array
+    {
+        $settingsModel = new \App\Models\SettingsModel();
+        $schoolModel   = new \App\Models\SchoolModel();
+        $school        = $schoolModel->first() ?? [];
+
+        $kepsek = $this->db->table('teachers')
+            ->select('name, nip, signature')
+            ->like('functional_position', 'Kepala Sekolah')
+            ->get()->getRowArray();
+
+        $pName = trim($settingsModel->getValue('principal_name') ?? '');
+        if ($pName === '' || $pName === '-') {
+            $pName = trim($school['headmaster'] ?? '');
+        }
+        if (($pName === '' || $pName === '-') && $kepsek) {
+            $pName = trim($kepsek['name'] ?? '');
+        }
+
+        $pNip = trim($settingsModel->getValue('principal_nip') ?? '');
+        if ($pNip === '' || $pNip === '-') {
+            $pNip = trim($school['principal_nip'] ?? '');
+        }
+        if (($pNip === '' || $pNip === '-') && $kepsek && !empty($kepsek['nip'])) {
+            $pNip = trim($kepsek['nip']);
+        }
+
+        // Ambil gambar tanda tangan Kepsek: school_profile.principal_signature -> settings.ks_signature_path -> teachers.signature
+        $principalSigBase64 = $this->_imageToBase64($school['principal_signature'] ?? '');
+        if ($principalSigBase64 === '') {
+            $principalSigBase64 = $this->_imageToBase64($settingsModel->getValue('ks_signature_path') ?? '');
+        }
+        if ($principalSigBase64 === '' && $kepsek && !empty($kepsek['signature'])) {
+            $kepsekName = trim($kepsek['name'] ?? '');
+            if ($pName === '' || $pName === '-' || strcasecmp($kepsekName, $pName) === 0) {
+                $principalSigBase64 = $this->_imageToBase64($kepsek['signature']);
+            }
+        }
+
+        // Ambil data & gambar tanda tangan Wali Kelas
+        $waliKelas = null;
+        if (!empty($class['teacher_id'])) {
+            $waliKelas = $this->db->table('teachers')
+                ->select('name, nip, signature')
+                ->where('id', $class['teacher_id'])
+                ->get()->getRowArray();
+        }
+        $waliSigBase64 = $waliKelas ? $this->_imageToBase64($waliKelas['signature'] ?? '') : '';
+
+        return [
+            'school'    => $school,
+            'principal' => [
+                'name'       => ($pName !== '' && $pName !== '-') ? $pName : '—',
+                'nip'        => ($pNip !== '' && $pNip !== '-') ? $pNip : '—',
+                'sig_base64' => $principalSigBase64,
+            ],
+            'waliKelas' => [
+                'name'       => !empty($waliKelas['name']) ? $waliKelas['name'] : '—',
+                'nip'        => !empty($waliKelas['nip']) ? $waliKelas['nip'] : '—',
+                'sig_base64' => $waliSigBase64,
+            ],
+        ];
+    }
+
+    /**
+     * Konversi file gambar lokal ke data URI Base64 agar tampil stabil di tampilan web, cetak browser, maupun PDF.
+     */
+    private function _imageToBase64(?string $path): string
+    {
+        if (empty($path)) {
+            return '';
+        }
+
+        $cleanPath = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($cleanPath === '') {
+            return '';
+        }
+
+        $baseName = basename($cleanPath);
+        $candidatePaths = [
+            FCPATH . $cleanPath,
+            FCPATH . 'uploads/signatures/' . $baseName,
+            FCPATH . 'uploads/signature/' . $baseName,
+            FCPATH . 'uploads/logo/' . $baseName,
+            FCPATH . 'uploads/settings/' . $baseName,
+            FCPATH . 'uploads/' . $cleanPath,
+            ROOTPATH . 'public/' . $cleanPath,
+            ROOTPATH . 'public/uploads/signatures/' . $baseName,
+            ROOTPATH . 'public/uploads/signature/' . $baseName,
+            ROOTPATH . 'public/uploads/logo/' . $baseName,
+            ROOTPATH . 'public/uploads/settings/' . $baseName,
+            ROOTPATH . 'public/uploads/' . $cleanPath,
+        ];
+
+        $abs = null;
+        foreach ($candidatePaths as $candidate) {
+            if (is_file($candidate)) {
+                $abs = $candidate;
+                break;
+            }
+        }
+
+        if ($abs === null) {
+            return '';
+        }
+
+        $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
+        $mimeMap = [
+            'jpg'  => 'jpeg',
+            'jpeg' => 'jpeg',
+            'png'  => 'png',
+            'webp' => 'webp',
+            'gif'  => 'gif',
+        ];
+        $mime = $mimeMap[$ext] ?? 'png';
+
+        $raw = @file_get_contents($abs);
+        if ($raw === false) {
+            return '';
+        }
+
+        return 'data:image/' . $mime . ';base64,' . base64_encode($raw);
     }
 }
 

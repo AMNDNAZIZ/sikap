@@ -160,14 +160,22 @@
         <div class="col-6">
           <p class="mb-1">Mengetahui,</p>
           <p class="fw-bold mb-0">Kepala Sekolah</p>
-          <div class="signature-space"></div>
+          <div class="signature-space">
+            <?php if (!empty($principal['sig_base64'])): ?>
+              <img src="<?= $principal['sig_base64'] ?>" alt="TTD Kepala Sekolah" class="signature-img">
+            <?php endif; ?>
+          </div>
           <p class="fw-bold text-decoration-underline mb-0"><?= esc($principal['name']) ?></p>
           <small class="d-block text-muted print-text-dark">NIP. <?= esc($principal['nip']) ?></small>
         </div>
         <div class="col-6">
           <p class="mb-1"><?= esc($kota) ?>, <?= $tglCetak ?></p>
           <p class="fw-bold mb-0">Wali Kelas <?= esc($class['name']) ?></p>
-          <div class="signature-space"></div>
+          <div class="signature-space">
+            <?php if (!empty($waliKelas['sig_base64'])): ?>
+              <img src="<?= $waliKelas['sig_base64'] ?>" alt="TTD Wali Kelas" class="signature-img">
+            <?php endif; ?>
+          </div>
           <p class="fw-bold text-decoration-underline mb-0"><?= esc($waliKelas['name']) ?></p>
           <small class="d-block text-muted print-text-dark">NIP. <?= esc($waliKelas['nip']) ?></small>
         </div>
@@ -257,6 +265,18 @@ function executePrintTab() {
 <style>
 .signature-space {
   height: 55px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0;
+}
+
+.signature-img {
+  max-height: 55px;
+  max-width: 150px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
 }
 
 .leger-table th, .leger-table td {
@@ -361,6 +381,11 @@ function executePrintTab() {
 
   .signature-space {
     height: 45px !important;
+  }
+
+  .signature-img {
+    max-height: 45px !important;
+    max-width: 140px !important;
   }
 }
 </style>

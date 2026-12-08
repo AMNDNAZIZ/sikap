@@ -54,20 +54,28 @@ class RaporSemester extends BaseController
     protected function imageToBase64(?string $path): string
     {
         if (empty($path)) return '';
-        $cleanPath = ltrim(str_replace('\\', '/', $path), '/');
+        $cleanPath = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($cleanPath === '') return '';
 
+        $baseName = basename($cleanPath);
         $candidatePaths = [
             FCPATH . $cleanPath,
+            FCPATH . 'uploads/signatures/' . $baseName,
+            FCPATH . 'uploads/signature/' . $baseName,
+            FCPATH . 'uploads/logo/' . $baseName,
             FCPATH . 'uploads/logo/' . $cleanPath,
             FCPATH . 'uploads/' . $cleanPath,
             ROOTPATH . 'public/' . $cleanPath,
+            ROOTPATH . 'public/uploads/signatures/' . $baseName,
+            ROOTPATH . 'public/uploads/signature/' . $baseName,
+            ROOTPATH . 'public/uploads/logo/' . $baseName,
             ROOTPATH . 'public/uploads/logo/' . $cleanPath,
             ROOTPATH . 'public/uploads/' . $cleanPath,
         ];
 
         $abs = null;
         foreach ($candidatePaths as $candidate) {
-            if (file_exists($candidate) && !is_dir($candidate)) {
+            if (is_file($candidate)) {
                 $abs = $candidate;
                 break;
             }
@@ -79,7 +87,57 @@ class RaporSemester extends BaseController
 
         $ext  = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
         $mime = in_array($ext, ['jpg', 'jpeg']) ? 'jpeg' : ($ext === 'png' ? 'png' : ($ext === 'webp' ? 'webp' : 'gif'));
-        return 'data:image/' . $mime . ';base64,' . base64_encode(file_get_contents($abs));
+        $raw  = @file_get_contents($abs);
+        if ($raw === false) {
+            return '';
+        }
+        return 'data:image/' . $mime . ';base64,' . base64_encode($raw);
+    }
+
+    /**
+     * Selesaikan nama, NIP, serta gambar tanda tangan Kepala Sekolah dari profil sekolah, settings, atau data guru.
+     */
+    protected function resolvePrincipalIdentityAndSig(array $school): array
+    {
+        $settingsModel = new \App\Models\SettingsModel();
+        $kepsek = $this->db->table('teachers')
+            ->select('name, nip, signature')
+            ->like('functional_position', 'Kepala Sekolah')
+            ->get()->getRowArray();
+
+        $pName = trim($school['headmaster'] ?? '');
+        if ($pName === '' || $pName === '-') {
+            $pName = trim($settingsModel->getValue('principal_name') ?? '');
+        }
+        if (($pName === '' || $pName === '-') && $kepsek) {
+            $pName = trim($kepsek['name'] ?? '');
+        }
+
+        $pNip = trim($school['principal_nip'] ?? '');
+        if ($pNip === '' || $pNip === '-') {
+            $pNip = trim($settingsModel->getValue('principal_nip') ?? '');
+        }
+        if (($pNip === '' || $pNip === '-') && $kepsek && !empty($kepsek['nip'])) {
+            $pNip = trim($kepsek['nip']);
+        }
+
+        // Urutan sumber TTD Kepsek: school_profile.principal_signature -> settings.ks_signature_path -> teachers.signature
+        $principalSigBase64 = $this->imageToBase64($school['principal_signature'] ?? '');
+        if ($principalSigBase64 === '') {
+            $principalSigBase64 = $this->imageToBase64($settingsModel->getValue('ks_signature_path') ?? '');
+        }
+        if ($principalSigBase64 === '' && $kepsek && !empty($kepsek['signature'])) {
+            $kepsekName = trim($kepsek['name'] ?? '');
+            if ($pName === '' || $pName === '-' || strcasecmp($kepsekName, $pName) === 0) {
+                $principalSigBase64 = $this->imageToBase64($kepsek['signature']);
+            }
+        }
+
+        return [
+            'name'       => $pName !== '' ? $pName : 'Kepala Sekolah',
+            'nip'        => ($pNip !== '' && $pNip !== '-') ? $pNip : '-',
+            'sig_base64' => $principalSigBase64,
+        ];
     }
 
     /**
@@ -937,12 +995,15 @@ class RaporSemester extends BaseController
         $titimangsaDate = !empty($config['report_date']) ? date('d F Y', strtotime($config['report_date'])) : date('d F Y');
         $titimangsaCity = !empty($config['place_city']) ? $config['place_city'] : ($school['city_regency'] ?? 'Kota/Kab.');
         $ttdLayout      = $config['ttd_layout'] ?? '1_baris';
-        $showSignature  = !empty($config['show_signature']);
+        $showSignature  = $config !== null ? !empty($config['show_signature']) : true;
         $showWatermark  = !empty($config['show_watermark']);
 
-        // Base64 Logo & TTD Kepala Sekolah
+        // Base64 Logo, Identitas & TTD Kepala Sekolah, serta TTD Wali Kelas
         $logoBase64         = $this->imageToBase64($school['logo'] ?? '');
-        $principalSigBase64 = $this->imageToBase64($school['principal_signature'] ?? '');
+        $principalInfo      = $this->resolvePrincipalIdentityAndSig($school);
+        $school['headmaster']    = $principalInfo['name'];
+        $school['principal_nip'] = $principalInfo['nip'];
+        $principalSigBase64 = $principalInfo['sig_base64'];
         $waliSigBase64      = $this->imageToBase64($class['wali_signature'] ?? '');
 
         // Kumpulkan mapel aktif non-BK
@@ -1319,14 +1380,17 @@ class RaporSemester extends BaseController
         $config   = $this->configModel->getConfig($activeYear['id'], '1');
         $titimangsaDate = !empty($config['report_date']) ? date('d F Y', strtotime($config['report_date'])) : date('d F Y');
         $titimangsaCity = !empty($config['place_city']) ? $config['place_city'] : ($school['city_regency'] ?? 'Kota/Kab.');
-        $showSignature  = !empty($config['show_signature']);
+        $showSignature  = $config !== null ? !empty($config['show_signature']) : true;
         $showWatermark  = !empty($config['show_watermark']);
 
         $logoBase64         = $this->imageToBase64($school['logo'] ?? '');
         if (empty($logoBase64)) {
             $logoBase64 = $this->imageToBase64('uploads/logo/logo_sekolah_from_cover.png');
         }
-        $principalSigBase64 = $this->imageToBase64($school['principal_signature'] ?? '');
+        $principalInfo      = $this->resolvePrincipalIdentityAndSig($school);
+        $school['headmaster']    = $principalInfo['name'];
+        $school['principal_nip'] = $principalInfo['nip'];
+        $principalSigBase64 = $principalInfo['sig_base64'];
 
         // Logo Daerah (Pemerintah Provinsi / Kota / Kabupaten)
         $regionalLogoPath = !empty($school['regional_logo']) ? $school['regional_logo'] : 'uploads/logo/logo_daerah_default.png';
