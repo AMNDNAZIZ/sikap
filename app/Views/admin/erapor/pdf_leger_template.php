@@ -82,12 +82,24 @@
       vertical-align: top;
     }
     .signature-space {
-      height: 45px;
+      height: 72px;
+      padding-top: 27px;
+      margin: 4px 0;
+    }
+    .signature-space-kepsek {
+      height: 99px;
       margin: 4px 0;
     }
     .signature-img {
       max-height: 45px;
       max-width: 140px;
+      display: block;
+      margin: 0 auto;
+    }
+    .signature-img-kepsek {
+      height: 99px;
+      width: auto;
+      max-width: 308px;
       display: block;
       margin: 0 auto;
     }
@@ -215,9 +227,9 @@
           <td style="width: 50%;">
             Mengetahui,<br>
             <strong>Kepala Sekolah</strong>
-            <div class="signature-space">
+            <div class="signature-space-kepsek">
               <?php if (!empty($principal['sig_base64'])): ?>
-                <img src="<?= $principal['sig_base64'] ?>" alt="TTD Kepala Sekolah" class="signature-img">
+                <img src="<?= $principal['sig_base64'] ?>" alt="TTD Kepala Sekolah" class="signature-img-kepsek">
               <?php endif; ?>
             </div>
             <strong style="text-decoration: underline;"><?= esc($principal['name']) ?></strong><br>
