@@ -633,7 +633,8 @@ $pctT = $totTeach > 0 ? round(($kpi['complete_teachers'] / $totTeach) * 100) : 0
 
                             <!-- Action -->
                             <td class="text-center">
-                                <a href="<?= base_url('admin/grades/show/' . $row['class_id'] . '/' . $row['subject_id'] . '/' . $semester) ?>" 
+                                <?php $showYearQuery = !empty($active_year['id']) ? ('?year_id=' . (int) $active_year['id']) : ''; ?>
+                                <a href="<?= base_url('admin/grades/show/' . $row['class_id'] . '/' . $row['subject_id'] . '/' . $semester . $showYearQuery) ?>" 
                                    class="btn btn-xs btn-outline-primary px-2 py-1" 
                                    title="Buka Lembar Nilai Kelas Ini" 
                                    style="font-size: 0.75rem;">

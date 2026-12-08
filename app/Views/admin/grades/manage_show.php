@@ -28,28 +28,29 @@
 
 
 <!-- Tabs & Action Buttons -->
+<?php $yearQuery = !empty($yearId) ? ('?year_id=' . (int) $yearId) : ''; ?>
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <ul class="nav nav-tabs mb-0 border-bottom-0">
     <li class="nav-item">
       <a class="nav-link <?= $semester == 1 ? 'active' : '' ?>"
-         href="<?= site_url("admin/grades/show/$class[id]/$subject[id]/1") ?>">
+         href="<?= site_url("admin/grades/show/$class[id]/$subject[id]/1" . $yearQuery) ?>">
          Semester 1
       </a>
     </li>
     <li class="nav-item">
       <a class="nav-link <?= $semester == 2 ? 'active' : '' ?>"
-         href="<?= site_url("admin/grades/show/$class[id]/$subject[id]/2") ?>">
+         href="<?= site_url("admin/grades/show/$class[id]/$subject[id]/2" . $yearQuery) ?>">
          Semester 2
       </a>
     </li>
   </ul>
   <div class="d-flex gap-1 flex-wrap">
     <a class="btn btn-sm btn-outline-primary"
-       href="<?= site_url("admin/grades/$class[id]/$subject[id]/$semester/pdf") ?>">
+       href="<?= site_url("admin/grades/$class[id]/$subject[id]/$semester/pdf" . $yearQuery) ?>">
        📄 Cetak PDF
     </a>
     <a class="btn btn-sm btn-outline-success"
-       href="<?= site_url("admin/grades/$class[id]/$subject[id]/$semester/excel") ?>">
+       href="<?= site_url("admin/grades/$class[id]/$subject[id]/$semester/excel" . $yearQuery) ?>">
        📊 Export Excel
     </a>
     <a class="btn btn-sm btn-success"

@@ -200,13 +200,14 @@ class GradeMonitoringController extends BaseController
             $formatifScoredAtpMap[$key] = max($formatifScoredAtpMap[$key] ?? 0, (int) $fc['scored_atp_count']);
         }
 
-        // 5.4 Sumatif: Hitung Jumlah Siswa Aktif yang Memiliki Nilai Sumatif di summative_scores untuk semester berjalan
+        // 5.4 Sumatif: Hitung Jumlah Siswa Aktif yang Memiliki Nilai Sumatif di summative_scores untuk semester & tahun berjalan
         $sumatifCountsRaw = $this->db->table('summative_scores ss')
             ->select('sr.class_id, ss.subject_id, s.religion, COUNT(DISTINCT ss.student_id) as student_count')
             ->join('student_records sr', 'sr.student_id = ss.student_id')
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.academic_year_id', $activeYearId)
             ->where('sr.status', 'aktif')
+            ->where('ss.year_id', $activeYearId)
             ->where('ss.semester', $semester)
             ->where('ss.score IS NOT NULL', null, false)
             ->groupBy('sr.class_id, ss.subject_id, s.religion')

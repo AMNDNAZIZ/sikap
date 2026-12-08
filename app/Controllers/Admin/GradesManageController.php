@@ -168,19 +168,29 @@ class GradesManageController extends BaseController
                 ->select('sr.academic_year_id, ay.year')
                 ->join('academic_years ay', 'ay.id = sr.academic_year_id')
                 ->where('sr.class_id', $classId)
+                ->where('sr.status', 'aktif')
+                ->orderBy('ay.is_active', 'DESC')
                 ->orderBy('sr.academic_year_id', 'DESC')
                 ->get()
                 ->getRowArray();
+            if (!$yearRow) {
+                $yearRow = $db->table('academic_years')
+                    ->select('id as academic_year_id, year')
+                    ->where('is_active', 1)
+                    ->get()
+                    ->getRowArray();
+            }
             $academicYearId = $yearRow['academic_year_id'] ?? null;
             $yearName = $yearRow['year'] ?? '-';
         }
 
-        // Daftar siswa (disaring sesuai agama mata pelajaran jika mapel terkait agama)
+        // Daftar siswa aktif pada kelas & tahun ajaran ini (disaring sesuai agama mata pelajaran)
         $students = $db->table('student_records sr')
             ->select('s.id, s.name, s.religion')
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.class_id', $classId)
             ->where('sr.academic_year_id', $academicYearId)
+            ->where('sr.status', 'aktif')
             ->orderBy('s.name', 'ASC')
             ->get()
             ->getResultArray();
@@ -228,7 +238,7 @@ class GradesManageController extends BaseController
             ->get()
             ->getResultArray();
 
-        // Nilai formatif — filter siswa kelas ini (dan sesuai agama mapel) via student_records
+        // Nilai formatif — filter siswa aktif kelas ini (dan sesuai agama mapel) via student_records
         $materialScores = [];
         if (!empty($studentIds)) {
             $materialScores = $db->table('material_scores ms')
@@ -239,6 +249,8 @@ class GradesManageController extends BaseController
                 ->where('sr.class_id', $classId)
                 ->where('atp.semester', $semester)
                 ->where('sr.academic_year_id', $academicYearId)
+                ->where('sr.status', 'aktif')
+                ->where('ms.score IS NOT NULL', null, false)
                 ->whereIn('ms.student_id', $studentIds)
                 ->get()
                 ->getResultArray();
@@ -264,9 +276,12 @@ class GradesManageController extends BaseController
                 ->select('ss.student_id, ss.type, ss.score')
                 ->join('student_records sr', 'sr.student_id = ss.student_id')
                 ->where('ss.subject_id', $subjectId)
+                ->where('ss.year_id', $academicYearId)
                 ->where('ss.semester', $semester)
                 ->where('sr.class_id', $classId)
                 ->where('sr.academic_year_id', $academicYearId)
+                ->where('sr.status', 'aktif')
+                ->where('ss.score IS NOT NULL', null, false)
                 ->whereIn('ss.student_id', $studentIds)
                 ->get()
                 ->getResultArray();
@@ -279,8 +294,11 @@ class GradesManageController extends BaseController
                 ->select('fe.student_id, fe.score')
                 ->join('student_records sr', 'sr.student_id = fe.student_id')
                 ->where('fe.subject_id', $subjectId)
+                ->where('fe.year_id', $academicYearId)
                 ->where('sr.class_id', $classId)
                 ->where('sr.academic_year_id', $academicYearId)
+                ->where('sr.status', 'aktif')
+                ->where('fe.score IS NOT NULL', null, false)
                 ->whereIn('fe.student_id', $studentIds)
                 ->get()
                 ->getResultArray();
