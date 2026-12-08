@@ -84,12 +84,24 @@
       vertical-align: top;
     }
     .ttd-space {
-      height: 50px;
+      height: 80px;
+      padding-top: 30px;
+      margin: 4px 0;
+    }
+    .ttd-space-kepsek {
+      height: 110px;
       margin: 4px 0;
     }
     .ttd-img {
       max-height: 50px;
       max-width: 140px;
+    }
+    .ttd-img-kepsek {
+      height: 110px;
+      width: auto;
+      max-width: 308px;
+      display: block;
+      margin: 0 auto;
     }
     th.teaching-col {
       background-color: #dbeafe !important;
@@ -257,9 +269,9 @@
       <td style="width: 50%;">
         Mengetahui,<br>
         Kepala Sekolah <?= esc($school['name'] ?? '') ?>
-        <div class="ttd-space">
+        <div class="ttd-space-kepsek">
           <?php if (!empty($principalSigBase64)): ?>
-            <img src="<?= $principalSigBase64 ?>" class="ttd-img" alt="TTD Kepala Sekolah">
+            <img src="<?= $principalSigBase64 ?>" class="ttd-img-kepsek" alt="TTD Kepala Sekolah">
           <?php endif; ?>
         </div>
         <strong><u><?= esc(!empty($school['headmaster']) ? $school['headmaster'] : '......................................................') ?></u></strong><br>

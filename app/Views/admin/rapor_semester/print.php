@@ -329,11 +329,30 @@ $renderFooter = function ($stu, $class, $pageNum) {
       justify-content: center;
       overflow: hidden;
     }
+    .ttd-space-kepsek {
+      height: 114px;
+      margin: 2px 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .ttd-row-3col .ttd-space {
+      height: 114px;
+    }
     .ttd-img {
       max-height: 50px;
       max-width: 145px;
       width: auto;
       height: auto;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+    .ttd-img-kepsek {
+      height: 110px;
+      width: auto;
+      max-width: 100%;
       object-fit: contain;
       display: block;
       margin: 0 auto;
@@ -741,9 +760,9 @@ $renderFooter = function ($stu, $class, $pageNum) {
               <div class="ttd-col-3">
                 &nbsp;<br>
                 Kepala Sekolah
-                <div class="ttd-space">
+                <div class="ttd-space-kepsek">
                   <?php if ($showSignature && !empty($principalSigBase64)): ?>
-                    <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img">
+                    <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img-kepsek">
                   <?php endif; ?>
                 </div>
                 <div class="ttd-name"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>
@@ -786,9 +805,9 @@ $renderFooter = function ($stu, $class, $pageNum) {
 
             <div class="ttd-center">
               Kepala Sekolah
-              <div class="ttd-space">
+              <div class="ttd-space-kepsek">
                 <?php if ($showSignature && !empty($principalSigBase64)): ?>
-                  <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img">
+                  <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="ttd-img-kepsek">
                 <?php endif; ?>
               </div>
               <div class="ttd-name"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>

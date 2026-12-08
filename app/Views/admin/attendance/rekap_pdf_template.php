@@ -14,8 +14,10 @@
     .signature-section { margin-top: 25px; page-break-inside: avoid; }
     table.signature-table { width: 100%; border: none !important; font-size: 11px; margin-top: 10px; }
     table.signature-table td { border: none !important; width: 50%; text-align: center; vertical-align: top; padding: 0 15px; }
-    .signature-space { height: 50px; }
+    .signature-space { height: 77px; padding-top: 29px; }
+    .signature-space-kepsek { height: 106px; }
     .signature-img { max-height: 48px; max-width: 130px; display: block; margin: 0 auto; }
+    .signature-img-kepsek { height: 106px; width: auto; max-width: 286px; display: block; margin: 0 auto; }
   </style>
 </head>
 <body>
@@ -106,9 +108,9 @@
         <td>
           Mengetahui,<br>
           <strong>Kepala Sekolah</strong>
-          <div class="signature-space">
+          <div class="signature-space-kepsek">
             <?php if (!empty($principalSigBase64)): ?>
-              <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="signature-img">
+              <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="signature-img-kepsek">
             <?php endif; ?>
           </div>
           <strong style="text-decoration: underline;"><?= esc($kepsekNama) ?></strong><br>

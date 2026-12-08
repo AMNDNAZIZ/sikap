@@ -213,13 +213,26 @@
             padding: 0 10pt;
         }
         .sig-space {
-            height: 48pt;
+            height: 70pt;
+            padding-top: 27pt;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .sig-space-kepsek {
+            height: 97pt;
             text-align: center;
             vertical-align: middle;
         }
         .sig-img {
             max-height: 44pt;
             max-width: 120pt;
+            display: block;
+            margin: 0 auto;
+        }
+        .sig-img-kepsek {
+            height: 97pt;
+            width: auto;
+            max-width: 264pt;
             display: block;
             margin: 0 auto;
         }
@@ -522,9 +535,9 @@
             <td>
                 Mengetahui,<br>
                 <strong>Kepala Sekolah</strong>
-                <div class="sig-space">
+                <div class="sig-space-kepsek">
                     <?php if (!empty($principal_sig_base64)): ?>
-                        <img src="<?= $principal_sig_base64 ?>" alt="Tanda Tangan Kepala Sekolah" class="sig-img">
+                        <img src="<?= $principal_sig_base64 ?>" alt="Tanda Tangan Kepala Sekolah" class="sig-img-kepsek">
                     <?php endif; ?>
                 </div>
                 <strong><u><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></u></strong><br>

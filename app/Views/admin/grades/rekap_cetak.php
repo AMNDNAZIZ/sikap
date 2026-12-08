@@ -26,8 +26,10 @@
         .signature-section { margin-top: 25px; page-break-inside: avoid; break-inside: avoid; }
         table.signature-table { width: 100%; border: none !important; font-size: 9pt; margin-top: 10px; }
         table.signature-table td { border: none !important; width: 50%; text-align: center; vertical-align: top; padding: 0 20px; }
-        .signature-space { height: 55px; }
+        .signature-space { height: 80px; padding-top: 30px; }
+        .signature-space-kepsek { height: 110px; }
         .signature-img { max-height: 50px; max-width: 140px; display: block; margin: 0 auto; }
+        .signature-img-kepsek { height: 110px; width: auto; max-width: 308px; display: block; margin: 0 auto; }
         .signature-name { font-weight: bold; text-decoration: underline; font-size: 9.5pt; }
         .signature-nip { font-size: 8.5pt; margin-top: 2px; }
 
@@ -129,9 +131,9 @@ function fmt($val) {
             <td>
                 Mengetahui,<br>
                 <strong>Kepala Sekolah</strong>
-                <div class="signature-space">
+                <div class="signature-space-kepsek">
                     <?php if (!empty($principalSigBase64)): ?>
-                        <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="signature-img">
+                        <img src="<?= $principalSigBase64 ?>" alt="TTD Kepala Sekolah" class="signature-img-kepsek">
                     <?php endif; ?>
                 </div>
                 <div class="signature-name"><?= esc($kepsekNama) ?></div>
