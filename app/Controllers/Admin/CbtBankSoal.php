@@ -407,15 +407,25 @@ class CbtBankSoal extends BaseController
             $out = preg_replace('/^\s*(<(?:p|div)[^>]*>\s*)?(?:<(?:strong|b|span)[^>]*>\s*)?(?:\d{1,3})[\).]\s*(?:<\/(?:strong|b|span)>\s*)?/iu', '$1', $out);
         }
 
-        // Hapus paragraf/baris opsi A-E duplikat untuk soal objektif
+        // Hapus paragraf/baris opsi A-E duplikat untuk soal objektif (baik <p>/<div> tersendiri maupun baris <br> / \n, dengan atau tanpa spasi setelah ":" mis. "A:21")
         if (!$isEssay && $hasDbOptions) {
-            $out = preg_replace('/<p[^>]*>\s*(?:<(?:strong|b|span)[^>]*>\s*)?[\(]?[A-Ea-e]\s*(?:[:.)]|\s+-)\s*(?:<\/(?:strong|b|span)>\s*)?[\s\S]*?<\/p>/iu', '', $out);
-            $out = preg_replace('/^[ \t]*[\(]?[A-Ea-e]\s*(?:[:.)]|\s+-)\s+.*$/mu', '', $out);
+            $optPrefixPattern = '(?:<(?:strong|b|span)[^>]*>\s*)?(?:\([A-Ea-e]\)|[A-Ea-e](?::|\.(?=\s|\$|<)|\)(?=\s|\$|<)|\s+-))\s*(?:<\/(?:strong|b|span)>\s*)?';
+            $out = preg_replace(
+                '/<(p|div)[^>]*>(?:\s|&nbsp;)*' . $optPrefixPattern . '[\s\S]*?<\/\1>/iu',
+                '',
+                $out
+            );
+            $out = preg_replace(
+                '/(?:<br\s*\/?>\s*(?:&nbsp;\s*)*|(?<=^|\n)[ \t]*)' . $optPrefixPattern . '(?:(?!<br\s*\/?>|<\/(?:p|div)>|\n).)*?(?=<br\s*\/?>|<\/(?:p|div)>|\n|$)/imu',
+                '',
+                $out
+            );
         }
 
-        // Hapus baris metadata Tipe, Kunci, Kunci Jawaban
-        $out = preg_replace('/<p[^>]*>\s*(?:<(?:strong|b|span)[^>]*>\s*)?(?:Kunci(?:\s+Jawaban)?|Jawaban|Tipe)\s*[:=\-][\s\S]*?<\/p>/iu', '', $out);
-        $out = preg_replace('/^[ \t]*(?:Kunci(?:\s+Jawaban)?|Jawaban|Tipe)\s*[:=\-].*$/imu', '', $out);
+        // Hapus baris metadata Tipe, Kunci, Kunci Jawaban (baik <p>/<div> maupun dipisahkan <br> / \n)
+        $metaPrefixPattern = '(?:<(?:strong|b|span)[^>]*>\s*)?(?:Kunci(?:\s+Jawaban)?|Jawaban|Tipe)\s*[:=\-]\s*(?:<\/(?:strong|b|span)>\s*)?';
+        $out = preg_replace('/<(p|div)[^>]*>(?:\s|&nbsp;)*' . $metaPrefixPattern . '[\s\S]*?<\/\1>/iu', '', $out);
+        $out = preg_replace('/(?:<br\s*\/?>\s*(?:&nbsp;\s*)*|(?<=^|\n)[ \t]*)' . $metaPrefixPattern . '(?:(?!<br\s*\/?>|<\/(?:p|div)>|\n).)*?(?=<br\s*\/?>|<\/(?:p|div)>|\n|$)/imu', '', $out);
 
         // Rapikan paragraf/break kosong
         $out = preg_replace('/<br\s*\/?>\s*\n/i', '<br>', $out);

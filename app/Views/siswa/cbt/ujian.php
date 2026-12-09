@@ -1930,6 +1930,54 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
 
     // 🔹 Flag to disable fullscreen handler when exam is finished
     let examFinished = false;
+    let examSessionActive = false;
+    let isRequestingFullscreen = false;
+    let lastViolationTimestamp = 0;
+
+    // Deteksi apakah fokus aktif berada pada input teks/esai yang memicu keyboard virtual HP
+    const isTextInputFocused = () => {
+      const el = document.activeElement;
+      if (!el) return false;
+      if (el.tagName === 'TEXTAREA') return true;
+      if (el.tagName === 'INPUT') {
+        const t = (el.getAttribute('type') || 'text').toLowerCase();
+        return ['text', 'search', 'number', 'email', 'tel', 'url', 'password'].includes(t);
+      }
+      return !!el.isContentEditable;
+    };
+
+    // Deteksi apakah perangkat termasuk ponsel/tablet (berbasis pointer kasar / ukuran layar)
+    const isMobileOrTablet = () => {
+      return ('ontouchstart' in window) ||
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    };
+
+    // Deteksi Split Screen atau Floating Window berdasarkan rasio viewport/jendela terhadap layar
+    const detectSplitOrFloatingScreen = () => {
+      if (ANTI_CHEAT === 'tidak') return false;
+      const refW = Math.max(window.screen.availWidth || 0, window.screen.width || 0);
+      const refH = Math.max(window.screen.availHeight || 0, window.screen.height || 0);
+      if (refW <= 0 || refH <= 0) return false;
+
+      if (isMobileOrTablet()) {
+        const widthRatio  = window.innerWidth / refW;
+        const heightRatio = window.innerHeight / refH;
+        // Split horizontal / floating window: lebar menyusut signifikan
+        if (widthRatio < 0.82) return true;
+        // Split atas-bawah / floating vertikal: tinggi menyusut saat BUKAN mengetik di textarea/input esai
+        if (!isTextInputFocused() && heightRatio < 0.68) return true;
+        return false;
+      }
+
+      // Desktop/laptop: cek ukuran outer window agar aman terhadap zoom aksesibilitas browser
+      const outerW = window.outerWidth || window.innerWidth;
+      const outerH = window.outerHeight || window.innerHeight;
+      if ((outerW / refW) < 0.85 || (outerH / refH) < 0.82) {
+        return true;
+      }
+      return false;
+    };
 
     const qLabelNum = document.getElementById('q_display_num');
 
@@ -2269,8 +2317,13 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
 
     // Fullscreen Check
     if (document.fullscreenElement) {
-      if (fsOverlay) fsOverlay.style.setProperty('display', 'none', 'important');
-      if (root) root.style.opacity = '1';
+      if (detectSplitOrFloatingScreen()) {
+        if (root) root.style.opacity = '0';
+      } else {
+        examSessionActive = true;
+        if (fsOverlay) fsOverlay.style.setProperty('display', 'none', 'important');
+        if (root) root.style.opacity = '1';
+      }
     } else {
       if (root) root.style.opacity = '0';
     }
@@ -2344,6 +2397,26 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
      */
     function handleFullscreenSuccess() {
       console.log('✅ Fullscreen activated successfully');
+      isRequestingFullscreen = false;
+
+      if (detectSplitOrFloatingScreen()) {
+        if (root) root.style.opacity = '0';
+        if (fsOverlay) {
+          fsOverlay.style.setProperty('display', 'flex', 'important');
+          fsOverlay.style.zIndex = '9998';
+          fsOverlay.style.pointerEvents = 'auto';
+        }
+        Swal.fire({
+          title: 'Layar Tidak Penuh (Split / Floating)',
+          html: 'Terdeteksi mode <b>Split Screen</b> atau <b>Jendela Mengambang</b>.<br><small class="text-muted">Harap tutup jendela lain dan gunakan layar penuh tunggal untuk mengerjakan ujian.</small>',
+          icon: 'warning',
+          confirmButtonText: 'Saya Mengerti',
+          confirmButtonColor: '#0d6efd'
+        });
+        return;
+      }
+
+      examSessionActive = true;
 
       // Lock screen orientation to portrait on mobile
       if (screen.orientation && screen.orientation.lock) {
@@ -2367,6 +2440,7 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
      */
     function handleFullscreenTimeout() {
       console.warn('⏱️ Fullscreen permission timeout');
+      isRequestingFullscreen = false;
 
       Swal.fire({
         title: 'Fullscreen Tidak Merespon',
@@ -2408,6 +2482,7 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
      */
     function handleFullscreenError(err) {
       console.error('❌ Fullscreen error:', err);
+      isRequestingFullscreen = false;
 
       const chromeVersion = getChromeVersion();
       const isOldChrome = chromeVersion > 0 && chromeVersion < 71;
@@ -2613,6 +2688,17 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
        * Proceed to fullscreen (called after all checks)
        */
       function proceedToFullscreen() {
+        if (detectSplitOrFloatingScreen()) {
+          Swal.fire({
+            title: 'Nonaktifkan Split / Floating Screen',
+            html: 'Perangkat terdeteksi sedang menggunakan <b>Split Screen</b> atau <b>Floating Window</b>.<br><br>Harap kembalikan browser ke tampilan layar penuh tunggal sebelum memulai ujian.',
+            icon: 'warning',
+            confirmButtonText: 'OK, Coba Lagi',
+            confirmButtonColor: '#0d6efd'
+          });
+          return;
+        }
+
         // 1. Detect device/browser
         const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
@@ -2622,6 +2708,7 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
         // 2. iOS Safari Workaround
         if (isIOS) {
           console.log('[FS] iOS detected - using alternative mode');
+          examSessionActive = true;
           
           // Hide address bar on iOS
           setTimeout(() => {
@@ -2680,6 +2767,7 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
        * Execute the actual fullscreen request with UI adjustments
        */
       function executeFullscreenRequest() {
+        isRequestingFullscreen = true;
         // IMPORTANT: Lower overlay z-index BEFORE requesting fullscreen
         // This prevents overlay from blocking browser permission dialog
         if (fsOverlay) {
@@ -2789,6 +2877,13 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
     const reportViolation = (event) => {
       if (ANTI_CHEAT === 'tidak') return;
 
+      // Cooldown 1.8 detik agar satu tindakan (misal split screen memicu resize + blur + exit fullscreen) tidak dihitung ganda
+      const nowMs = Date.now();
+      if (nowMs - lastViolationTimestamp < 1800) {
+        return;
+      }
+      lastViolationTimestamp = nowMs;
+
       const msg = `[VIOLATION] ${event}`;
 
       // Ping server with violation event
@@ -2803,6 +2898,10 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
         warningHtml += '<ul class="mb-3">';
         if (event.includes('Exit Fullscreen')) {
           warningHtml += '<li>Keluar dari mode layar penuh (ESC atau minimize)</li>';
+        } else if (event.includes('Split/Floating Screen')) {
+          warningHtml += '<li>Menggunakan Split Screen atau Jendela Mengambang (Floating/Pop-up Window)</li>';
+        } else if (event.includes('Window Lost Focus')) {
+          warningHtml += '<li>Berinteraksi dengan aplikasi lain / Floating App di atas layar ujian</li>';
         } else if (event.includes('Tab/Window Switched')) {
           warningHtml += '<li>Berpindah tab atau aplikasi lain</li>';
         }
@@ -2969,6 +3068,10 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
       console.log('Fullscreen change:', { isFullscreen });
 
       if (isFullscreen) {
+        if (!isRequestingFullscreen && detectSplitOrFloatingScreen()) {
+          lockExamDisplayForViolation('Split/Floating Screen');
+          return;
+        }
         // Layar penuh aktif: pastikan konten ujian terlihat normal dan overlay tersembunyi
         if (fsOverlay) fsOverlay.style.setProperty('display', 'none', 'important');
         if (root) root.style.opacity = '1';
@@ -2976,11 +3079,9 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
       }
 
       // 🔹 Proteksi HP / Virtual Keyboard:
-      // Pada HP/tablet, memencet input/textarea membuka soft-keyboard
-      // yang dapat memicu event keluar fullscreen sementara. Jangan tampilkan overlay jika user sedang mengetik!
-      const activeEl = document.activeElement;
-      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
-        console.log('Fullscreen exit ignored: soft keyboard is open');
+      // Pada HP/tablet, memencet textarea / input teks membuka soft-keyboard (tidak berlaku untuk radio/checkbox PG)
+      if (isTextInputFocused() && !detectSplitOrFloatingScreen()) {
+        console.log('Fullscreen exit ignored: soft keyboard is open on text input');
         return;
       }
 
@@ -2992,13 +3093,12 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
           document.mozFullScreenElement ||
           document.msFullscreenElement;
 
-        const currentActive = document.activeElement;
-        if (currentActive && (currentActive.tagName === 'INPUT' || currentActive.tagName === 'TEXTAREA')) {
+        if (isTextInputFocused() && !detectSplitOrFloatingScreen()) {
           return;
         }
 
-        if (!stillFullscreen) {
-          console.log('Exited fullscreen - showing overlay');
+        if (!stillFullscreen || detectSplitOrFloatingScreen()) {
+          console.log('Exited fullscreen or split screen active - showing overlay');
           if (fsOverlay) {
             fsOverlay.style.setProperty('display', 'flex', 'important');
             fsOverlay.style.zIndex = '9998';
@@ -3014,10 +3114,77 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
             console.log('[BUTTON] Button state reset after fullscreen exit');
           }
 
-          if (ANTI_CHEAT !== 'tidak') reportViolation('Exit Fullscreen');
+          if (ANTI_CHEAT !== 'tidak') {
+            reportViolation(detectSplitOrFloatingScreen() ? 'Split/Floating Screen' : 'Exit Fullscreen');
+          }
         }
       }, 400);
     };
+
+    // 🔒 PROTEKSI SPLIT SCREEN, FLOATING WINDOW, & KEHILANGAN FOKUS (FLOATING APP)
+    const lockExamDisplayForViolation = (violationReason) => {
+      if (examFinished || !examSessionActive || isRequestingFullscreen || window.__cbtPauseActive) return;
+
+      if (fsOverlay) {
+        fsOverlay.style.setProperty('display', 'flex', 'important');
+        fsOverlay.style.zIndex = '9998';
+        fsOverlay.style.pointerEvents = 'auto';
+      }
+      if (root) root.style.opacity = '0';
+      if (startFS) {
+        startFS.disabled = false;
+        startFS.style.pointerEvents = 'auto';
+        startFS.style.opacity = '1';
+      }
+
+      if (ANTI_CHEAT !== 'tidak') {
+        reportViolation(violationReason);
+      }
+    };
+
+    let splitResizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (examFinished || !examSessionActive || isRequestingFullscreen || window.__cbtPauseActive) return;
+      if (splitResizeTimer) clearTimeout(splitResizeTimer);
+      splitResizeTimer = setTimeout(() => {
+        if (examFinished || !examSessionActive || isRequestingFullscreen || window.__cbtPauseActive) return;
+        if (detectSplitOrFloatingScreen()) {
+          console.warn('[ANTI-CHEAT] Split screen / floating window detected on resize');
+          lockExamDisplayForViolation('Split/Floating Screen');
+        }
+      }, 350);
+    });
+
+    let focusBlurTimer = null;
+    window.addEventListener('blur', () => {
+      if (examFinished || !examSessionActive || isRequestingFullscreen || window.__cbtPauseActive) return;
+      if (focusBlurTimer) clearTimeout(focusBlurTimer);
+      focusBlurTimer = setTimeout(() => {
+        if (examFinished || !examSessionActive || isRequestingFullscreen || window.__cbtPauseActive) return;
+        if (!document.hidden && !document.hasFocus()) {
+          console.warn('[ANTI-CHEAT] Window lost focus while visible (floating app / split screen)');
+          lockExamDisplayForViolation('Window Lost Focus');
+        }
+      }, 400);
+    });
+
+    window.addEventListener('focus', () => {
+      if (focusBlurTimer) {
+        clearTimeout(focusBlurTimer);
+        focusBlurTimer = null;
+      }
+      if (examFinished || !examSessionActive || window.__cbtPauseActive) return;
+      const isCurrentlyFs = isIOS || !!(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement
+      );
+      if (isCurrentlyFs && !detectSplitOrFloatingScreen() && !Swal.isVisible()) {
+        if (fsOverlay) fsOverlay.style.setProperty('display', 'none', 'important');
+        if (root) root.style.opacity = '1';
+      }
+    });
 
     // Add event listeners untuk semua browser (skip untuk iOS)
     if (!isIOS) {
@@ -4090,8 +4257,23 @@ $remaining_seconds = (int) ($remaining_seconds ?? 0);
       };
     }
 
-    // Keyboard Shortcuts
+    // Keyboard Shortcuts & DevTools Block
     document.addEventListener('keydown', (e) => {
+      const upperKey = (e.key || '').toUpperCase();
+
+      // Blokir shortcut DevTools / Inspect Element / View Source saat anti-cheat aktif
+      if (ANTI_CHEAT !== 'tidak') {
+        const isDevToolsShortcut =
+          e.key === 'F12' ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'J', 'C', 'K'].includes(upperKey)) ||
+          ((e.ctrlKey || e.metaKey) && upperKey === 'U');
+        if (isDevToolsShortcut) {
+          e.preventDefault();
+          e.stopPropagation();
+          return false;
+        }
+      }
+
       // Don't trigger shortcuts when typing in textarea
       if (document.activeElement.tagName === 'TEXTAREA') return;
 
