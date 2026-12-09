@@ -1426,6 +1426,34 @@ if (empty($availableRooms) && !empty($sessions)) {
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<!-- MathJax untuk render rumus matematika (LaTeX/MathML) pada modal Detail Jawaban Siswa -->
+<script>
+  window.MathJax = {
+    tex: {
+      inlineMath: [['$', '$'], ['\\(', '\\)']],
+      displayMath: [['$$', '$$'], ['\\[', '\\]']],
+      processEscapes: true,
+      processEnvironments: true
+    },
+    options: {
+      skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre']
+    },
+    startup: {
+      typeset: false,
+      pageReady: () => {
+        return MathJax.startup.defaultPageReady().then(() => {
+          if (typeof window.renderDetailMathJax === 'function') {
+            const modalEl = document.getElementById('modalDetailJawaban');
+            if (modalEl && modalEl.classList.contains('show')) {
+              window.renderDetailMathJax();
+            }
+          }
+        });
+      }
+    }
+  };
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 <script>
   // Function to toggle individual card dropdown actions
   window.toggleCardAction = function(id, event) {
@@ -1864,6 +1892,30 @@ if (empty($availableRooms) && !empty($sessions)) {
     let detailLiveTimer = null;
     let isDetailLoading = false;
 
+    window.renderDetailMathJax = function () {
+      const el = document.getElementById('detailContent');
+      if (!el || !window.MathJax) return;
+      if (window.MathJax.typesetPromise) {
+        if (window.MathJax.typesetClear) {
+          window.MathJax.typesetClear([el]);
+        }
+        window.MathJax.typesetPromise([el]).catch(function (err) {
+          console.warn('MathJax typeset error: ', err);
+        });
+      } else if (window.MathJax.startup && window.MathJax.startup.promise) {
+        window.MathJax.startup.promise.then(function () {
+          if (window.MathJax.typesetPromise) {
+            if (window.MathJax.typesetClear) {
+              window.MathJax.typesetClear([el]);
+            }
+            window.MathJax.typesetPromise([el]).catch(function (err) {
+              console.warn('MathJax typeset error: ', err);
+            });
+          }
+        });
+      }
+    };
+
     function loadDetailJawaban(sessionId, isSilent = false) {
       if (isDetailLoading || !sessionId) return;
       isDetailLoading = true;
@@ -1894,11 +1946,7 @@ if (empty($availableRooms) && !empty($sessions)) {
           $('#modalLiveSyncText').removeClass('d-none').text('Tersinkron: ' + new Date().toLocaleTimeString());
         }
 
-        if (window.MathJax && window.MathJax.typesetPromise) {
-          window.MathJax.typesetPromise([document.getElementById('detailContent')]).catch(function(err){
-            console.warn('MathJax typeset error: ', err);
-          });
-        }
+        window.renderDetailMathJax();
       }).fail(function () {
         if (!isSilent) {
           $('#detailContent').html('<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i> Gagal memuat data jawaban</div>');
@@ -1942,6 +1990,10 @@ if (empty($availableRooms) && !empty($sessions)) {
       if (currentDetailSessionId) {
         loadDetailJawaban(currentDetailSessionId, true);
       }
+    });
+
+    $('#modalDetailJawaban').on('shown.bs.modal', function () {
+      window.renderDetailMathJax();
     });
 
     $('#modalDetailJawaban').on('hidden.bs.modal', function () {

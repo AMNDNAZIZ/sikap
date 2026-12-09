@@ -220,7 +220,7 @@
                 </a>
               </div>
               <div class="col">
-                <a href="<?= site_url('admin/cbt/banksoal/print/' . $bank['id']) ?>" class="btn btn-outline-secondary w-100 bank-btn-action" title="Cetak PDF">
+                <a href="<?= site_url('admin/cbt/banksoal/print/' . $bank['id']) ?>" target="_blank" class="btn btn-outline-secondary w-100 bank-btn-action" title="Cetak Soal">
                   <i class="bi bi-printer fs-6"></i>
                   <span>Cetak</span>
                 </a>
@@ -306,8 +306,8 @@
                       class="btn btn-outline-primary btn-sm" title="Salin Bank Soal"><i class="bi bi-files"></i></a>
                     <a href="<?= site_url('admin/cbt/banksoal/detail/' . $bank['id']) ?>"
                       class="btn btn-outline-info btn-sm" title="Rincian Bank Soal"><i class="bi bi-list-ul"></i></a>
-                    <a href="<?= site_url('admin/cbt/banksoal/print/' . $bank['id']) ?>"
-                      class="btn btn-outline-secondary btn-sm" title="Cetak PDF"><i class="bi bi-printer"></i></a>
+                    <a href="<?= site_url('admin/cbt/banksoal/print/' . $bank['id']) ?>" target="_blank"
+                      class="btn btn-outline-secondary btn-sm" title="Cetak Soal"><i class="bi bi-printer"></i></a>
                     <a href="<?= site_url('admin/cbt/banksoal/backup/' . $bank['id']) ?>"
                       class="btn btn-outline-dark btn-sm" title="Backup Bank Soal"><i class="bi bi-download"></i></a>
                     <form action="<?= site_url('admin/cbt/banksoal/delete/' . $bank['id']) ?>" method="post" class="d-inline" onsubmit="return confirm('Hapus bank soal ini beserta semua soalnya?')">
@@ -546,7 +546,7 @@
                </button>
                <a href="<?= site_url('admin/cbt/banksoal/copy/') ?>${d.id}" class="btn btn-outline-primary btn-sm" title="Salin"><i class="bi bi-files"></i></a>
                <a href="<?= site_url('admin/cbt/banksoal/detail/') ?>${d.id}" class="btn btn-outline-info btn-sm" title="Rincian"><i class="bi bi-list-ul"></i></a>
-               <a href="<?= site_url('admin/cbt/banksoal/print/') ?>${d.id}" class="btn btn-outline-secondary btn-sm" title="Cetak"><i class="bi bi-printer"></i></a>
+               <a href="<?= site_url('admin/cbt/banksoal/print/') ?>${d.id}" target="_blank" class="btn btn-outline-secondary btn-sm" title="Cetak"><i class="bi bi-printer"></i></a>
                <a href="<?= site_url('admin/cbt/banksoal/backup/') ?>${d.id}" class="btn btn-outline-dark btn-sm" title="Backup"><i class="bi bi-download"></i></a>
                <form action="<?= site_url('admin/cbt/banksoal/delete/') ?>${d.id}" method="post" class="d-inline" onsubmit="return confirm(\'Hapus bank soal ini beserta semua soalnya?\')"><?= csrf_field() ?><button type="submit" class="btn btn-outline-danger btn-sm" title="Hapus"><i class="bi bi-trash"></i></button></form>
              </div>`
@@ -630,7 +630,7 @@
                </button>
                <a href="<?= site_url('admin/cbt/banksoal/copy/') ?>${d.id}" class="btn btn-outline-primary btn-sm" title="Salin"><i class="bi bi-files"></i></a>
                <a href="<?= site_url('admin/cbt/banksoal/detail/') ?>${d.id}" class="btn btn-outline-info btn-sm" title="Rincian"><i class="bi bi-list-ul"></i></a>
-               <a href="<?= site_url('admin/cbt/banksoal/print/') ?>${d.id}" class="btn btn-outline-secondary btn-sm" title="Cetak"><i class="bi bi-printer"></i></a>
+               <a href="<?= site_url('admin/cbt/banksoal/print/') ?>${d.id}" target="_blank" class="btn btn-outline-secondary btn-sm" title="Cetak"><i class="bi bi-printer"></i></a>
                <a href="<?= site_url('admin/cbt/banksoal/backup/') ?>${d.id}" class="btn btn-outline-dark btn-sm" title="Backup"><i class="bi bi-download"></i></a>
                <form action="<?= site_url('admin/cbt/banksoal/delete/') ?>${d.id}" method="post" class="d-inline" onsubmit="return confirm(\'Hapus bank soal ini beserta semua soalnya?\')"><?= csrf_field() ?><button type="submit" class="btn btn-outline-danger btn-sm" title="Hapus"><i class="bi bi-trash"></i></button></form>
              </div>`

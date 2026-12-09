@@ -279,26 +279,190 @@ class CbtBankSoal extends BaseController
             return redirect()->back()->with('error', 'Bank soal tidak ditemukan.');
         }
 
-        $questionsRaw = $this->questionModel->where('bank_id', $id)->findAll();
+        $questionsRaw = $this->questionModel
+            ->where('bank_id', $id)
+            ->orderBy('id', 'ASC')
+            ->findAll();
+
+        $typePriority = [
+            'pg'          => 1,
+            'pg_kompleks' => 2,
+            'benar_salah' => 3,
+            'jodohkan'    => 4,
+            'esai'        => 5,
+        ];
+
         $questions = [];
+        foreach ($questionsRaw as $idx => $q) {
+            $rawType = strtolower(str_replace(' ', '_', trim((string) ($q['question_type'] ?? 'pg'))));
+            if ($rawType === 'pgk' || str_contains($rawType, 'kompleks')) {
+                $normType = 'pg_kompleks';
+            } elseif ($rawType === 'bs' || str_contains($rawType, 'benar') || str_contains($rawType, 'salah')) {
+                $normType = 'benar_salah';
+            } elseif (in_array($rawType, ['esai', 'essay', 'uraian'], true)) {
+                $normType = 'esai';
+            } elseif (str_contains($rawType, 'jodoh') || str_contains($rawType, 'match')) {
+                $normType = 'jodohkan';
+            } else {
+                $normType = 'pg';
+            }
+            $q['question_type'] = $normType;
 
-        foreach ($questionsRaw as $q) {
-            $parsed = $this->questionModel->parseRawQuestion($q['raw_text'] ?? $q['question_text']);
-            $q['question_text_clean'] = $parsed['question'];
-            $questions[] = $q;
+            $hasOptions = false;
+            foreach (['a', 'b', 'c', 'd', 'e'] as $opt) {
+                $col = 'option_' . $opt;
+                if (!empty($q[$col])) {
+                    $hasOptions = true;
+                    $q[$col] = $this->_rewritePrintMediaUrls($this->_cleanPrintOptionHtml((string) $q[$col]));
+                }
+            }
+
+            $rawText   = trim((string) ($q['raw_text'] ?? ''));
+            $plainText = trim((string) ($q['question_text'] ?? ''));
+            $cleanQ    = '';
+
+            if ($rawText !== '') {
+                $cleanQ = $this->_cleanPrintQuestionHtml($rawText, $normType === 'esai', $hasOptions);
+            }
+            if ($cleanQ === '' && $plainText !== '') {
+                $cleanQ = $this->_cleanPrintQuestionHtml($plainText, $normType === 'esai', $hasOptions);
+            }
+
+            // Sertakan media_image tambahan bila belum ada di badan soal
+            if (!empty($q['media_image'])) {
+                $mediaList = json_decode((string) $q['media_image'], true);
+                if (!is_array($mediaList)) {
+                    $mediaList = [trim((string) $q['media_image'])];
+                }
+                foreach ($mediaList as $mImg) {
+                    $mImg = trim((string) $mImg);
+                    if ($mImg === '') {
+                        continue;
+                    }
+                    $imgUrl = preg_match('#^https?://#i', $mImg) ? $mImg : base_url(ltrim($mImg, '/'));
+                    if (stripos($cleanQ, basename($mImg)) === false) {
+                        $cleanQ .= '<div class="q-media-extra"><img src="' . esc($imgUrl) . '" alt="Gambar Soal"></div>';
+                    }
+                }
+            }
+
+            $q['question_text_clean'] = $this->_rewritePrintMediaUrls($cleanQ);
+            if (!empty($q['essay_answer'])) {
+                $q['essay_answer'] = $this->_rewritePrintMediaUrls($this->_cleanPrintOptionHtml((string) $q['essay_answer']));
+            }
+
+            $q['_type_order'] = $typePriority[$normType] ?? 9;
+            $q['_orig_order'] = $idx;
+            $questions[]      = $q;
         }
 
-        $html = view('admin/cbt/banksoal/print', compact('bank', 'questions'));
+        // Kelompokkan rapi per tipe soal sambil mempertahankan urutan asli tiap tipe
+        usort($questions, static function (array $a, array $b): int {
+            if ($a['_type_order'] !== $b['_type_order']) {
+                return $a['_type_order'] <=> $b['_type_order'];
+            }
+            return $a['_orig_order'] <=> $b['_orig_order'];
+        });
 
-        $dompdf = new Dompdf();
-        $dompdf->loadHtml($html);
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
-        if (ob_get_length()) {
-            @ob_end_clean();
+        $school = (new \App\Models\SchoolModel())->getProfile() ?? [];
+
+        return view('admin/cbt/banksoal/print', compact('bank', 'questions', 'school'));
+    }
+
+    /**
+     * Bersihkan HTML soal untuk cetak tanpa merusak tag tabel, gambar, maupun notasi LaTeX/MathML.
+     */
+    private function _cleanPrintQuestionHtml(string $html, bool $isEssay, bool $hasDbOptions): string
+    {
+        if (trim($html) === '') {
+            return '';
         }
-        $dompdf->stream('bank-soal-' . $id . '.pdf');
-        exit;
+
+        // Normalisasi hanya literal \r\n / \n yang TIDAK diikuti huruf (agar \neq, \nu, \rightarrow, \rho tetap utuh)
+        $out = str_replace(["\\r\\n", "\r\n", "\r"], "\n", $html);
+        $out = preg_replace('/\\\\n(?![a-zA-Z])/', "\n", $out);
+        $out = preg_replace('/\\\\r(?![a-zA-Z])/', "\n", $out);
+
+        // Lindungi blok tabel, gambar, dan <math> sebelum regex metadata dijalankan
+        $protected = [];
+        $out = preg_replace_callback(
+            '/<figure[^>]*class="[^"]*table[^"]*"[^>]*>[\s\S]*?<\/figure>|<table[\s\S]*?<\/table>|<math[\s\S]*?<\/math>|<img[^>]*>/iu',
+            static function (array $m) use (&$protected): string {
+                $idx = count($protected);
+                $protected[] = $m[0];
+                return "___PRINT_PROTECTED_{$idx}___";
+            },
+            $out
+        );
+
+        // Hapus daftar opsi alfabet CKEditor bila opsi sudah tersimpan di kolom option_a..option_e
+        if (!$isEssay && $hasDbOptions) {
+            $out = preg_replace('/<ol[^>]*(?:list-style-type\s*:\s*(?:upper|lower)-alpha|type\s*=\s*["\']?[Aa]["\']?)[^>]*>[\s\S]*?<\/ol>/iu', '', $out);
+        }
+
+        // Hapus penanda nomor soal hanya di paling awal (pertahankan daftar pernyataan 1., 2., ... di dalam stimulus)
+        $out = preg_replace('/^\s*(<(?:p|div)[^>]*>\s*)?(?:<(?:strong|b|span)[^>]*>\s*)?Soal\s*(?:No\.?|Nomor)?\s*[:.]?\s*(?:\[\d+\]|\[no\]|\d+)\s*[\).:]?\s*(?:<\/(?:strong|b|span)>\s*)?/iu', '$1', $out);
+        $startsWithList = (bool) preg_match('/^\s*(?:<[^>]+>\s*)*1([\).])\s*[\s\S]*?(?:<\/p>\s*<p[^>]*>|\n|<br\s*\/?>)\s*(?:<[^>]+>\s*)*2\1/iu', $out);
+        if (!$startsWithList) {
+            $out = preg_replace('/^\s*(<(?:p|div)[^>]*>\s*)?(?:<(?:strong|b|span)[^>]*>\s*)?(?:\d{1,3})[\).]\s*(?:<\/(?:strong|b|span)>\s*)?/iu', '$1', $out);
+        }
+
+        // Hapus paragraf/baris opsi A-E duplikat untuk soal objektif
+        if (!$isEssay && $hasDbOptions) {
+            $out = preg_replace('/<p[^>]*>\s*(?:<(?:strong|b|span)[^>]*>\s*)?[\(]?[A-Ea-e]\s*(?:[:.)]|\s+-)\s*(?:<\/(?:strong|b|span)>\s*)?[\s\S]*?<\/p>/iu', '', $out);
+            $out = preg_replace('/^[ \t]*[\(]?[A-Ea-e]\s*(?:[:.)]|\s+-)\s+.*$/mu', '', $out);
+        }
+
+        // Hapus baris metadata Tipe, Kunci, Kunci Jawaban
+        $out = preg_replace('/<p[^>]*>\s*(?:<(?:strong|b|span)[^>]*>\s*)?(?:Kunci(?:\s+Jawaban)?|Jawaban|Tipe)\s*[:=\-][\s\S]*?<\/p>/iu', '', $out);
+        $out = preg_replace('/^[ \t]*(?:Kunci(?:\s+Jawaban)?|Jawaban|Tipe)\s*[:=\-].*$/imu', '', $out);
+
+        // Rapikan paragraf/break kosong
+        $out = preg_replace('/<br\s*\/?>\s*\n/i', '<br>', $out);
+        $out = preg_replace('/(?:<br\s*\/?>\s*){2,}/i', '<br>', $out);
+        $out = preg_replace('/(<p[^>]*>)(?:\s|&nbsp;|<br\s*\/?>)+/iu', '$1', $out);
+        $out = preg_replace('/(?:\s|&nbsp;|<br\s*\/?>)+(<\/p>)/iu', '$1', $out);
+        $out = preg_replace('/<p[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/iu', '', $out);
+
+        if (!preg_match('/<(?:p|div|table|ul|ol|blockquote|h[1-6])\b/i', $out)) {
+            $out = preg_replace("/\n{2,}/", "\n", trim($out));
+            $out = str_replace("\n", '<br>', $out);
+        } else {
+            $out = preg_replace('/>\s*\n\s*</', '><', $out);
+            $out = str_replace("\n", ' ', $out);
+        }
+
+        foreach ($protected as $idx => $block) {
+            $out = str_replace("___PRINT_PROTECTED_{$idx}___", $block, $out);
+        }
+
+        return trim($out);
+    }
+
+    private function _cleanPrintOptionHtml(string $text): string
+    {
+        $out = str_replace(["\\r\\n", "\r\n", "\r"], "\n", $text);
+        $out = preg_replace('/\\\\n(?![a-zA-Z])/', "\n", $out);
+        $out = preg_replace('/\\\\r(?![a-zA-Z])/', "\n", $out);
+        $out = preg_replace('/<br\s*\/?>\s*\n/i', '<br>', $out);
+        if (preg_match('/<(?:p|div|table|ul|ol)\b/i', $out)) {
+            $out = preg_replace('/>\s*\n\s*</', '><', $out);
+            return trim(str_replace("\n", ' ', $out));
+        }
+        return trim(str_replace("\n", '<br>', $out));
+    }
+
+    private function _rewritePrintMediaUrls(string $html): string
+    {
+        if ($html === '' || stripos($html, '<img') === false) {
+            return $html;
+        }
+        $baseUrl = base_url();
+        $html = preg_replace('#src="https?://localhost(?::\d+)?/(uploads/)#i', 'src="' . $baseUrl . '$1', $html);
+        $html = preg_replace('#src="https?://127\.0\.0\.1(?::\d+)?/(uploads/)#i', 'src="' . $baseUrl . '$1', $html);
+        $html = preg_replace('#src="https?://[^"]+/public/(uploads/)#i', 'src="' . $baseUrl . '$1', $html);
+        $html = preg_replace('#src="(?!https?://|data:)(?:/)?(uploads/)#i', 'src="' . $baseUrl . '$1', $html);
+        return $html;
     }
 
     public function edit_Soal($bankId, $questionId)
