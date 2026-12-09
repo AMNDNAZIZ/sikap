@@ -172,7 +172,8 @@ class KokurikulerPenilaianModel extends Model
             ->select('students.id, students.name, students.nis, classes.name as class_name, classes.level')
             ->join('student_records', 'student_records.student_id = students.id', 'inner')
             ->join('classes', 'classes.id = student_records.class_id', 'left')
-            ->where('student_records.academic_year_id', $activeYear['id']);
+            ->where('student_records.academic_year_id', $activeYear['id'])
+            ->where('student_records.status', 'aktif');
         
         if (!empty($document['class_id'])) {
             // Jika ada class_id spesifik (dari wali kelas)

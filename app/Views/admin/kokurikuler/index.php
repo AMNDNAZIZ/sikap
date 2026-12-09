@@ -77,7 +77,17 @@
                                     <td><?= esc($doc['year_name']) ?></td>
                                     <td><span class="badge bg-secondary">Semester <?= esc($doc['semester']) ?></span></td>
                                     <td><span class="badge bg-info">Fase <?= esc($doc['fase']) ?></span></td>
-                                    <td><?= esc($doc['level_kelas']) ?></td>
+                                    <td>
+                                        <?php if (!empty($doc['class_name'])): ?>
+                                            <span class="badge bg-primary"><?= esc($doc['class_name']) ?></span>
+                                            <br><small class="text-muted">Level <?= esc($doc['level_kelas']) ?></small>
+                                        <?php else: ?>
+                                            Level <?= esc($doc['level_kelas']) ?>
+                                            <?php if (!empty($doc['child_count'])): ?>
+                                                <br><small class="text-success"><i class="bi bi-diagram-3"></i> <?= (int)$doc['child_count'] ?> kelas aktif</small>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><?= esc($doc['tema']) ?></td>
                                     <td>
                                         <?php
@@ -101,7 +111,13 @@
                                     <td>
                                         <?= esc($doc['creator_name']) ?>
                                         <?php if (!empty($doc['parent_id'])): ?>
-                                            <br><small class="text-muted">(dari template)</small>
+                                            <?php if (!empty($doc['parent_class_name'])): ?>
+                                                <br><small class="text-muted">(dibagikan dari <?= esc($doc['parent_class_name']) ?>)</small>
+                                            <?php else: ?>
+                                                <br><small class="text-muted">(dari perencanaan sekolah)</small>
+                                            <?php endif; ?>
+                                        <?php elseif (!empty($doc['child_count']) && !empty($doc['class_name'])): ?>
+                                            <br><small class="text-success"><i class="bi bi-share"></i> Dibagikan ke <?= (int)$doc['child_count'] ?> kelas selevel</small>
                                         <?php endif; ?>
                                     </td>
                                     <td>
@@ -110,6 +126,12 @@
                                                class="btn btn-info" title="Lihat Detail">
                                                 <i class="bi bi-eye"></i>
                                             </a>
+                                            <?php if (!$isReadOnly): ?>
+                                                <a href="<?= base_url('admin/kokurikuler/edit/' . $doc['id']) ?>" 
+                                                   class="btn btn-primary" title="Edit Dokumen">
+                                                    <i class="bi bi-pencil-square"></i>
+                                                </a>
+                                            <?php endif; ?>
                                             <?php if ($doc['status'] === 'completed'): ?>
                                                 <a href="<?= base_url('admin/kokurikuler/export-pdf/' . $doc['id']) ?>" 
                                                    class="btn btn-success" title="Export PDF">
@@ -121,12 +143,14 @@
                                                title="Aktifkan ke Tahun Ajaran Baru">
                                                 <i class="bi bi-arrow-repeat"></i>
                                             </a>
+                                            <?php if (!$isReadOnly && ($roleId != 3 || empty($doc['parent_id']))): ?>
                                             <form action="<?= base_url('admin/kokurikuler/delete/' . $doc['id']) ?>" method="post" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus dokumen ini?')">
                                                 <?= csrf_field() ?>
                                                 <button type="submit" class="btn btn-danger" title="Hapus">
                                                     <i class="bi bi-trash"></i>
                                                 </button>
                                             </form>
+                                            <?php endif; ?>
                                         </div>
                                     </td>
                                 </tr>

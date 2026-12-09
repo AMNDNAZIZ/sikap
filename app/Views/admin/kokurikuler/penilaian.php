@@ -62,7 +62,14 @@
                                     </td>
                                     <td><?= esc($doc['year_name']) ?></td>
                                     <td>Semester <?= esc($doc['semester']) ?></td>
-                                    <td>Fase <?= esc($doc['fase']) ?> - Kelas <?= esc($doc['level_kelas']) ?></td>
+                                    <td>
+                                        Fase <?= esc($doc['fase']) ?>
+                                        <?php if (!empty($doc['class_name'])): ?>
+                                            - <span class="badge bg-primary"><?= esc($doc['class_name']) ?></span>
+                                        <?php else: ?>
+                                            - Kelas <?= esc($doc['level_kelas']) ?>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <div class="progress" style="height: 20px;">
                                             <div class="progress-bar <?= $progressClass ?>" role="progressbar" 

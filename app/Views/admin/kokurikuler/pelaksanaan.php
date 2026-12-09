@@ -57,7 +57,14 @@
                                     <td><?= esc($doc['year_name']) ?></td>
                                     <td><span class="badge bg-secondary">Semester <?= esc($doc['semester']) ?></span></td>
                                     <td><span class="badge bg-info">Fase <?= esc($doc['fase']) ?></span></td>
-                                    <td><?= esc($doc['level_kelas']) ?></td>
+                                    <td>
+                                        <?php if (!empty($doc['class_name'])): ?>
+                                            <span class="badge bg-primary"><?= esc($doc['class_name']) ?></span>
+                                            <br><small class="text-muted">Level <?= esc($doc['level_kelas']) ?></small>
+                                        <?php else: ?>
+                                            Level <?= esc($doc['level_kelas']) ?>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><?= esc($doc['tema']) ?></td>
                                     <td class="text-center"><?= $doc['jumlah_pertemuan'] ?> pertemuan</td>
                                     <td>

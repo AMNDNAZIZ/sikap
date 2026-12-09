@@ -42,7 +42,7 @@
                 <div>
                     <strong><?= esc($doc['tema']) ?></strong>
                     <span class="badge bg-light text-dark ms-2"><?= esc($doc['year_name']) ?> &bull; Sem <?= esc($doc['semester']) ?></span>
-                    <span class="badge bg-light text-dark ms-1">Fase <?= esc($doc['fase']) ?> / Kelas <?= esc($doc['level_kelas']) ?></span>
+                    <span class="badge bg-light text-dark ms-1">Fase <?= esc($doc['fase']) ?> / <?= !empty($doc['class_name']) ? esc($doc['class_name']) : 'Kelas ' . esc($doc['level_kelas']) ?></span>
                 </div>
                 <span class="badge bg-success">✓ Selesai</span>
             </div>

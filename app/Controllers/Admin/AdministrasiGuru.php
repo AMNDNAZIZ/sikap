@@ -147,18 +147,34 @@ class AdministrasiGuru extends BaseController
             ->orderBy('subjects.name', 'ASC')
             ->findAll(); // Get all matching results to calculate statistics
 
-        // 6. Pre-fetch multi-guru map for fast lookup
-        $multiGuruCounts = $this->db->table('teaching_assignments ta')
-            ->select('ta.subject_id, c.level as class_level, COUNT(DISTINCT ta.teacher_id) as teacher_count')
+        // 6. Pre-fetch multi-guru map & daftar kelas se-level milik guru yang sama
+        $allTaRows = $this->db->table('teaching_assignments ta')
+            ->select('ta.teacher_id, ta.class_id, ta.subject_id, c.level as class_level')
             ->join('classes c', 'c.id = ta.class_id')
             ->where('ta.academic_year_id', $activeYearId)
-            ->groupBy('ta.subject_id, c.level')
             ->get()->getResultArray();
 
+        $distinctTeachersByKey = [];
+        $teacherScopeMap       = [];
+        foreach ($allTaRows as $ta) {
+            $k   = $ta['subject_id'] . '_' . $ta['class_level'];
+            $tid = (int) ($ta['teacher_id'] ?? 0);
+            $cid = (int) ($ta['class_id'] ?? 0);
+            if ($tid > 0 && $cid > 0) {
+                $distinctTeachersByKey[$k][$tid] = true;
+                $teacherScopeMap[$tid . '_' . $k][$cid] = $cid;
+            }
+        }
+
         $multiGuruMap = [];
-        foreach ($multiGuruCounts as $mg) {
-            $key = $mg['subject_id'] . '_' . $mg['class_level'];
-            $multiGuruMap[$key] = ($mg['teacher_count'] > 1);
+        foreach ($distinctTeachersByKey as $k => $tSet) {
+            $multiGuruMap[$k] = (count($tSet) > 1);
+        }
+
+        $allLevelClassesMap = [];
+        foreach ($this->db->table('classes')->select('id, level')->get()->getResultArray() as $cl) {
+            $lvl = (int) ($cl['level'] ?? 0);
+            $allLevelClassesMap[$lvl][] = (int) $cl['id'];
         }
 
         // Statistics counters
@@ -169,27 +185,27 @@ class AdministrasiGuru extends BaseController
 
         // 7. Calculate status for all assignments
         foreach ($allAssignments as &$row) {
-            $classId = $row['class_id'];
-            $subjectId = $row['subject_id'];
-            $classLevel = $row['class_level'];
+            $classId    = (int) $row['class_id'];
+            $subjectId  = (int) $row['subject_id'];
+            $classLevel = (int) $row['class_level'];
+            $teacherId  = (int) ($row['teacher_id'] ?? 0);
 
-            $key = $subjectId . '_' . $classLevel;
+            $key         = $subjectId . '_' . $classLevel;
             $isMultiGuru = $multiGuruMap[$key] ?? false;
 
-            // Fetch ATPs
-            $atpQuery = $this->db->table('alur_tujuan_pembelajaran');
             if ($isMultiGuru) {
-                $atpQuery->where('class_id', $classId);
+                $scopeClassIds = array_values($teacherScopeMap[$teacherId . '_' . $key] ?? [$classId]);
             } else {
-                $classIdsAtLevelQuery = $this->db->table('classes')
-                    ->select('id')
-                    ->where('level', $classLevel)
-                    ->get()->getResultArray();
-                $classIds = array_column($classIdsAtLevelQuery, 'id') ?: [0];
-                $atpQuery->whereIn('class_id', $classIds);
+                $scopeClassIds = $allLevelClassesMap[$classLevel] ?? [$classId];
+            }
+            if (!in_array($classId, $scopeClassIds, true)) {
+                $scopeClassIds[] = $classId;
             }
 
-            $atpRecords = $atpQuery->where('subject_id', $subjectId)
+            // Fetch ATPs
+            $atpRecords = $this->db->table('alur_tujuan_pembelajaran')
+                ->where('subject_id', $subjectId)
+                ->whereIn('class_id', $scopeClassIds)
                 ->get()->getResultArray();
 
             $atpCount = count($atpRecords);
@@ -275,17 +291,10 @@ class AdministrasiGuru extends BaseController
             }
 
             // KKTP Status Logic
-            $kktpQuery = $this->db->table('kktp');
-            if ($isMultiGuru) {
-                $kktpQuery->where('class_id', $classId);
-            } else {
-                $classIdsAtLevel = array_column(
-                    $this->db->table('classes')->select('id')->where('level', $classLevel)->get()->getResultArray(),
-                    'id'
-                ) ?: [0];
-                $kktpQuery->whereIn('class_id', $classIdsAtLevel);
-            }
-            $kktpCount = $kktpQuery->where('subject_id', $subjectId)->countAllResults();
+            $kktpCount = $this->db->table('kktp')
+                ->where('subject_id', $subjectId)
+                ->whereIn('class_id', $scopeClassIds)
+                ->countAllResults();
 
             if ($kktpCount == 0) {
                 $row['kktp_status'] = 'empty';
@@ -302,17 +311,10 @@ class AdministrasiGuru extends BaseController
             }
 
             // Modul Ajar Status Logic
-            // Single-guru: cari modul dari kelas manapun se-level (lintas tahun)
-            $modulQuery = $this->db->table('modul_ajar')
-                ->where('subject_id', $subjectId);
-
-            if ($isMultiGuru) {
-                $modulQuery->where('class_id', $classId);
-            } else {
-                $modulQuery->whereIn('class_id', $classIds);
-            }
-
-            $modulCount = $modulQuery->countAllResults();
+            $modulCount = $this->db->table('modul_ajar')
+                ->where('subject_id', $subjectId)
+                ->whereIn('class_id', $scopeClassIds)
+                ->countAllResults();
 
             if ($modulCount == 0) {
                 $row['modul_status'] = 'empty';
@@ -606,13 +608,14 @@ class AdministrasiGuru extends BaseController
                         $classInfo  = $this->db->table('classes')->where('id', $classId)->get()->getRowArray();
                         $classLevel = (int)($classInfo['level'] ?? 0);
                         $className  = $classInfo['name'] ?? '';
+                        $scope      = get_subject_level_class_scope((int)$subjectId, $classLevel, (int)$classId);
 
-                        // 1. Prioritaskan TP yang terhubung ke ATP milik kelas ini secara langsung
+                        // 1. Ambil TP yang terhubung ke ATP milik kelas/guru pengampu se-level ini
                         $tpList = $this->db->table('tujuan_pembelajaran tp')
                             ->select('tp.*')
                             ->join('alur_tujuan_pembelajaran atp', 'atp.id = tp.atp_id')
                             ->where('tp.subject_id', $subjectId)
-                            ->where('atp.class_id', $classId)
+                            ->whereIn('atp.class_id', $scope['class_ids'])
                             ->groupBy('tp.id')
                             ->orderBy('tp.elemen', 'ASC')
                             ->orderBy('tp.kode_tp', 'ASC')
@@ -633,8 +636,8 @@ class AdministrasiGuru extends BaseController
                                 ->get()->getResultArray();
                         }
 
-                        // 3. Fallback jika single-guru: ambil TP dari kelas lain se-level jika kelas ini belum punya TP
-                        if (empty($tpList) && $classLevel > 0 && !$this->isMultiGuruForLevel((int)$subjectId, $classLevel)) {
+                        // 3. Fallback jika single-guru: ambil TP dari kelas lain se-level jika belum punya TP
+                        if (empty($tpList) && $classLevel > 0 && !$scope['is_multi_guru']) {
                             $classIdsAtLevel = $this->getClassIdsForDocumentSearch($classLevel, (int)$classId);
                             if (!empty($classIdsAtLevel)) {
                                 $tpList = $this->db->table('tujuan_pembelajaran tp')
@@ -817,51 +820,50 @@ class AdministrasiGuru extends BaseController
                     sort($phases);
                     $data['available_phases'] = $phases;
 
-                    // Cek apakah ada >1 guru di level ini untuk mapel ini
-                    $classInfo    = $this->db->table('classes')->where('id', $classId)->get()->getRowArray();
+                    // Tentukan cakupan kelas se-level yang berbagi ATP (semua kelas se-level milik guru pengampu yang sama)
+                    $classInfo    = $classId ? $this->db->table('classes')->where('id', $classId)->get()->getRowArray() : null;
                     $classLevel   = (int)($classInfo['level'] ?? 0);
-                    $isMultiGuru  = $this->isMultiGuruForLevel((int)$subjectId, $classLevel);
+                    $scope        = get_subject_level_class_scope((int)$subjectId, $classLevel, (int)$classId);
+                    $isMultiGuru  = $scope['is_multi_guru'];
+                    $peerClassIds = $scope['class_ids'];
 
-                    // Cek apakah kelas ini punya ATP sendiri
+                    // Cek apakah kelompok kelas guru ini sudah punya ATP
                     $ownAtpCount = $this->atpModel
                         ->where('subject_id', $subjectId)
-                        ->where('class_id', $classId)
+                        ->whereIn('class_id', $peerClassIds)
                         ->countAllResults();
 
-                    // Jika multi-guru dan kelas ini belum punya ATP,
-                    // cek apakah ada kelas lain se-level yang sudah punya ATP
-                    $data['is_multi_guru']     = $isMultiGuru;
-                    $data['has_own_atp']       = $ownAtpCount > 0;
-                    $data['source_class_id']   = null;
-                    $data['source_class_name'] = null;
-                    $data['classes_with_atp']  = [];
+                    // Jika multi-guru dan kelompok kelas guru ini belum punya ATP,
+                    // cek apakah ada kelas milik guru lain se-level yang sudah punya ATP (untuk disalin)
+                    $data['is_multi_guru']      = $isMultiGuru;
+                    $data['has_own_atp']        = $ownAtpCount > 0;
+                    $data['shared_class_count'] = count($peerClassIds);
+                    $data['source_class_id']    = null;
+                    $data['source_class_name']  = null;
+                    $data['classes_with_atp']   = [];
 
                     // Parameter: gunakan ATP dari kelas lain
                     $sourceClassId = $this->request->getGet('source_class_id');
+                    $effectiveClassIds = $peerClassIds;
 
                     if ($isMultiGuru) {
-                        // Cari kelas se-level yang sudah punya ATP untuk mapel ini
+                        // Cari kelas se-level milik guru LAIN yang sudah punya ATP untuk mapel ini
                         $classesWithAtp = $this->db->table('classes c')
                             ->select('c.id, c.name')
                             ->join('alur_tujuan_pembelajaran atp', 'atp.class_id = c.id')
                             ->where('c.level', $classLevel)
                             ->where('atp.subject_id', $subjectId)
-                            ->where('c.id !=', $classId)
+                            ->whereNotIn('c.id', $peerClassIds)
                             ->groupBy('c.id')
                             ->get()->getResultArray();
                         $data['classes_with_atp'] = $classesWithAtp;
 
                         if ($sourceClassId && !$ownAtpCount) {
-                            // Tampilkan ATP dari kelas sumber, tapi simpan info kelas asli
                             $sourceClass = $this->db->table('classes')->where('id', $sourceClassId)->get()->getRowArray();
                             $data['source_class_id']   = $sourceClassId;
                             $data['source_class_name'] = $sourceClass['name'] ?? '';
-                            $effectiveClassId = $sourceClassId;
-                        } else {
-                            $effectiveClassId = $classId;
+                            $effectiveClassIds         = [(int) $sourceClassId];
                         }
-                    } else {
-                        $effectiveClassId = $classId;
                     }
 
                     $atpQuery = $this->atpModel
@@ -870,10 +872,10 @@ class AdministrasiGuru extends BaseController
 
                     if ($classId) {
                         if ($isMultiGuru) {
-                            // Multi-guru: filter spesifik per kelas efektif
+                            // Multi-guru: tampilkan seluruh ATP dari kelas se-level yang diampu guru yang sama
                             $atpQuery->join('classes c_atp', 'c_atp.id = alur_tujuan_pembelajaran.class_id', 'left')
                                      ->where('c_atp.level', $classLevel)
-                                     ->where('alur_tujuan_pembelajaran.class_id', $effectiveClassId);
+                                     ->whereIn('alur_tujuan_pembelajaran.class_id', $effectiveClassIds);
                         } else {
                             // 1 guru: tampilkan semua ATP se-level
                             $atpQuery->join('classes c_atp', 'c_atp.id = alur_tujuan_pembelajaran.class_id', 'left')
@@ -1022,6 +1024,8 @@ class AdministrasiGuru extends BaseController
         ];
 
         if ($id) {
+            // Saat edit dari kelas se-level yang sama (mis. ATP dibuat di 7C lalu diedit dari 7D), pertahankan class_id asal
+            unset($atpData['class_id']);
             $this->atpModel->update($id, $atpData);
             $atpId = $id;
             // Hapus elemen lama beserta TP-nya (termasuk legacy TP tanpa atp_elemen_id)
@@ -4405,28 +4409,26 @@ class AdministrasiGuru extends BaseController
         }
         $data['teacher'] = $assignment ? $this->teacherModel->find($assignment['teacher_id']) : null;
 
-        // Cek apakah ada >1 guru di level yang sama untuk mapel ini
-        $isMultiGuru = $this->isMultiGuruForLevel((int)$subjectId, $level);
+        $scope       = get_subject_level_class_scope((int)$subjectId, $level, (int)$classId);
+        $isMultiGuru = $scope['is_multi_guru'];
 
         if ($isMultiGuru) {
-            // Cek apakah kelas ini punya ATP sendiri
+            // Cek apakah kelompok kelas se-level milik guru pengampu kelas ini sudah punya ATP
             $ownAtpCount = $this->atpModel
                 ->where('subject_id', $subjectId)
-                ->where('class_id', $classId)
+                ->whereIn('class_id', $scope['class_ids'])
                 ->countAllResults();
 
             if ($ownAtpCount > 0) {
-                // Punya ATP sendiri → cetak ATP milik kelas ini
-                $atpResult = $this->loadAtpWithElemen((int)$subjectId, $level, null, [(int)$classId]);
+                $atpResult = $this->loadAtpWithElemen((int)$subjectId, $level, null, $scope['class_ids']);
             } else {
-                // Tidak punya ATP → cari ATP dari kelas lain se-level yang ada
-                // (kelas manapun yang punya ATP untuk mapel ini di level yang sama)
+                // Tidak punya ATP → fallback cari ATP dari kelas lain se-level yang ada
                 $sourceClass = $this->db->table('classes c')
                     ->select('c.id')
                     ->join('alur_tujuan_pembelajaran atp', 'atp.class_id = c.id')
                     ->where('c.level', $level)
                     ->where('atp.subject_id', $subjectId)
-                    ->where('c.id !=', $classId)
+                    ->whereNotIn('c.id', $scope['class_ids'])
                     ->groupBy('c.id')
                     ->get()->getRowArray();
 
@@ -4745,10 +4747,10 @@ class AdministrasiGuru extends BaseController
             return null; // Hanya 1 guru di level ini → tampilkan semua
         }
 
-        // >1 guru di level ini → filter per class_id spesifik
+        // >1 guru di level ini → filter seluruh kelas se-level milik guru pengampu kelas tersebut
         if ($overrideClassId !== null) {
-            // Explicit class_id (dari admin/cetak) → ambil ATP kelas ini saja
-            return [$overrideClassId];
+            $scope = get_subject_level_class_scope($subjectId, $classLevel, $overrideClassId, (int)$activeYearId);
+            return $scope['class_ids'];
         }
 
         $user = session()->get('user');
@@ -4946,7 +4948,8 @@ class AdministrasiGuru extends BaseController
             $classInfo = $this->db->table('classes')->where('id', $classId)->get()->getRowArray();
             $classLevel = (int)($classInfo['level'] ?? 0);
 
-            $atpResult = $this->loadAtpWithElemen((int)$subjectId, $classLevel, null, [(int)$classId]);
+            $teacherFilter = $this->getTeacherClassFilter((int)$subjectId, $classLevel, (int)$classId);
+            $atpResult = $this->loadAtpWithElemen((int)$subjectId, $classLevel, null, $teacherFilter);
             $data['atp_list'] = $atpResult['list'];
 
             // Bank soal milik guru ini untuk mapel ini
@@ -6080,15 +6083,16 @@ class AdministrasiGuru extends BaseController
             $classLevel = (int) ($classInfo['level'] ?? 0);
             $className  = $classInfo['name'] ?? '';
 
-            // Cek multi-guru (dengan filter tahun ajaran aktif)
-            $isMultiGuru = $this->isMultiGuruForLevel((int)$subjectId, $classLevel);
+            // Cakupan kelas se-level milik guru pengampu yang sama (mendukung multi-guru se-level)
+            $scope       = get_subject_level_class_scope((int)$subjectId, $classLevel, (int)$classId);
+            $isMultiGuru = $scope['is_multi_guru'];
 
-            // 1. Ambil TP yang terhubung ke ATP milik kelas ini secara langsung
+            // 1. Ambil TP yang terhubung ke ATP milik kelas/kelompok kelas guru ini
             $tpList = $this->db->table('tujuan_pembelajaran tp')
                 ->select('tp.id, tp.kode_tp, tp.deskripsi, tp.lingkup_materi, tp.atp_id')
                 ->join('alur_tujuan_pembelajaran atp', 'atp.id = tp.atp_id')
                 ->where('tp.subject_id', $subjectId)
-                ->where('atp.class_id', $classId)
+                ->whereIn('atp.class_id', $scope['class_ids'])
                 ->groupBy('tp.id')
                 ->orderBy('tp.kode_tp', 'ASC')
                 ->get()->getResultArray();
@@ -6294,11 +6298,16 @@ class AdministrasiGuru extends BaseController
             ->first();
         $teacher = $assignment ? $this->teacherModel->find($assignment['teacher_id']) : null;
 
-        // Ambil KKTP untuk kelas yang dipilih (fallback se-level jika kelas ini belum punya)
+        // Ambil KKTP untuk kelompok kelas se-level milik guru pengampu (fallback se-level jika single-guru)
         $kktpModel = new \App\Models\KktpModel();
-        $isMultiGuru = $this->isMultiGuruForLevel((int)$subjectId, $classLevel);
+        $scope = get_subject_level_class_scope((int)$subjectId, $classLevel, (int)$classId);
+        $isMultiGuru = $scope['is_multi_guru'];
 
-        $kktpList = $kktpModel->getByClassSubject((int)$classId, (int)$subjectId);
+        $kktpList = $kktpModel
+            ->where('subject_id', $subjectId)
+            ->whereIn('class_id', $scope['class_ids'])
+            ->orderBy('id')
+            ->findAll();
         if (empty($kktpList) && $classLevel > 0 && !$isMultiGuru) {
             $classIds = array_column(
                 $this->db->table('classes')->select('id')->where('level', $classLevel)->get()->getResultArray(),

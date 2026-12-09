@@ -63,14 +63,14 @@
     <div class="doc-header">
         <h2>LAPORAN KEGIATAN KOKURIKULER</h2>
         <p><?= esc($doc['tema']) ?></p>
-        <p>Tahun Ajaran <?= esc($doc['year_name']) ?> &bull; Semester <?= esc($doc['semester']) ?> &bull; Fase <?= esc($doc['fase']) ?> &bull; Kelas <?= esc($doc['level_kelas']) ?></p>
+        <p>Tahun Ajaran <?= esc($doc['year_name']) ?> &bull; Semester <?= esc($doc['semester']) ?> &bull; Fase <?= esc($doc['fase']) ?> &bull; <?= !empty($doc['class_name']) ? esc($doc['class_name']) : 'Kelas ' . esc($doc['level_kelas']) ?></p>
     </div>
 
     <!-- Info -->
     <table class="info-table">
         <tr><td>Tahun Ajaran</td><td>:</td><td><?= esc($doc['year_name']) ?></td></tr>
         <tr><td>Semester</td><td>:</td><td><?= esc($doc['semester']) ?></td></tr>
-        <tr><td>Fase / Kelas</td><td>:</td><td>Fase <?= esc($doc['fase']) ?> / Kelas <?= esc($doc['level_kelas']) ?></td></tr>
+        <tr><td>Fase / Kelas</td><td>:</td><td>Fase <?= esc($doc['fase']) ?> / <?= !empty($doc['class_name']) ? esc($doc['class_name']) : 'Kelas ' . esc($doc['level_kelas']) ?></td></tr>
         <tr><td>Tema</td><td>:</td><td><?= esc($doc['tema']) ?></td></tr>
         <tr><td>Bentuk Kegiatan</td><td>:</td><td><?= esc($doc['bentuk_kegiatan_konkret'] ?: '-') ?></td></tr>
         <tr><td>Jenis Kokurikuler</td><td>:</td><td><?= esc(ucfirst(str_replace('_', ' ', $doc['jenis_kokurikuler'] ?? ''))) ?></td></tr>

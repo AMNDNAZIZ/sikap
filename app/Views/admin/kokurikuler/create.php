@@ -82,22 +82,28 @@
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold text-muted mb-1">Target Fase</label>
-                        <select id="ai_consult_fase" class="form-select form-select-sm">
-                            <?php if ($schoolLevel == 1): // SD ?>
-                                <option value="A" selected>Fase A (Kelas 1-2)</option>
-                                <option value="B">Fase B (Kelas 3-4)</option>
-                                <option value="C">Fase C (Kelas 5-6)</option>
-                            <?php elseif ($schoolLevel == 2): // SMP ?>
-                                <option value="D" selected>Fase D (Kelas 7-9)</option>
-                            <?php elseif ($schoolLevel == 3): // SMA ?>
-                                <option value="E" selected>Fase E (Kelas 10)</option>
-                                <option value="F">Fase F (Kelas 11-12)</option>
-                            <?php endif; ?>
-                        </select>
+                        <?php if (!empty($waliRestriction)): ?>
+                            <select id="ai_consult_fase" class="form-select form-select-sm" style="pointer-events: none; background-color: #e9ecef;" tabindex="-1">
+                                <option value="<?= esc($waliRestriction['fase']) ?>" selected>Fase <?= esc($waliRestriction['fase']) ?> (<?= esc($waliRestriction['class_name']) ?>)</option>
+                            </select>
+                        <?php else: ?>
+                            <select id="ai_consult_fase" class="form-select form-select-sm">
+                                <?php if ($schoolLevel == 1): // SD ?>
+                                    <option value="A" selected>Fase A (Kelas 1-2)</option>
+                                    <option value="B">Fase B (Kelas 3-4)</option>
+                                    <option value="C">Fase C (Kelas 5-6)</option>
+                                <?php elseif ($schoolLevel == 2): // SMP ?>
+                                    <option value="D" selected>Fase D (Kelas 7-9)</option>
+                                <?php elseif ($schoolLevel == 3): // SMA ?>
+                                    <option value="E" selected>Fase E (Kelas 10)</option>
+                                    <option value="F">Fase F (Kelas 11-12)</option>
+                                <?php endif; ?>
+                            </select>
+                        <?php endif; ?>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold text-muted mb-1">Target Level Kelas</label>
-                        <select id="ai_consult_level_kelas" class="form-select form-select-sm">
+                        <select id="ai_consult_level_kelas" class="form-select form-select-sm" <?= !empty($waliRestriction) ? 'style="pointer-events: none; background-color: #e9ecef;" tabindex="-1"' : '' ?>>
                             <!-- Populated dynamically based on Fase -->
                         </select>
                     </div>
@@ -164,28 +170,39 @@
                     <!-- Fase -->
                     <div class="col-md-6 mb-3">
                         <label class="form-label">Fase <span class="text-danger">*</span></label>
-                        <select name="fase" id="fase" class="form-select" required>
-                            <option value="">-- Pilih Fase --</option>
-                            <?php if ($schoolLevel == 1): // SD ?>
-                                <option value="A">Fase A (Kelas 1-2)</option>
-                                <option value="B">Fase B (Kelas 3-4)</option>
-                                <option value="C">Fase C (Kelas 5-6)</option>
-                            <?php elseif ($schoolLevel == 2): // SMP ?>
-                                <option value="D">Fase D (Kelas 7-9)</option>
-                            <?php elseif ($schoolLevel == 3): // SMA ?>
-                                <option value="E">Fase E (Kelas 10)</option>
-                                <option value="F">Fase F (Kelas 11-12)</option>
-                            <?php endif; ?>
-                        </select>
+                        <?php if (!empty($waliRestriction)): ?>
+                            <select name="fase" id="fase" class="form-select" style="pointer-events: none; background-color: #e9ecef;" tabindex="-1" required>
+                                <option value="<?= esc($waliRestriction['fase']) ?>" selected>Fase <?= esc($waliRestriction['fase']) ?> (Kelas <?= esc($waliRestriction['level']) ?>)</option>
+                            </select>
+                            <small class="text-muted">Otomatis dikunci sesuai kelas yang Anda walikan (<?= esc($waliRestriction['class_name']) ?>)</small>
+                        <?php else: ?>
+                            <select name="fase" id="fase" class="form-select" required>
+                                <option value="">-- Pilih Fase --</option>
+                                <?php if ($schoolLevel == 1): // SD ?>
+                                    <option value="A">Fase A (Kelas 1-2)</option>
+                                    <option value="B">Fase B (Kelas 3-4)</option>
+                                    <option value="C">Fase C (Kelas 5-6)</option>
+                                <?php elseif ($schoolLevel == 2): // SMP ?>
+                                    <option value="D">Fase D (Kelas 7-9)</option>
+                                <?php elseif ($schoolLevel == 3): // SMA ?>
+                                    <option value="E">Fase E (Kelas 10)</option>
+                                    <option value="F">Fase F (Kelas 11-12)</option>
+                                <?php endif; ?>
+                            </select>
+                        <?php endif; ?>
                     </div>
 
                     <!-- Level Kelas -->
                     <div class="col-md-6 mb-3 form-group-select2">
                         <label class="form-label">Level Kelas <span class="text-danger">*</span></label>
-                        <select name="level_kelas[]" id="level_kelas" class="form-select" multiple required disabled>
+                        <select name="level_kelas[]" id="level_kelas" class="form-select" multiple required <?= empty($waliRestriction) ? 'disabled' : '' ?>>
                             <option value="">-- Pilih Fase terlebih dahulu --</option>
                         </select>
-                        <small class="text-muted">Bisa pilih lebih dari satu kelas (sesuai fase yang dipilih)</small>
+                        <?php if (!empty($waliRestriction)): ?>
+                            <small class="text-muted">Terkunci khusus untuk level kelas Anda (Kelas <?= esc($waliRestriction['level']) ?>) dan otomatis dapat dipakai kelas selevel lainnya.</small>
+                        <?php else: ?>
+                            <small class="text-muted">Bisa pilih lebih dari satu kelas (sesuai fase yang dipilih)</small>
+                        <?php endif; ?>
                     </div>
 
                     <!-- Jumlah Pertemuan -->
@@ -517,6 +534,7 @@ $(document).ready(function() {
 
     // ========== Sub Dimensi Data ==========
     const subDimensiData = <?= json_encode($subDimensiData) ?>;
+    const waliRestriction = <?= json_encode($waliRestriction ?? null) ?>;
 
     // ========== Helper Functions ==========
     
@@ -562,7 +580,7 @@ $(document).ready(function() {
     $('#level_kelas').select2({
         theme: 'bootstrap-5',
         placeholder: 'Pilih level kelas',
-        allowClear: true,
+        allowClear: !waliRestriction,
         dropdownParent: $('body'),
         width: '100%'
     });
@@ -607,6 +625,14 @@ $(document).ready(function() {
         
         // Clear current options
         $levelKelas.empty();
+
+        if (waliRestriction && waliRestriction.level) {
+            $levelKelas.prop('disabled', false);
+            $levelKelas.append(new Option('Kelas ' + waliRestriction.level, waliRestriction.level, true, true));
+            $levelKelas.val([waliRestriction.level]).trigger('change');
+            $levelKelas.next('.select2-container').css({ 'pointer-events': 'none', 'opacity': '0.92' });
+            return;
+        }
         
         if (fase) {
             // Enable the select
@@ -665,8 +691,13 @@ $(document).ready(function() {
             $levelKelas.prop('disabled', true);
             $levelKelas.append(new Option('-- Pilih Fase terlebih dahulu --', '', false, false));
             $levelKelas.trigger('change');
+        $levelKelas.trigger('change');
         }
     });
+
+    if (waliRestriction && waliRestriction.fase) {
+        $('#fase').val(waliRestriction.fase).trigger('change');
+    }
 
     // Handle Jenis Kokurikuler Change (dulu: Bentuk Kegiatan)
     $('#jenis_kokurikuler').on('change', function() {
@@ -699,8 +730,13 @@ $(document).ready(function() {
             if ($('.lainnya-subdimensi-item').length === 0) {
                 addLainnyaSubDimensiItem();
             }
+        $levelKelas.trigger('change');
         }
     });
+
+    if (waliRestriction && waliRestriction.fase) {
+        $('#fase').val(waliRestriction.fase).trigger('change');
+    }
 
     // Add Subject Item
     $('#btn_add_subject').on('click', function() {
@@ -743,8 +779,13 @@ $(document).ready(function() {
             updateSubjectNumbers();
         } else {
             alert('Minimal harus ada 1 mata pelajaran');
+        $levelKelas.trigger('change');
         }
     });
+
+    if (waliRestriction && waliRestriction.fase) {
+        $('#fase').val(waliRestriction.fase).trigger('change');
+    }
 
     function updateSubjectNumbers() {
         $('.subject-item').each(function(index) {
@@ -787,8 +828,13 @@ $(document).ready(function() {
             updateKaihNumbers();
         } else {
             alert('Minimal harus ada 1 kebiasaan');
+        $levelKelas.trigger('change');
         }
     });
+
+    if (waliRestriction && waliRestriction.fase) {
+        $('#fase').val(waliRestriction.fase).trigger('change');
+    }
 
     function updateKaihNumbers() {
         $('.kaih-item').each(function(index) {
@@ -890,8 +936,13 @@ $(document).ready(function() {
             });
         } else {
             $atpSelect.empty().append(new Option('-- Pilih mata pelajaran terlebih dahulu --', ''));
+        $levelKelas.trigger('change');
         }
     });
+
+    if (waliRestriction && waliRestriction.fase) {
+        $('#fase').val(waliRestriction.fase).trigger('change');
+    }
 
     // Form Submit
     $('#formKokurikuler').on('submit', function(e) {
@@ -982,6 +1033,12 @@ $(document).ready(function() {
     function updateAiConsultLevelOptions(fase) {
         const $select = $('#ai_consult_level_kelas');
         $select.empty();
+
+        if (waliRestriction && waliRestriction.level) {
+            $select.append(new Option('Kelas ' + waliRestriction.level + ' Saja', waliRestriction.level));
+            $select.val(waliRestriction.level);
+            return;
+        }
         
         switch(fase) {
             case 'A':
@@ -1216,12 +1273,16 @@ $(document).ready(function() {
         $('#semester').val(targetSemester).trigger('change');
 
         // 2. Set Fase
-        const targetFase = $('#ai_consult_fase').val() || 'D';
+        const targetFase = (waliRestriction && waliRestriction.fase)
+            ? waliRestriction.fase
+            : ($('#ai_consult_fase').val() || 'D');
         $('#fase').val(targetFase).trigger('change');
 
         // 3. Set Level Kelas (Wait 150ms for options to populate)
         setTimeout(function() {
-            if (pkg.level_kelas && Array.isArray(pkg.level_kelas) && pkg.level_kelas.length > 0) {
+            if (waliRestriction && waliRestriction.level) {
+                $('#level_kelas').val([waliRestriction.level]).trigger('change');
+            } else if (pkg.level_kelas && Array.isArray(pkg.level_kelas) && pkg.level_kelas.length > 0) {
                 $('#level_kelas').val(pkg.level_kelas).trigger('change');
             } else if ($('#ai_consult_level_kelas').val()) {
                 $('#level_kelas').val([$('#ai_consult_level_kelas').val()]).trigger('change');

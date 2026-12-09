@@ -48,12 +48,17 @@ class Kokurikuler extends BaseController
     public function index()
     {
         $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        $userId = $user['id'] ?? 0;
+        $roleId = (int)($user['role_id'] ?? 0);
+        $userId = (int)($user['id'] ?? 0);
 
         // Admin (1), Kepsek (2), dan Guru Kelas/Wali Kelas (3) bisa akses
-        if (!in_array($roleId, [1, 2, 3])) {
+        if (!in_array($roleId, [1, 2, 3], true)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses ke modul ini.');
+        }
+
+        $teacherId = (int)($user['related_id'] ?? 0);
+        if ($roleId === 3) {
+            $this->documentModel->syncAdminPlansForTeacher($userId, $teacherId);
         }
 
         $documents = $this->documentModel->getDocumentsWithCreator($userId, $roleId);
@@ -61,8 +66,180 @@ class Kokurikuler extends BaseController
         return view('admin/kokurikuler/index', [
             'title' => 'Dokumen Rencana Kokurikuler',
             'documents' => $documents,
-            'isReadOnly' => ($roleId == 2), // Kepsek read-only
+            'isReadOnly' => ($roleId === 2), // Kepsek read-only
         ]);
+    }
+
+    /**
+     * Sinkronkan dokumen perencanaan sumber (parent_id NULL & completed) ke kelas-kelas aktif sesuai level_kelas.
+     */
+    private function syncCompletedPlansForCurrentUser(int $userId, int $roleId, int $teacherId): void
+    {
+        if ($roleId === 3) {
+            $this->documentModel->syncAdminPlansForTeacher($userId, $teacherId);
+            return;
+        }
+
+        if (in_array($roleId, [1, 2], true)) {
+            $parentDocs = $this->documentModel
+                ->select('id')
+                ->where('status', 'completed')
+                ->where('parent_id IS NULL', null, false)
+                ->findAll();
+            foreach ($parentDocs as $p) {
+                $this->documentModel->syncParentPlanToClasses((int)$p['id']);
+            }
+        }
+    }
+
+    /**
+     * Ambil pembatasan fase dan level kelas untuk wali kelas (role_id = 3).
+     * Mengembalikan null jika bukan wali kelas (mis. Admin).
+     */
+    private function getWaliClassRestriction(array $user): ?array
+    {
+        if ((int)($user['role_id'] ?? 0) !== 3) {
+            return null;
+        }
+
+        $teacherId = (int)($user['related_id'] ?? 0);
+        if ($teacherId <= 0) {
+            return null;
+        }
+
+        $db = \Config\Database::connect();
+        $waliClass = $db->table('classes')
+            ->where('teacher_id', $teacherId)
+            ->where('is_active', 1)
+            ->get()
+            ->getRow();
+
+        if (!$waliClass) {
+            $waliClass = $db->table('classes')
+                ->where('teacher_id', $teacherId)
+                ->get()
+                ->getRow();
+        }
+
+        if (!$waliClass) {
+            return null;
+        }
+
+        $levelInt = (int)$waliClass->level;
+        return [
+            'class_id' => (int)$waliClass->id,
+            'class_name' => (string)$waliClass->name,
+            'level' => (string)$levelInt,
+            'fase' => \App\Services\JenjangService::getFaseByLevel($levelInt),
+        ];
+    }
+
+    /**
+     * Helper: Cek apakah user boleh melihat/mengakses dokumen ini
+     */
+    private function canAccessDocument(array $document, array $user, bool $allowKepsek = true): bool
+    {
+        $roleId = (int)($user['role_id'] ?? 0);
+        if ($roleId === 1) {
+            return true;
+        }
+        if ($roleId === 2) {
+            return $allowKepsek;
+        }
+        if ($roleId !== 3) {
+            return false;
+        }
+
+        $userId = (int)($user['id'] ?? 0);
+        $teacherId = (int)($user['related_id'] ?? 0);
+        return $this->documentModel->isDocumentAccessibleByTeacher($document, $userId, $teacherId);
+    }
+
+    /**
+     * Helper: Cek apakah user boleh membuat/mengedit/menghapus dokumen ini (Admin atau Guru pemilik/pengguna)
+     */
+    private function canManageDocument(array $document, array $user): bool
+    {
+        return $this->canAccessDocument($document, $user, false);
+    }
+
+    /**
+     * Helper: Ambil daftar mata pelajaran yang boleh dipilih di form perencanaan
+     */
+    private function getSubjectsForForm(array $user, ?int $yearId, array $extraSubjectIds = []): array
+    {
+        $roleId = (int)($user['role_id'] ?? 0);
+        if ($roleId === 1) {
+            return ['success' => true, 'subjects' => $this->subjectModel->orderBy('name', 'ASC')->findAll()];
+        }
+
+        $teacherId = (int)($user['related_id'] ?? 0);
+        $db = \Config\Database::connect();
+        $waliClass = $db->table('classes')->where('teacher_id', $teacherId)->get()->getRow();
+
+        if (!$waliClass && empty($extraSubjectIds)) {
+            return ['success' => false, 'message' => 'Anda belum ditugaskan sebagai wali kelas.'];
+        }
+
+        $subjectIdList = [];
+        if ($waliClass && $yearId) {
+            $subjectIds = $db->table('teaching_assignments')
+                ->select('subject_id')
+                ->distinct()
+                ->where('class_id', $waliClass->id)
+                ->where('academic_year_id', $yearId)
+                ->get()
+                ->getResultArray();
+            $subjectIdList = array_column($subjectIds, 'subject_id');
+        }
+
+        $subjectIdList = array_values(array_unique(array_filter(array_merge($subjectIdList, $extraSubjectIds))));
+        if (empty($subjectIdList)) {
+            return ['success' => false, 'message' => 'Tidak ada mata pelajaran yang diajarkan di kelas Anda.'];
+        }
+
+        return [
+            'success' => true,
+            'subjects' => $this->subjectModel->whereIn('id', $subjectIdList)->orderBy('name', 'ASC')->findAll(),
+        ];
+    }
+
+    /**
+     * Helper: Ekstrak pasangan dimensi|sub_dimensi untuk mendeteksi perubahan struktur rubrik
+     */
+    private function extractRubrikPairs(string $jenisKokurikuler, array $dimensiList, ?array $kegiatanDetail): array
+    {
+        $pairs = [];
+        if (in_array($jenisKokurikuler, ['lintas_disiplin', '7kaih'], true)) {
+            foreach ($kegiatanDetail['items'] ?? [] as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $d = trim((string)($item['dimensi_profil'] ?? ''));
+                $s = trim((string)($item['sub_dimensi'] ?? ''));
+                if ($d !== '' && $s !== '') {
+                    $pairs[$d . '|' . $s] = true;
+                }
+            }
+        } else {
+            if (!empty($kegiatanDetail['items']) && is_array($kegiatanDetail['items'])) {
+                foreach ($kegiatanDetail['items'] as $item) {
+                    $d = trim((string)($item['dimensi_profil'] ?? ''));
+                    $s = trim((string)($item['sub_dimensi'] ?? ''));
+                    if ($d !== '' && $s !== '') {
+                        $pairs[$d . '|' . $s] = true;
+                    }
+                }
+            } else {
+                foreach ($dimensiList as $d) {
+                    $pairs[trim((string)$d) . '|'] = true;
+                }
+            }
+        }
+
+        $keys = array_keys($pairs);
+        sort($keys);
+        return $keys;
     }
 
     /**
@@ -86,45 +263,14 @@ class Kokurikuler extends BaseController
         $school = $db->table('school_profile')->select('level')->get()->getRow();
         $schoolLevel = $school->level ?? 1;
 
-        // Get subjects untuk lintas disiplin
-        if ($roleId == 1) {
-            // Admin: akses semua mata pelajaran
-            $subjects = $this->subjectModel->orderBy('name', 'ASC')->findAll();
-        } else {
-            // Guru Kelas (role_id = 3): hanya mata pelajaran di kelas yang ia walikan
-            $teacherId = $user['related_id'] ?? 0;
-            
-            // Get kelas yang diwalikan
-            $waliClass = $db->table('classes')
-                ->where('teacher_id', $teacherId)
-                ->get()
-                ->getRow();
-            
-            if (!$waliClass) {
-                return redirect()->back()->with('error', 'Anda belum ditugaskan sebagai wali kelas.');
-            }
-            
-            // Get semua mata pelajaran yang diajarkan di kelas tersebut
-            $subjectIds = $db->table('teaching_assignments')
-                ->select('subject_id')
-                ->distinct()
-                ->where('class_id', $waliClass->id)
-                ->where('academic_year_id', $activeYear['id'])
-                ->get()
-                ->getResultArray();
-            
-            $subjectIdList = array_column($subjectIds, 'subject_id');
-            
-            if (empty($subjectIdList)) {
-                return redirect()->back()->with('error', 'Tidak ada mata pelajaran yang diajarkan di kelas Anda.');
-            }
-            
-            // Get subject details
-            $subjects = $this->subjectModel
-                ->whereIn('id', $subjectIdList)
-                ->orderBy('name', 'ASC')
-                ->findAll();
+        $subjectResult = $this->getSubjectsForForm($user, isset($activeYear['id']) ? (int)$activeYear['id'] : null);
+        if (!$subjectResult['success']) {
+            return redirect()->back()->with('error', $subjectResult['message']);
         }
+        $subjects = $subjectResult['subjects'];
+
+        // Pembatasan fase & level kelas bagi wali kelas
+        $waliRestriction = $this->getWaliClassRestriction($user);
 
         // Load Sub Dimensi data
         $subDimensiConfig = new \Config\SubDimensiProfilLulusan();
@@ -136,6 +282,7 @@ class Kokurikuler extends BaseController
             'schoolLevel' => $schoolLevel,
             'subjects' => $subjects,
             'subDimensiData' => $subDimensiData,
+            'waliRestriction' => $waliRestriction,
         ]);
     }
 
@@ -181,14 +328,46 @@ class Kokurikuler extends BaseController
         }
 
         $semester = $this->request->getPost('semester');
-        $levelKelas = $this->request->getPost('level_kelas');
+        $fase = trim((string)$this->request->getPost('fase'));
+        $levelKelas = trim((string)$this->request->getPost('level_kelas'));
         
-        // Cek apakah sudah ada rencana untuk semester dan level ini
-        $existingDoc = $this->documentModel
+        // Auto-assign class_id & kunci fase/level kelas untuk wali kelas (role_id = 3)
+        $classId = null;
+        $usedByTeacherId = null;
+        if ((int)($user['role_id'] ?? 0) === 3) {
+            $waliRestriction = $this->getWaliClassRestriction($user);
+            if (!$waliRestriction) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Anda belum ditugaskan sebagai wali kelas aktif.'
+                ]);
+            }
+
+            $postedLevels = \App\Models\KokurikulerDocumentModel::parseLevels($levelKelas);
+            if ($postedLevels !== [$waliRestriction['level']] || $fase !== $waliRestriction['fase']) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Wali kelas hanya dapat membuat perencanaan untuk level kelasnya sendiri (' . $waliRestriction['class_name'] . ' / Level ' . $waliRestriction['level'] . ', Fase ' . $waliRestriction['fase'] . ').'
+                ]);
+            }
+
+            $fase = $waliRestriction['fase'];
+            $levelKelas = $waliRestriction['level'];
+            $classId = $waliRestriction['class_id'];
+            $usedByTeacherId = (int)($user['related_id'] ?? 0);
+        }
+
+        // Cek apakah sudah ada rencana untuk semester, level, dan scope kelas ini
+        $existingBuilder = $this->documentModel
             ->where('year_id', $activeYear['id'])
             ->where('semester', $semester)
-            ->where('level_kelas', $levelKelas)
-            ->first();
+            ->where('level_kelas', $levelKelas);
+        if (!empty($classId)) {
+            $existingBuilder->where('class_id', $classId);
+        } else {
+            $existingBuilder->where('class_id IS NULL', null, false);
+        }
+        $existingDoc = $existingBuilder->first();
         
         if ($existingDoc) {
             return $this->response->setJSON([
@@ -200,28 +379,11 @@ class Kokurikuler extends BaseController
         // Tentukan apakah ini template (dibuat oleh admin)
         $isTemplate = ($user['role_id'] == 1) ? 1 : 0;
 
-        // Auto-assign class_id untuk wali kelas (role_id = 3)
-        $classId = null;
-        if ($user['role_id'] == 3) {
-            $teacherId = $user['related_id'] ?? 0;
-            $db = \Config\Database::connect();
-            
-            // Get kelas yang diwalikan
-            $waliClass = $db->table('classes')
-                ->where('teacher_id', $teacherId)
-                ->get()
-                ->getRow();
-            
-            if ($waliClass) {
-                $classId = $waliClass->id;
-            }
-        }
-
         // Prepare data
         $data = [
             'year_id' => $activeYear['id'],
             'semester' => $semester,
-            'fase' => $this->request->getPost('fase'),
+            'fase' => $fase,
             'level_kelas' => $levelKelas,
             'class_id' => $classId,
             'jumlah_pertemuan' => $this->request->getPost('jumlah_pertemuan'),
@@ -234,6 +396,7 @@ class Kokurikuler extends BaseController
             'teknologi_digital' => json_encode($this->request->getPost('teknologi_digital') ?? []),
             'status' => 'draft',
             'is_template' => $isTemplate,
+            'used_by_teacher_id' => $usedByTeacherId,
             'created_by' => $userId,
         ];
 
@@ -250,6 +413,341 @@ class Kokurikuler extends BaseController
             return $this->response->setJSON([
                 'success' => false,
                 'message' => 'Gagal menyimpan data: ' . $e->getMessage()
+            ]);
+        }
+    }
+
+    /**
+     * Edit - Form Edit Dokumen Rencana Kokurikuler
+     */
+    public function edit($id)
+    {
+        $user = session()->get('user') ?? [];
+        $document = $this->documentModel->getDocumentWithDetails($id);
+
+        if (!$document) {
+            return redirect()->to('admin/kokurikuler')->with('error', 'Dokumen tidak ditemukan.');
+        }
+
+        if (!$this->canManageDocument($document, $user)) {
+            return redirect()->to('admin/kokurikuler')->with('error', 'Anda tidak memiliki akses untuk mengedit dokumen ini.');
+        }
+
+        $db = \Config\Database::connect();
+        $school = $db->table('school_profile')->select('level')->get()->getRow();
+        $schoolLevel = $school->level ?? 1;
+
+        // Kumpulkan subject_id yang sudah ada di dokumen agar tidak hilang dari pilihan
+        $kegiatanDetail = json_decode($document['kegiatan_detail'] ?? '', true) ?: [];
+        $existingSubjectIds = [];
+        if (!empty($kegiatanDetail['subjects']) && is_array($kegiatanDetail['subjects'])) {
+            $existingSubjectIds = array_merge($existingSubjectIds, $kegiatanDetail['subjects']);
+        }
+        if (!empty($kegiatanDetail['items']) && is_array($kegiatanDetail['items'])) {
+            foreach ($kegiatanDetail['items'] as $item) {
+                if (!empty($item['subject_id'])) {
+                    $existingSubjectIds[] = $item['subject_id'];
+                }
+            }
+        }
+
+        $targetYearId = !empty($document['year_id']) ? (int)$document['year_id'] : null;
+        $subjectResult = $this->getSubjectsForForm($user, $targetYearId, $existingSubjectIds);
+        if (!$subjectResult['success']) {
+            return redirect()->back()->with('error', $subjectResult['message']);
+        }
+
+        // Susun ulang data lintas disiplin untuk pre-populate form edit
+        $jenisKokurikuler = $this->getJenisKokurikuler($document);
+        $lintasEntries = [];
+        if ($jenisKokurikuler === 'lintas_disiplin') {
+            if (!empty($kegiatanDetail['items']) && is_array($kegiatanDetail['items'])) {
+                $grouped = [];
+                foreach ($kegiatanDetail['items'] as $item) {
+                    $subId = (string)($item['subject_id'] ?? '');
+                    $dim = (string)($item['dimensi_profil'] ?? '');
+                    $subDim = (string)($item['sub_dimensi'] ?? '');
+                    $tpId = (string)($item['tp_id'] ?? '');
+                    if ($subId === '') {
+                        continue;
+                    }
+                    $key = $subId . '|' . $dim . '|' . $subDim;
+                    if (!isset($grouped[$key])) {
+                        $grouped[$key] = [
+                            'subject_id' => $subId,
+                            'tp_ids' => [],
+                            'dimensi_profil' => $dim,
+                            'sub_dimensi' => $subDim,
+                        ];
+                    }
+                    if ($tpId !== '' && !in_array($tpId, $grouped[$key]['tp_ids'], true)) {
+                        $grouped[$key]['tp_ids'][] = $tpId;
+                    }
+                }
+                $lintasEntries = array_values($grouped);
+            } elseif (!empty($kegiatanDetail['subjects']) && is_array($kegiatanDetail['subjects'])) {
+                $tpData = $kegiatanDetail['tujuan_pembelajaran'] ?? [];
+                $isOldFlat = !empty($tpData) && !is_array($tpData[0]);
+                foreach ($kegiatanDetail['subjects'] as $idx => $subId) {
+                    $tpIds = $isOldFlat ? $tpData : ($tpData[$idx] ?? []);
+                    $lintasEntries[] = [
+                        'subject_id' => (string)$subId,
+                        'tp_ids' => array_map('strval', is_array($tpIds) ? $tpIds : []),
+                        'dimensi_profil' => '',
+                        'sub_dimensi' => '',
+                    ];
+                }
+            }
+        }
+
+        // Cek status penilaian & pelaksanaan terisi untuk pengaman di UI
+        $penilaianCount = $this->penilaianModel->where('document_id', $id)->countAllResults();
+        $pelaksanaanRows = $this->pelaksanaanModel->getPelaksanaanByDocument($id);
+        $maxFilledPertemuan = 0;
+        foreach ($pelaksanaanRows as $row) {
+            $hasData = (($row['status'] ?? 'belum_dilaksanakan') !== 'belum_dilaksanakan')
+                || trim((string)($row['catatan_pelaksanaan'] ?? '')) !== ''
+                || !empty($row['dokumentasi']);
+            if ($hasData) {
+                $maxFilledPertemuan = max($maxFilledPertemuan, (int)$row['pertemuan_ke']);
+            }
+        }
+
+        $subDimensiConfig = new \Config\SubDimensiProfilLulusan();
+        $waliRestriction = $this->getWaliClassRestriction($user);
+
+        return view('admin/kokurikuler/edit', [
+            'title' => 'Edit Dokumen Rencana Kokurikuler',
+            'document' => $document,
+            'jenisKokurikuler' => $jenisKokurikuler,
+            'schoolLevel' => $schoolLevel,
+            'subjects' => $subjectResult['subjects'],
+            'subDimensiData' => $subDimensiConfig->getSubDimensi(),
+            'kegiatanDetail' => $kegiatanDetail,
+            'lintasEntries' => $lintasEntries,
+            'penilaianCount' => $penilaianCount,
+            'maxFilledPertemuan' => $maxFilledPertemuan,
+            'waliRestriction' => $waliRestriction,
+        ]);
+    }
+
+    /**
+     * Update - Simpan Perubahan Dokumen Rencana Kokurikuler
+     */
+    public function update($id)
+    {
+        if (!$this->request->isAJAX()) {
+            return redirect()->back()->with('error', 'Invalid request');
+        }
+
+        $user = session()->get('user') ?? [];
+        $userId = (int)($user['id'] ?? 0);
+        $document = $this->documentModel->find($id);
+
+        if (!$document) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Dokumen tidak ditemukan.'
+            ]);
+        }
+
+        if (!$this->canManageDocument($document, $user)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Anda tidak memiliki akses untuk mengubah dokumen ini.'
+            ]);
+        }
+
+        $rules = [
+            'semester' => 'required|in_list[1,2]',
+            'fase' => 'required',
+            'level_kelas' => 'required',
+            'jumlah_pertemuan' => 'required|integer|greater_than[0]',
+            'dimensi_profil' => 'required',
+            'tema' => 'required|min_length[3]',
+            'jenis_kokurikuler' => 'required|in_list[lintas_disiplin,7kaih,lainnya]',
+            'bentuk_kegiatan_konkret' => 'required|min_length[10]',
+        ];
+
+        if (!$this->validate($rules)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Validasi gagal: ' . implode(', ', $this->validator->getErrors()),
+                'errors' => $this->validator->getErrors()
+            ]);
+        }
+
+        $semester = $this->request->getPost('semester');
+        $fase = trim((string)$this->request->getPost('fase'));
+        $levelKelas = trim((string)$this->request->getPost('level_kelas'));
+        $jumlahPertemuan = (int)$this->request->getPost('jumlah_pertemuan');
+
+        if ((int)($user['role_id'] ?? 0) === 3) {
+            $waliRestriction = $this->getWaliClassRestriction($user);
+            if ($waliRestriction) {
+                $postedLevels = \App\Models\KokurikulerDocumentModel::parseLevels($levelKelas);
+                if ($postedLevels !== [$waliRestriction['level']] || $fase !== $waliRestriction['fase']) {
+                    return $this->response->setJSON([
+                        'success' => false,
+                        'message' => 'Wali kelas hanya dapat mengatur perencanaan sesuai level kelasnya (' . $waliRestriction['class_name'] . ' / Level ' . $waliRestriction['level'] . ', Fase ' . $waliRestriction['fase'] . ').'
+                    ]);
+                }
+                $fase = $waliRestriction['fase'];
+                $levelKelas = $waliRestriction['level'];
+            }
+        }
+        $dimensiProfil = $this->request->getPost('dimensi_profil') ?? [];
+        if (!is_array($dimensiProfil) || count($dimensiProfil) < 1 || count($dimensiProfil) > 3) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Pilih minimal 1 dan maksimal 3 dimensi profil lulusan.'
+            ]);
+        }
+
+        // Cek duplikat untuk tahun ajaran dokumen (kecualikan dokumen ini sendiri & hormati scope class_id)
+        $dupBuilder = $this->documentModel
+            ->where('year_id', $document['year_id'])
+            ->where('semester', $semester)
+            ->where('level_kelas', $levelKelas)
+            ->where('id !=', $id);
+        if (!empty($document['class_id'])) {
+            $dupBuilder->where('class_id', $document['class_id']);
+        } else {
+            $dupBuilder->where('class_id IS NULL', null, false);
+        }
+        if ($dupBuilder->first()) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Sudah ada rencana kokurikuler lain untuk semester ' . $semester . ' di level kelas ' . $levelKelas . ' pada tahun ajaran ini.'
+            ]);
+        }
+
+        // Proteksi pertemuan pelaksanaan yang sudah terisi
+        $pelaksanaanRows = $this->pelaksanaanModel->getPelaksanaanByDocument($id);
+        foreach ($pelaksanaanRows as $row) {
+            $pertemuanKe = (int)$row['pertemuan_ke'];
+            $hasData = (($row['status'] ?? 'belum_dilaksanakan') !== 'belum_dilaksanakan')
+                || trim((string)($row['catatan_pelaksanaan'] ?? '')) !== ''
+                || !empty($row['dokumentasi']);
+            if ($pertemuanKe > $jumlahPertemuan && $hasData) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => "Pertemuan ke-{$pertemuanKe} sudah memiliki data pelaksanaan. Jumlah pertemuan minimal harus {$pertemuanKe}."
+                ]);
+            }
+        }
+
+        $newJenis = (string)$this->request->getPost('jenis_kokurikuler');
+        $newKegiatanDetailJson = $this->prepareKegiatanDetail();
+        $newKegiatanDetail = json_decode($newKegiatanDetailJson, true) ?: [];
+
+        $oldJenis = $this->getJenisKokurikuler($document);
+        $oldDimensi = json_decode($document['dimensi_profil'] ?? '[]', true) ?: [];
+        $oldKegiatanDetail = json_decode($document['kegiatan_detail'] ?? '{}', true) ?: [];
+
+        $oldRubrikPairs = $this->extractRubrikPairs($oldJenis, $oldDimensi, $oldKegiatanDetail);
+        $newRubrikPairs = $this->extractRubrikPairs($newJenis, $dimensiProfil, $newKegiatanDetail);
+        $rubrikStructureChanged = ($oldJenis !== $newJenis) || ($oldRubrikPairs !== $newRubrikPairs);
+
+        // Proteksi penilaian siswa jika rubrik sudah dipakai menilai
+        $penilaianCount = $this->penilaianModel->where('document_id', $id)->countAllResults();
+        if ($penilaianCount > 0 && $rubrikStructureChanged) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => "Dokumen ini sudah memiliki {$penilaianCount} data penilaian siswa. Jenis Kokurikuler, Dimensi, dan Sub Dimensi pada detail kegiatan tidak boleh diubah agar nilai siswa tidak rusak."
+            ]);
+        }
+
+        $data = [
+            'semester' => $semester,
+            'fase' => $this->request->getPost('fase'),
+            'level_kelas' => $levelKelas,
+            'jumlah_pertemuan' => $jumlahPertemuan,
+            'dimensi_profil' => json_encode(array_values($dimensiProfil), JSON_UNESCAPED_UNICODE),
+            'tema' => trim((string)$this->request->getPost('tema')),
+            'jenis_kokurikuler' => $newJenis,
+            'bentuk_kegiatan_konkret' => trim((string)$this->request->getPost('bentuk_kegiatan_konkret')),
+            'kegiatan_detail' => $newKegiatanDetailJson,
+            'kemitraan' => json_encode($this->request->getPost('kemitraan') ?? [], JSON_UNESCAPED_UNICODE),
+            'teknologi_digital' => json_encode($this->request->getPost('teknologi_digital') ?? [], JSON_UNESCAPED_UNICODE),
+        ];
+
+        // Simpan penyuntingan konten hasil AI jika bagian editor AI ikut dikirim
+        if ($this->request->getPost('has_ai_section') === '1') {
+            $data['tujuan_pembelajaran'] = trim((string)$this->request->getPost('tujuan_pembelajaran'));
+            $data['praktik_pedagogis'] = trim((string)$this->request->getPost('praktik_pedagogis'));
+            $data['lingkungan_belajar'] = trim((string)$this->request->getPost('lingkungan_belajar'));
+
+            $pertemuanList = $this->request->getPost('kegiatan_pertemuan') ?? [];
+            $namaList = $this->request->getPost('kegiatan_nama') ?? [];
+            $deskripsiList = $this->request->getPost('kegiatan_deskripsi') ?? [];
+            $normalizedKegiatan = [];
+
+            if (is_array($namaList)) {
+                foreach ($namaList as $idx => $nama) {
+                    $kegiatanText = trim((string)$nama);
+                    $deskripsiText = trim((string)($deskripsiList[$idx] ?? ''));
+                    $pertemuanNum = (int)($pertemuanList[$idx] ?? ($idx + 1));
+                    if ($kegiatanText !== '' || $deskripsiText !== '') {
+                        $normalizedKegiatan[] = [
+                            'pertemuan' => $pertemuanNum > 0 ? $pertemuanNum : ($idx + 1),
+                            'kegiatan' => $kegiatanText !== '' ? $kegiatanText : ('Kegiatan Pertemuan ' . ($idx + 1)),
+                            'deskripsi' => $deskripsiText,
+                        ];
+                    }
+                }
+            }
+
+            if ($document['status'] === 'completed' && empty($normalizedKegiatan)) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Minimal harus ada 1 rincian kegiatan kokurikuler yang valid.'
+                ]);
+            }
+
+            $data['kegiatan_kokurikuler'] = json_encode($normalizedKegiatan, JSON_UNESCAPED_UNICODE);
+        }
+
+        try {
+            $this->documentModel->update($id, $data);
+
+            // Sinkronisasi rubrik jika belum ada penilaian siswa dan struktur rubrik berubah
+            if ($penilaianCount === 0 && $rubrikStructureChanged) {
+                $existingRubrikCount = $this->rubrikModel->where('document_id', $id)->countAllResults();
+                if ($existingRubrikCount > 0) {
+                    $this->rubrikModel->deleteByDocument($id);
+                    $this->rubrikModel->generateRubrikFromDocument($id);
+                }
+            }
+
+            // Sinkronisasi baris pelaksanaan jika modul pelaksanaan sudah diinisialisasi
+            if (!empty($pelaksanaanRows)) {
+                $this->pelaksanaanModel
+                    ->where('document_id', $id)
+                    ->where('pertemuan_ke >', $jumlahPertemuan)
+                    ->where('status', 'belum_dilaksanakan')
+                    ->delete();
+
+                if ($document['status'] === 'completed') {
+                    $this->pelaksanaanModel->initializePelaksanaan($id, $jumlahPertemuan, $userId);
+                }
+            }
+
+            // Sinkronkan ke seluruh kelas turunan / kelas selevel jika ini adalah dokumen sumber utama
+            if (empty($document['parent_id']) && $document['status'] === 'completed') {
+                $this->documentModel->syncParentPlanToClasses((int)$id);
+            }
+
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => 'Perubahan dokumen rencana kokurikuler berhasil disimpan.',
+                'document_id' => (int)$id,
+            ]);
+        } catch (\Exception $e) {
+            log_message('error', 'Kokurikuler update error: ' . $e->getMessage());
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Gagal menyimpan perubahan: ' . $e->getMessage()
             ]);
         }
     }
@@ -478,6 +976,11 @@ class Kokurikuler extends BaseController
                     'kegiatan_kokurikuler' => $aiResponse['kegiatan_kokurikuler'],
                     'status' => 'completed'
                 ]);
+
+                // Turunkan otomatis ke seluruh kelas aktif selevel (dari Admin maupun Wali Kelas)
+                if (empty($document['parent_id'])) {
+                    $this->documentModel->syncParentPlanToClasses((int)$id);
+                }
 
                 return $this->response->setJSON([
                     'success' => true,
@@ -994,27 +1497,40 @@ class Kokurikuler extends BaseController
             $semester = '1';
         }
 
-        // Tentukan level kelas default sesuai fase
-        $levelKelasMap = [
-            'A' => ['1', '2'],
-            'B' => ['3', '4'],
-            'C' => ['5', '6'],
-            'D' => ['7', '8', '9'],
-            'E' => ['10'],
-            'F' => ['11', '12']
-        ];
-        
-        // Pertimbangkan level kelas spesifik dari input filter jika ada
-        $targetClasses = [];
-        if (!empty($levelKelasInput)) {
-            if (is_array($levelKelasInput)) {
-                $targetClasses = array_values(array_filter($levelKelasInput));
-            } elseif (is_string($levelKelasInput)) {
-                $targetClasses = array_values(array_filter(array_map('trim', explode(',', $levelKelasInput))));
+        // Jika Wali Kelas, batasi fase dan level target konsultasi AI sesuai kelas yang diwalikannya
+        if ((int)$roleId === 3) {
+            $waliRestriction = $this->getWaliClassRestriction($user);
+            if (!$waliRestriction) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Anda belum ditugaskan sebagai wali kelas aktif.'
+                ]);
             }
-        }
-        if (empty($targetClasses)) {
-            $targetClasses = $levelKelasMap[$fase] ?? ['7', '8'];
+            $fase = $waliRestriction['fase'];
+            $targetClasses = [$waliRestriction['level']];
+        } else {
+            // Tentukan level kelas default sesuai fase
+            $levelKelasMap = [
+                'A' => ['1', '2'],
+                'B' => ['3', '4'],
+                'C' => ['5', '6'],
+                'D' => ['7', '8', '9'],
+                'E' => ['10'],
+                'F' => ['11', '12']
+            ];
+            
+            // Pertimbangkan level kelas spesifik dari input filter jika ada
+            $targetClasses = [];
+            if (!empty($levelKelasInput)) {
+                if (is_array($levelKelasInput)) {
+                    $targetClasses = array_values(array_filter($levelKelasInput));
+                } elseif (is_string($levelKelasInput)) {
+                    $targetClasses = array_values(array_filter(array_map('trim', explode(',', $levelKelasInput))));
+                }
+            }
+            if (empty($targetClasses)) {
+                $targetClasses = $levelKelasMap[$fase] ?? ['7', '8'];
+            }
         }
 
         $activeYear = $this->yearModel->getActiveYear();
@@ -1614,10 +2130,9 @@ class Kokurikuler extends BaseController
             return redirect()->back()->with('error', 'Dokumen tidak ditemukan');
         }
 
-        // Check access - Admin, Kepsek, atau creator
-        $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        if (!in_array($roleId, [1, 2]) && $document['created_by'] != $user['id']) {
+        // Check access - Admin, Kepsek, atau wali kelas yang berhak
+        $user = session()->get('user') ?? [];
+        if (!$this->canAccessDocument($document, $user, true)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses');
         }
 
@@ -1741,8 +2256,8 @@ class Kokurikuler extends BaseController
         }
 
         // Check access
-        $user = session()->get('user');
-        if ($user['role_id'] != 1 && $document['created_by'] != $user['id']) {
+        $user = session()->get('user') ?? [];
+        if (!$this->canAccessDocument($document, $user, true)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses');
         }
 
@@ -1912,10 +2427,35 @@ class Kokurikuler extends BaseController
             return redirect()->back()->with('error', 'Dokumen tidak ditemukan');
         }
 
-        // Check access
-        $user = session()->get('user');
-        if ($user['role_id'] != 1 && $document['created_by'] != $user['id']) {
+        $user = session()->get('user') ?? [];
+        if (!$this->canManageDocument($document, $user)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses');
+        }
+
+        if ((int)($user['role_id'] ?? 0) === 3 && !empty($document['parent_id'])) {
+            return redirect()->back()->with('error', 'Dokumen dari perencanaan sekolah hanya dapat dikelola/dihapus oleh Admin.');
+        }
+
+        // Jika dokumen induk dihapus oleh Admin, tangani dokumen turunan per kelas secara aman
+        $children = $this->documentModel->where('parent_id', $id)->findAll();
+        foreach ($children as $child) {
+            $childId = (int)$child['id'];
+            $hasPenilaian = $this->penilaianModel->where('document_id', $childId)->countAllResults() > 0;
+            $hasFilledPelaksanaan = $this->pelaksanaanModel
+                ->where('document_id', $childId)
+                ->groupStart()
+                    ->where('status !=', 'belum_dilaksanakan')
+                    ->orWhere('catatan_pelaksanaan !=', '')
+                ->groupEnd()
+                ->countAllResults() > 0;
+
+            if ($hasPenilaian || $hasFilledPelaksanaan) {
+                $this->documentModel->update($childId, ['parent_id' => null]);
+            } else {
+                $this->pelaksanaanModel->where('document_id', $childId)->delete();
+                $this->rubrikModel->where('document_id', $childId)->delete();
+                $this->documentModel->delete($childId);
+            }
         }
 
         $this->documentModel->delete($id);
@@ -1928,34 +2468,18 @@ class Kokurikuler extends BaseController
     public function pelaksanaan()
     {
         $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        $userId = $user['id'] ?? 0;
+        $roleId = (int)($user['role_id'] ?? 0);
+        $userId = (int)($user['id'] ?? 0);
 
         // Admin, Kepsek, dan Guru Kelas bisa akses
-        if (!in_array($roleId, [1, 2, 3])) {
+        if (!in_array($roleId, [1, 2, 3], true)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses ke modul ini.');
         }
 
-        // Get documents yang sudah completed (hanya yang bisa dilaksanakan)
-        $documents = $this->documentModel
-            ->select('kokurikuler_documents.*, academic_years.year as year_name')
-            ->join('academic_years', 'academic_years.id = kokurikuler_documents.year_id', 'left')
-            ->where('kokurikuler_documents.status', 'completed');
+        $teacherId = (int)($user['related_id'] ?? 0);
+        $this->syncCompletedPlansForCurrentUser($userId, $roleId, $teacherId);
 
-        // Filter untuk guru kelas
-        if ($roleId == 3) {
-            $db = \Config\Database::connect();
-            $userRecord = $db->table('users')->where('id', $userId)->get()->getRow();
-            $teacherId = $userRecord->related_id ?? 0;
-            
-            $documents->groupStart()
-                ->where('kokurikuler_documents.created_by', $userId)
-                ->orWhere('kokurikuler_documents.used_by_teacher_id', $teacherId)
-                ->groupEnd();
-        }
-        // Kepsek bisa lihat semua (tidak perlu filter)
-
-        $documents = $documents->orderBy('kokurikuler_documents.created_at', 'DESC')->findAll();
+        $documents = $this->documentModel->getWorkflowDocuments($userId, $roleId, true);
 
         // Get summary untuk setiap dokumen
         foreach ($documents as &$doc) {
@@ -1965,7 +2489,7 @@ class Kokurikuler extends BaseController
         return view('admin/kokurikuler/pelaksanaan', [
             'title' => 'Pelaksanaan Kokurikuler',
             'documents' => $documents,
-            'isReadOnly' => ($roleId == 2), // Kepsek read-only
+            'isReadOnly' => ($roleId === 2), // Kepsek read-only
         ]);
     }
 
@@ -1990,14 +2514,8 @@ class Kokurikuler extends BaseController
         }
 
         // Check access
-        if ($roleId == 3) {
-            $db = \Config\Database::connect();
-            $userRecord = $db->table('users')->where('id', $userId)->get()->getRow();
-            $teacherId = $userRecord->related_id ?? 0;
-            
-            if ($document['created_by'] != $userId && $document['used_by_teacher_id'] != $teacherId) {
-                return redirect()->back()->with('error', 'Anda tidak memiliki akses ke dokumen ini.');
-            }
+        if (!$this->canManageDocument($document, $user)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
         // Check if document is completed
@@ -2210,34 +2728,18 @@ class Kokurikuler extends BaseController
     public function penilaian()
     {
         $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        $userId = $user['id'] ?? 0;
+        $roleId = (int)($user['role_id'] ?? 0);
+        $userId = (int)($user['id'] ?? 0);
 
         // Admin, Kepsek, dan Guru Kelas bisa akses
-        if (!in_array($roleId, [1, 2, 3])) {
+        if (!in_array($roleId, [1, 2, 3], true)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses ke modul ini.');
         }
 
-        // Get documents yang sudah completed (hanya yang bisa dinilai)
-        $documents = $this->documentModel
-            ->select('kokurikuler_documents.*, academic_years.year as year_name')
-            ->join('academic_years', 'academic_years.id = kokurikuler_documents.year_id', 'left')
-            ->where('kokurikuler_documents.status', 'completed');
+        $teacherId = (int)($user['related_id'] ?? 0);
+        $this->syncCompletedPlansForCurrentUser($userId, $roleId, $teacherId);
 
-        // Filter untuk guru kelas
-        if ($roleId == 3) {
-            $db = \Config\Database::connect();
-            $userRecord = $db->table('users')->where('id', $userId)->get()->getRow();
-            $teacherId = $userRecord->related_id ?? 0;
-            
-            $documents->groupStart()
-                ->where('kokurikuler_documents.created_by', $userId)
-                ->orWhere('kokurikuler_documents.used_by_teacher_id', $teacherId)
-                ->groupEnd();
-        }
-        // Kepsek bisa lihat semua (tidak perlu filter)
-
-        $documents = $documents->orderBy('kokurikuler_documents.created_at', 'DESC')->findAll();
+        $documents = $this->documentModel->getWorkflowDocuments($userId, $roleId, true);
 
         // Get summary untuk setiap dokumen
         foreach ($documents as &$doc) {
@@ -2251,7 +2753,7 @@ class Kokurikuler extends BaseController
         return view('admin/kokurikuler/penilaian', [
             'title' => 'Penilaian/Asesmen Kokurikuler',
             'documents' => $documents,
-            'isReadOnly' => ($roleId == 2), // Kepsek read-only
+            'isReadOnly' => ($roleId === 2), // Kepsek read-only
         ]);
     }
 
@@ -2261,10 +2763,9 @@ class Kokurikuler extends BaseController
     public function penilaianDetail($documentId)
     {
         $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        $userId = $user['id'] ?? 0;
+        $roleId = (int)($user['role_id'] ?? 0);
 
-        if (!in_array($roleId, [1, 3])) {
+        if (!in_array($roleId, [1, 3], true)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses.');
         }
 
@@ -2275,14 +2776,8 @@ class Kokurikuler extends BaseController
         }
 
         // Check access
-        if ($roleId == 3) {
-            $db = \Config\Database::connect();
-            $userRecord = $db->table('users')->where('id', $userId)->get()->getRow();
-            $teacherId = $userRecord->related_id ?? 0;
-            
-            if ($document['created_by'] != $userId && $document['used_by_teacher_id'] != $teacherId) {
-                return redirect()->back()->with('error', 'Anda tidak memiliki akses ke dokumen ini.');
-            }
+        if (!$this->canManageDocument($document, $user)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
         // Check if document is completed
@@ -2675,7 +3170,22 @@ class Kokurikuler extends BaseController
                     }
                 }
             } else {
-                log_message('info', 'Document has no class_id - cannot get students');
+                $levels = \App\Models\KokurikulerDocumentModel::parseLevels($document['level_kelas'] ?? '');
+                if (!empty($levels)) {
+                    $students = $db->table('students')
+                        ->select('students.id, students.nis, students.name, classes.name as class_name')
+                        ->join('student_records', 'student_records.student_id = students.id')
+                        ->join('classes', 'classes.id = student_records.class_id')
+                        ->whereIn('classes.level', $levels)
+                        ->where('student_records.academic_year_id', $document['year_id'])
+                        ->where('student_records.status', 'aktif')
+                        ->orderBy('classes.name', 'ASC')
+                        ->orderBy('students.name', 'ASC')
+                        ->get()
+                        ->getResultArray();
+                } else {
+                    log_message('info', 'Document has no class_id or level_kelas - cannot get students');
+                }
             }
 
             // Get existing penilaian for this rubrik
@@ -2810,14 +3320,18 @@ class Kokurikuler extends BaseController
     public function penilaianDeskripsi($documentId)
     {
         $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        if (!in_array($roleId, [1, 3])) {
+        $roleId = (int)($user['role_id'] ?? 0);
+        if (!in_array($roleId, [1, 3], true)) {
             return redirect()->back()->with('error', 'Akses ditolak.');
         }
 
         $document = $this->documentModel->getDocumentWithDetails($documentId);
         if (!$document) {
             return redirect()->back()->with('error', 'Dokumen tidak ditemukan.');
+        }
+
+        if (!$this->canManageDocument($document, $user)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
         $db = \Config\Database::connect();
@@ -2848,14 +3362,18 @@ class Kokurikuler extends BaseController
     public function penilaianCetak($documentId)
     {
         $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        if (!in_array($roleId, [1, 3])) {
+        $roleId = (int)($user['role_id'] ?? 0);
+        if (!in_array($roleId, [1, 3], true)) {
             return redirect()->back()->with('error', 'Akses ditolak.');
         }
 
         $document = $this->documentModel->getDocumentWithDetails($documentId);
         if (!$document) {
             return redirect()->back()->with('error', 'Dokumen tidak ditemukan.');
+        }
+
+        if (!$this->canManageDocument($document, $user)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses ke dokumen ini.');
         }
 
         $db = \Config\Database::connect();
@@ -2942,33 +3460,19 @@ class Kokurikuler extends BaseController
     public function pelaporan()
     {
         $user = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        $userId = $user['id'] ?? 0;
+        $roleId = (int)($user['role_id'] ?? 0);
+        $userId = (int)($user['id'] ?? 0);
 
         // Admin, Kepsek, dan Guru Kelas bisa akses
-        if (!in_array($roleId, [1, 2, 3])) {
+        if (!in_array($roleId, [1, 2, 3], true)) {
             return redirect()->back()->with('error', 'Anda tidak memiliki akses ke modul ini.');
         }
 
         $db = \Config\Database::connect();
+        $teacherId = (int)($user['related_id'] ?? 0);
+        $this->syncCompletedPlansForCurrentUser($userId, $roleId, $teacherId);
 
-        // Get completed documents with 100% penilaian
-        $docsQuery = $this->documentModel
-            ->select('kokurikuler_documents.*, academic_years.year as year_name')
-            ->join('academic_years', 'academic_years.id = kokurikuler_documents.year_id', 'left')
-            ->where('kokurikuler_documents.status', 'completed');
-
-        if ($roleId == 3) {
-            $userRecord = $db->table('users')->where('id', $userId)->get()->getRow();
-            $teacherId = $userRecord->related_id ?? 0;
-            $docsQuery->groupStart()
-                ->where('kokurikuler_documents.created_by', $userId)
-                ->orWhere('kokurikuler_documents.used_by_teacher_id', $teacherId)
-                ->groupEnd();
-        }
-        // Kepsek bisa lihat semua (tidak perlu filter)
-
-        $allDocs = $docsQuery->orderBy('kokurikuler_documents.created_at', 'DESC')->findAll();
+        $allDocs = $this->documentModel->getWorkflowDocuments($userId, $roleId, true);
 
         // Filter only 100% assessed and attach data
         $documents = [];
@@ -3061,30 +3565,18 @@ class Kokurikuler extends BaseController
     public function pelaporanCetak()
     {
         $user   = session()->get('user');
-        $roleId = $user['role_id'] ?? 0;
-        $userId = $user['id'] ?? 0;
+        $roleId = (int)($user['role_id'] ?? 0);
+        $userId = (int)($user['id'] ?? 0);
 
-        if (!in_array($roleId, [1, 3])) {
+        if (!in_array($roleId, [1, 3], true)) {
             return redirect()->back()->with('error', 'Akses ditolak.');
         }
 
         $db = \Config\Database::connect();
+        $teacherId = (int)($user['related_id'] ?? 0);
+        $this->syncCompletedPlansForCurrentUser($userId, $roleId, $teacherId);
 
-        $docsQuery = $this->documentModel
-            ->select('kokurikuler_documents.*, academic_years.year as year_name')
-            ->join('academic_years', 'academic_years.id = kokurikuler_documents.year_id', 'left')
-            ->where('kokurikuler_documents.status', 'completed');
-
-        if ($roleId == 3) {
-            $userRecord = $db->table('users')->where('id', $userId)->get()->getRow();
-            $teacherId  = $userRecord->related_id ?? 0;
-            $docsQuery->groupStart()
-                ->where('kokurikuler_documents.created_by', $userId)
-                ->orWhere('kokurikuler_documents.used_by_teacher_id', $teacherId)
-                ->groupEnd();
-        }
-
-        $allDocs = $docsQuery->orderBy('kokurikuler_documents.created_at', 'DESC')->findAll();
+        $allDocs = $this->documentModel->getWorkflowDocuments($userId, $roleId, true);
 
         $documents = [];
         foreach ($allDocs as $doc) {
@@ -3170,11 +3662,10 @@ class Kokurikuler extends BaseController
             return redirect()->back()->with('error', 'Template ini tidak sesuai dengan level kelas Anda.');
         }
 
-        // Cek apakah sudah menggunakan template ini untuk semester dan tahun yang sama
+        // Cek apakah sudah menggunakan template ini untuk kelas yang sama
         $existing = $this->documentModel
             ->where('class_id', $waliClass->id)
-            ->where('year_id', $template['year_id'])
-            ->where('semester', $template['semester'])
+            ->where('parent_id', $templateId)
             ->first();
         
         if ($existing) {
@@ -3265,6 +3756,7 @@ class Kokurikuler extends BaseController
             'semester' => $oldDoc['semester'],
             'fase' => $oldDoc['fase'],
             'level_kelas' => $oldDoc['level_kelas'],
+            'class_id' => $oldDoc['class_id'] ?? null,
             'jumlah_pertemuan' => $oldDoc['jumlah_pertemuan'],
             'dimensi_profil' => $oldDoc['dimensi_profil'],
             'tema' => $oldDoc['tema'],
@@ -3279,13 +3771,16 @@ class Kokurikuler extends BaseController
             'kegiatan_kokurikuler' => $oldDoc['kegiatan_kokurikuler'],
             'status' => $oldDoc['status'],
             'is_template' => $oldDoc['is_template'],
-            'parent_id' => $oldDocId,
+            'parent_id' => null,
             'used_by_teacher_id' => $oldDoc['used_by_teacher_id'],
             'created_by' => $userId,
         ];
 
         try {
             $newId = $this->documentModel->insert($newData);
+            if ($newId && $newData['status'] === 'completed') {
+                $this->documentModel->syncParentPlanToClasses((int)$newId);
+            }
             return redirect()->to('admin/kokurikuler/view/' . $newId)
                 ->with('success', 'Rencana berhasil diaktifkan untuk tahun ajaran ' . $activeYear['year']);
         } catch (\Exception $e) {
@@ -3361,22 +3856,29 @@ class Kokurikuler extends BaseController
                 ", levelMatch=" . ($levelMatch ? 'YES' : 'NO'));
         }
         
-        // Get templates yang sesuai dengan level kelas wali kelas
+        // Get templates yang berstatus completed & class_id IS NULL lalu cocokkan token level secara eksak
         $builder = $this->documentModel
             ->select('kokurikuler_documents.*, users.fullname as creator_name')
             ->join('users', 'users.id = kokurikuler_documents.created_by', 'left')
             ->where('kokurikuler_documents.year_id', $activeYear['id'])
             ->where('kokurikuler_documents.status', 'completed')
-            ->where('kokurikuler_documents.class_id IS NULL', null, false) // HANYA template umum
-            ->like('kokurikuler_documents.level_kelas', (string)$waliClass->level);
+            ->where('kokurikuler_documents.class_id IS NULL', null, false);
         
-        // Exclude template yang sudah digunakan
         if (!empty($usedIds)) {
             $builder->whereNotIn('kokurikuler_documents.id', $usedIds);
         }
         
-        $templates = $builder->orderBy('kokurikuler_documents.created_at', 'DESC')
+        $candidates = $builder->orderBy('kokurikuler_documents.created_at', 'DESC')
             ->findAll();
+
+        $templates = [];
+        $targetLevel = trim((string)$waliClass->level);
+        foreach ($candidates as $cand) {
+            $levels = \App\Models\KokurikulerDocumentModel::parseLevels($cand['level_kelas'] ?? '');
+            if (in_array($targetLevel, $levels, true)) {
+                $templates[] = $cand;
+            }
+        }
 
         log_message('info', "Templates found after filter: " . count($templates));
         foreach ($templates as $t) {

@@ -427,3 +427,113 @@ if (!function_exists('bk_counseling_types')) {
         }
     }
 }
+
+if (!function_exists('get_subject_level_class_scope')) {
+    /**
+     * Tentukan cakupan class_id yang berbagi ATP/TP/KKTP/Modul untuk kombinasi
+     * mata pelajaran + level + kelas terpilih pada tahun ajaran berjalan.
+     *
+     * - Single-guru di level tsb (<= 1 guru): seluruh kelas se-level berbagi dokumen.
+     * - Multi-guru di level tsb (> 1 guru): hanya kelas-kelas se-level yang diampu oleh
+     *   guru pengampu kelas terpilih (mis. Guru A -> [7A,7B], Guru B -> [7C,7D,7E]).
+     *
+     * @return array{is_multi_guru: bool, teacher_id: ?int, class_ids: int[], all_level_class_ids: int[]}
+     */
+    function get_subject_level_class_scope(
+        int $subjectId,
+        int $classLevel,
+        int $classId,
+        ?int $academicYearId = null,
+        ?int $explicitTeacherId = null
+    ): array {
+        $db = \Config\Database::connect();
+
+        if (empty($academicYearId)) {
+            $activeYear = $db->table('academic_years')
+                ->select('id')
+                ->where('is_active', 1)
+                ->get()
+                ->getRowArray();
+            $academicYearId = (int) ($activeYear['id'] ?? 0);
+        }
+
+        $allLevelClassIds = [];
+        if ($classLevel > 0) {
+            $lvlRows = $db->table('classes')
+                ->select('id')
+                ->where('level', $classLevel)
+                ->get()
+                ->getResultArray();
+            $allLevelClassIds = array_map('intval', array_column($lvlRows, 'id'));
+        }
+        if ($classId > 0 && !in_array($classId, $allLevelClassIds, true)) {
+            $allLevelClassIds[] = $classId;
+        }
+        $allLevelClassIds = array_values(array_unique(array_filter($allLevelClassIds)));
+
+        $taQuery = $db->table('teaching_assignments ta')
+            ->select('ta.class_id, ta.teacher_id')
+            ->join('classes c', 'c.id = ta.class_id')
+            ->where('ta.subject_id', $subjectId)
+            ->where('c.level', $classLevel);
+
+        if ($academicYearId > 0) {
+            $taQuery->where('ta.academic_year_id', $academicYearId);
+        }
+
+        $taRows = $taQuery->get()->getResultArray();
+
+        $distinctTeachers = [];
+        $classTeacherMap  = [];
+        $teacherClasses   = [];
+
+        foreach ($taRows as $r) {
+            $cid = (int) ($r['class_id'] ?? 0);
+            $tid = (int) ($r['teacher_id'] ?? 0);
+            if ($tid > 0) {
+                $distinctTeachers[$tid] = true;
+                if ($cid > 0) {
+                    $classTeacherMap[$cid]  = $tid;
+                    $teacherClasses[$tid][] = $cid;
+                }
+            }
+        }
+
+        $isMultiGuru = count($distinctTeachers) > 1;
+        $ownerTeacherId = $classTeacherMap[$classId] ?? ($explicitTeacherId ?: null);
+
+        if (!$isMultiGuru) {
+            if ($ownerTeacherId === null && !empty($distinctTeachers)) {
+                $ownerTeacherId = (int) array_key_first($distinctTeachers);
+            }
+            return [
+                'is_multi_guru'       => false,
+                'teacher_id'          => $ownerTeacherId,
+                'class_ids'           => $allLevelClassIds ?: ($classId > 0 ? [$classId] : [0]),
+                'all_level_class_ids' => $allLevelClassIds,
+            ];
+        }
+
+        if ($ownerTeacherId && !empty($teacherClasses[$ownerTeacherId])) {
+            $peerIds = $teacherClasses[$ownerTeacherId];
+            if ($classId > 0 && !in_array($classId, $peerIds, true)) {
+                $peerIds[] = $classId;
+            }
+            $peerIds = array_values(array_unique(array_map('intval', $peerIds)));
+
+            return [
+                'is_multi_guru'       => true,
+                'teacher_id'          => $ownerTeacherId,
+                'class_ids'           => $peerIds,
+                'all_level_class_ids' => $allLevelClassIds,
+            ];
+        }
+
+        return [
+            'is_multi_guru'       => true,
+            'teacher_id'          => $ownerTeacherId,
+            'class_ids'           => $classId > 0 ? [$classId] : [0],
+            'all_level_class_ids' => $allLevelClassIds,
+        ];
+    }
+}

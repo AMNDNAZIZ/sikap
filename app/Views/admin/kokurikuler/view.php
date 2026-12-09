@@ -11,6 +11,18 @@
             <a href="<?= base_url('admin/kokurikuler') ?>" class="btn btn-secondary">
                 <i class="bi bi-arrow-left"></i> Kembali
             </a>
+            <?php
+            $userSession = session()->get('user') ?? [];
+            $viewRoleId = (int)($userSession['role_id'] ?? 0);
+            $viewUserId = (int)($userSession['id'] ?? 0);
+            $viewTeacherId = (int)($userSession['related_id'] ?? 0);
+            $canEditDoc = ($viewRoleId === 1) || ($viewRoleId === 3 && ((int)($document['created_by'] ?? 0) === $viewUserId || ($viewTeacherId > 0 && (int)($document['used_by_teacher_id'] ?? 0) === $viewTeacherId)));
+            ?>
+            <?php if ($canEditDoc): ?>
+                <a href="<?= base_url('admin/kokurikuler/edit/' . $document['id']) ?>" class="btn btn-warning">
+                    <i class="bi bi-pencil-square"></i> Edit Dokumen
+                </a>
+            <?php endif; ?>
             <?php if ($document['status'] === 'completed'): ?>
                 <a href="<?= base_url('admin/kokurikuler/export-pdf/' . $document['id']) ?>" class="btn btn-success">
                     <i class="bi bi-file-pdf"></i> Export PDF

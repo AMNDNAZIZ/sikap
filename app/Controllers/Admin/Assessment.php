@@ -120,18 +120,9 @@ class Assessment extends BaseController
 
         $classLevel = (int) ($class['level'] ?? 0);
 
-        // Cek apakah mapel ini diampu oleh lebih dari 1 guru di level yang sama.
-        // Jika single-guru: ATP disimpan di salah satu kelas se-level → ambil semua se-level.
-        // Jika multi-guru: tiap guru punya ATP per kelas sendiri → filter spesifik per class_id.
-        $guruCount = $this->db->table('teaching_assignments ta')
-            ->distinct()->select('ta.teacher_id')
-            ->join('classes c', 'c.id = ta.class_id')
-            ->where('ta.subject_id', $subjectId)
-            ->where('c.level', $classLevel)
-            ->where('ta.academic_year_id', $activeYear['id'])
-            ->countAllResults();
-
-        $isMultiGuru = $guruCount > 1;
+        // Tentukan cakupan kelas se-level milik guru pengampu yang sama (mendukung multi-guru se-level)
+        $scope       = get_subject_level_class_scope((int) $subjectId, $classLevel, (int) $classId, (int) ($activeYear['id'] ?? 0));
+        $isMultiGuru = $scope['is_multi_guru'];
 
         // Ambil student_id di kelas ini (dengan filter agama jika mapel terkait agama)
         $classStudentIds = $this->getClassStudentIds($classId, $activeYear['id'] ?? null, $subject);
@@ -151,8 +142,8 @@ class Assessment extends BaseController
             ->where('atp.subject_id', $subjectId);
 
         if ($isMultiGuru) {
-            // Multi-guru: filter ketat per kelas
-            $atpBuilder->where('atp.class_id', $classId);
+            // Multi-guru: ambil ATP dari seluruh kelas se-level yang diampu guru yang sama
+            $atpBuilder->whereIn('atp.class_id', $scope['class_ids']);
         } else {
             // Single-guru: ambil semua ATP se-level (ATP mungkin tersimpan di kelas lain)
             $atpBuilder->where('c_atp.level', $classLevel);
@@ -204,25 +195,18 @@ class Assessment extends BaseController
         $semester     = null;
 
         if ($type === 'formatif') {
-            // Ambil materi dari ATP — single-guru: ambil se-level, multi-guru: per kelas
+            // Ambil materi dari ATP — single-guru: se-level; multi-guru: kelas-kelas se-level milik guru pengampu yang sama
             $classInfo  = $this->db->table('classes')->where('id', $classId)->get()->getRowArray();
             $classLevel = (int) ($classInfo['level'] ?? 0);
-
-            $guruCount = $this->db->table('teaching_assignments ta')
-                ->distinct()->select('ta.teacher_id')
-                ->join('classes c', 'c.id = ta.class_id')
-                ->where('ta.subject_id', $subjectId)
-                ->where('c.level', $classLevel)
-                ->where('ta.academic_year_id', $activeYear['id'])
-                ->countAllResults();
+            $scope      = get_subject_level_class_scope((int) $subjectId, $classLevel, (int) $classId, (int) ($activeYear['id'] ?? 0));
 
             $matBuilder = $this->db->table('alur_tujuan_pembelajaran atp')
                 ->select('atp.id, atp.lingkup_materi as title')
                 ->join('classes c_atp', 'c_atp.id = atp.class_id', 'left')
                 ->where('atp.subject_id', $subjectId);
 
-            if ($guruCount > 1) {
-                $matBuilder->where('atp.class_id', $classId);
+            if ($scope['is_multi_guru']) {
+                $matBuilder->whereIn('atp.class_id', $scope['class_ids']);
             } else {
                 $matBuilder->where('c_atp.level', $classLevel);
             }

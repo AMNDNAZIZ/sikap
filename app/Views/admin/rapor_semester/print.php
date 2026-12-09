@@ -497,13 +497,13 @@ $renderFooter = function ($stu, $class, $pageNum) {
             <tr>
               <td style="padding: 7px 10px; font-size: 9pt; text-align: justify; line-height: 1.35;">
                 <?php if (empty($kokuList)): ?>
-                  <p style="margin:0;">Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil pelajar dan profil kelulusan, yang ditunjukkan melalui keikutsertaan aktif dalam seluruh rangkaian kegiatan projek kokurikuler dan pembiasaan karakter di satuan pendidikan.</p>
+                  <p style="margin:0; color:#666; font-style:italic;">Deskripsi belum diproses.</p>
                 <?php else: ?>
                   <?php foreach ($kokuList as $kItem): ?>
                     <?php if (!empty($kItem['deskripsi'])): ?>
                       <p style="margin:0 0 6px 0; text-align:justify;"><?= nl2br(esc($kItem['deskripsi'])) ?></p>
                     <?php else: ?>
-                      <p style="margin:0 0 6px 0; text-align:justify;">Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil pelajar melalui kegiatan projek kokurikuler <strong><?= esc($kItem['kegiatan'] ?? $kItem['tema']) ?></strong>.</p>
+                      <p style="margin:0 0 6px 0; color:#666; font-style:italic;">Deskripsi belum diproses (<?= esc($kItem['kegiatan'] ?? $kItem['tema']) ?>).</p>
                     <?php endif; ?>
                   <?php endforeach; ?>
                 <?php endif; ?>
@@ -598,7 +598,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                     <td class="nomor"><?= $noA++ ?></td>
                     <td class="mapel"><?= esc($row['subject_name']) ?></td>
                     <td class="angka"><?= $row['nilai'] !== null ? number_format($row['nilai'], 0) : '-' ?></td>
-                    <td class="desc"><?= nl2br(esc($row['deskripsi'])) ?></td>
+                    <td class="desc"><?= $row['deskripsi'] === 'Deskripsi belum diproses.' ? '<span style="color:#666; font-style:italic;">Deskripsi belum diproses.</span>' : nl2br(esc($row['deskripsi'])) ?></td>
                   </tr>
                 <?php endif; ?>
               <?php endforeach; ?>
@@ -613,7 +613,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                     <td class="nomor"><?= $noB++ ?></td>
                     <td class="mapel"><?= esc($row['subject_name']) ?></td>
                     <td class="angka"><?= $row['nilai'] !== null ? number_format($row['nilai'], 0) : '-' ?></td>
-                    <td class="desc"><?= nl2br(esc($row['deskripsi'])) ?></td>
+                    <td class="desc"><?= $row['deskripsi'] === 'Deskripsi belum diproses.' ? '<span style="color:#666; font-style:italic;">Deskripsi belum diproses.</span>' : nl2br(esc($row['deskripsi'])) ?></td>
                   </tr>
                 <?php endif; ?>
               <?php endforeach; ?>

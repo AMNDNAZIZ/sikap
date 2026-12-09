@@ -193,23 +193,16 @@ class CbtConvertNilai extends BaseController
         $classRow   = $this->db->table('classes')->where('id', $classId)->get()->getRowArray();
         $classLevel = (int) ($classRow['level'] ?? 0);
 
-        // Deteksi multi-guru untuk mapel+level ini
-        $guruCount = $this->db->table('teaching_assignments ta')
-            ->distinct()->select('ta.teacher_id')
-            ->join('classes c', 'c.id = ta.class_id')
-            ->where('ta.subject_id', $test['subject_id'])
-            ->where('c.level', $classLevel)
-            ->where('ta.academic_year_id', $activeYear['id'] ?? 0)
-            ->countAllResults();
-        $isMultiGuru = $guruCount > 1;
+        // Deteksi cakupan kelas se-level milik guru pengampu yang sama untuk mapel+level ini
+        $scope = get_subject_level_class_scope((int) $test['subject_id'], $classLevel, (int) $classId, (int) ($activeYear['id'] ?? 0));
 
         $matBuilder = $this->db->table('alur_tujuan_pembelajaran atp')
             ->select('atp.id, atp.lingkup_materi as title, atp.semester')
             ->join('classes c_atp', 'c_atp.id = atp.class_id', 'left')
             ->where('atp.subject_id', $test['subject_id']);
 
-        if ($isMultiGuru) {
-            $matBuilder->where('atp.class_id', $classId);
+        if ($scope['is_multi_guru']) {
+            $matBuilder->whereIn('atp.class_id', $scope['class_ids']);
         } else {
             $matBuilder->where('c_atp.level', $classLevel);
         }

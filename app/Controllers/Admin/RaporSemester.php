@@ -1160,11 +1160,25 @@ class RaporSemester extends BaseController
         $semesterLabel = $semester === '1' ? 'ganjil' : 'genap';
         $semValues     = ($semester === '2') ? ['2', 'genap'] : ['1', 'ganjil'];
 
+        // Pre-fetch seluruh nilai eRapor siswa pada kelas, tahun ajaran, dan semester terkait
+        $gradesMap = [];
+        if (!empty($studentIds)) {
+            $gradeRows = $this->db->table('grades')
+                ->select('student_id, subject_id, erapor_score, report_score, competency_desc')
+                ->whereIn('student_id', $studentIds)
+                ->where('year_id', $activeYearId)
+                ->where('semester', $semesterLabel)
+                ->get()->getResultArray();
+            foreach ($gradeRows as $gRow) {
+                $gradesMap[(int) $gRow['student_id']][(int) $gRow['subject_id']] = $gRow;
+            }
+        }
+
         $reportData = [];
         foreach ($students as $stu) {
             $sid = (int) $stu['id'];
 
-            // 1. INTRAKURIKULER
+            // 1. INTRAKURIKULER — Murni bersumber dari nilai eRapor (tabel grades) tanpa nilai dumi
             $rows = [];
             foreach ($subjects as $subj) {
                 $subjectId = (int) $subj['id'];
@@ -1173,58 +1187,19 @@ class RaporSemester extends BaseController
                     continue;
                 }
 
-                $gradeRow = $this->db->table('grades')
-                    ->where('student_id', $sid)
-                    ->where('subject_id', $subjectId)
-                    ->where('year_id', $activeYearId)
-                    ->where('semester', $semesterLabel)
-                    ->get()->getRowArray();
-
+                $gradeRow   = $gradesMap[$sid][$subjectId] ?? null;
                 $nilaiAkhir = null;
-                $deskripsi  = '';
+                $deskripsi  = 'Deskripsi belum diproses.';
 
-                if ($gradeRow && $gradeRow['erapor_score'] !== null) {
-                    $nilaiAkhir = round((float) $gradeRow['erapor_score'], 0);
-                    $deskripsi  = trim((string) ($gradeRow['competency_desc'] ?? ''));
-                } else {
-                    $materiAvg = $this->db->table('material_scores ms')
-                        ->select('AVG(ms.score) as avg_score')
-                        ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id', 'inner')
-                        ->where('ms.student_id', $sid)
-                        ->where('atp.subject_id', $subjectId)
-                        ->where('ms.score IS NOT NULL')
-                        ->get()->getRowArray();
-                    $nilaiMateri = isset($materiAvg['avg_score']) ? (float)$materiAvg['avg_score'] : null;
+                if ($gradeRow) {
+                    $rawScore = ($gradeRow['erapor_score'] !== null && $gradeRow['erapor_score'] !== '')
+                        ? $gradeRow['erapor_score']
+                        : (($gradeRow['report_score'] !== null && $gradeRow['report_score'] !== '') ? $gradeRow['report_score'] : null);
 
-                    $ptsRow = $this->db->table('pts_scores')
-                        ->select('score')
-                        ->where('student_id', $sid)
-                        ->where('subject_id', $subjectId)
-                        ->where('year_id', $activeYearId)
-                        ->where('semester', $semester)
-                        ->get()->getRowArray();
-                    $nilaiPts = isset($ptsRow['score']) ? (float)$ptsRow['score'] : null;
-
-                    if ($nilaiMateri !== null && $nilaiPts !== null) {
-                        $nilaiAkhir = round(($nilaiMateri * 0.6) + ($nilaiPts * 0.4), 0);
-                    } elseif ($nilaiMateri !== null) {
-                        $nilaiAkhir = round($nilaiMateri, 0);
-                    } elseif ($nilaiPts !== null) {
-                        $nilaiAkhir = round($nilaiPts, 0);
-                    }
-                }
-
-                if (empty($deskripsi)) {
-                    if ($nilaiAkhir !== null) {
-                        if ($nilaiAkhir >= 85) {
-                            $deskripsi = "Menunjukkan penguasaan yang sangat baik dalam mencapai seluruh tujuan pembelajaran mata pelajaran ini.";
-                        } elseif ($nilaiAkhir >= 75) {
-                            $deskripsi = "Menunjukkan penguasaan yang baik dalam mencapai tujuan pembelajaran, terus pertahankan dan tingkatkan prestasi.";
-                        } else {
-                            $deskripsi = "Cukup menguasai materi pembelajaran, perlu bimbingan dan latihan lebih giat untuk optimalisasi capaian kompetensi.";
-                        }
-                    } else {
-                        $deskripsi = "-";
+                    if ($rawScore !== null) {
+                        $nilaiAkhir = round((float) $rawScore, 0);
+                        $descText   = trim((string) ($gradeRow['competency_desc'] ?? ''));
+                        $deskripsi  = $descText !== '' ? $descText : 'Deskripsi belum diproses.';
                     }
                 }
 
@@ -1236,7 +1211,7 @@ class RaporSemester extends BaseController
                 ];
             }
 
-            // 2. KOKURIKULER (Terintegrasi penuh sesuai rubrik & penilaian di /admin/kokurikuler/pelaporan)
+            // 2. KOKURIKULER (Terintegrasi penuh sesuai rubrik & penilaian di /admin/kokurikuler/pelaporan, tanpa narasi dumi)
             $kokurikulerList = [];
             foreach ($kokuDocs as $kDoc) {
                 $docId     = (int) $kDoc['id'];
@@ -1246,14 +1221,19 @@ class RaporSemester extends BaseController
                 if ($penilaian && !empty($penilaian['penilaian_detail'])) {
                     $detail = json_decode($penilaian['penilaian_detail'], true) ?: [];
                 }
+                $catatanKoku = trim((string) ($penilaian['catatan_tambahan'] ?? ''));
 
-                $narasiKoku = \App\Models\KokurikulerPenilaianModel::buildStudentDescription(
-                    $stu,
-                    $kDoc,
-                    $rubrik,
-                    $detail,
-                    $penilaian['catatan_tambahan'] ?? null
-                );
+                if (!empty($detail) || $catatanKoku !== '') {
+                    $narasiKoku = \App\Models\KokurikulerPenilaianModel::buildStudentDescription(
+                        $stu,
+                        $kDoc,
+                        $rubrik,
+                        $detail,
+                        $penilaian['catatan_tambahan'] ?? null
+                    );
+                } else {
+                    $narasiKoku = '';
+                }
 
                 $kokurikulerList[] = [
                     'tema'      => $kDoc['tema'],

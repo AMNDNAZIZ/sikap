@@ -155,12 +155,12 @@
     </div>
     <?php endif; ?>
 
-    <?php if (!($is_multi_guru ?? false) && !empty($atp_list)): ?>
+    <?php if ((!($is_multi_guru ?? false) || ($shared_class_count ?? 1) > 1) && !empty($atp_list)): ?>
     <div class="alert alert-primary border-left-primary d-flex align-items-center mb-3 py-2">
         <i class="bi bi-share-fill me-2 text-primary fs-5"></i>
         <div>
             <strong>ATP ini berlaku untuk semua kelas se-level yang Anda ampu.</strong>
-            Tidak perlu membuat ATP terpisah untuk setiap kelas. Cukup buat satu dan otomatis berlaku lintas kelas.
+            Tidak perlu membuat ATP terpisah untuk setiap kelas yang Anda ajar. Cukup buat satu dan otomatis tampil di seluruh kelas ampuan Anda pada level ini.
         </div>
     </div>
     <?php endif; ?>

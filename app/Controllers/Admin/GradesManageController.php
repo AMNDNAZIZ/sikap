@@ -199,17 +199,10 @@ class GradesManageController extends BaseController
         $students       = filter_students_by_subject_religion($students, $subject);
         $studentIds     = array_column($students, 'id');
 
-        // Materi sesuai semester (Ambil dari ATP — dukung se-level jika 1 guru mengajar multi-kelas)
+        // Materi sesuai semester (Ambil dari ATP — dukung kelas se-level milik guru pengampu yang sama)
         $classInfo  = $db->table('classes')->where('id', $classId)->get()->getRowArray();
         $classLevel = (int) ($classInfo['level'] ?? 0);
-
-        $guruCount = $db->table('teaching_assignments ta')
-            ->distinct()->select('ta.teacher_id')
-            ->join('classes c', 'c.id = ta.class_id')
-            ->where('ta.subject_id', $subjectId)
-            ->where('c.level', $classLevel)
-            ->where('ta.academic_year_id', $academicYearId)
-            ->countAllResults();
+        $scope      = get_subject_level_class_scope((int) $subjectId, $classLevel, (int) $classId, (int) ($academicYearId ?? 0));
 
         $matBuilder = $db->table('alur_tujuan_pembelajaran atp')
             ->select('atp.id, atp.lingkup_materi as title, atp.semester')
@@ -217,14 +210,14 @@ class GradesManageController extends BaseController
             ->where('atp.subject_id', $subjectId)
             ->where('atp.semester', $semester);
 
-        if ($guruCount > 1) {
+        if ($scope['is_multi_guru']) {
             $hasOwnAtp = $db->table('alur_tujuan_pembelajaran')
                 ->where('subject_id', $subjectId)
-                ->where('class_id', $classId)
+                ->whereIn('class_id', $scope['class_ids'])
                 ->where('semester', $semester)
                 ->countAllResults() > 0;
             if ($hasOwnAtp) {
-                $matBuilder->where('atp.class_id', $classId);
+                $matBuilder->whereIn('atp.class_id', $scope['class_ids']);
             } else {
                 $matBuilder->where('c_atp.level', $classLevel);
             }
