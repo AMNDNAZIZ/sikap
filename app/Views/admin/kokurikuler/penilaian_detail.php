@@ -37,7 +37,7 @@
             <h5 class="mb-0"><?= esc($title) ?></h5>
             <small class="text-muted">
                 <?= esc($document['year_name']) ?> - Semester <?= esc($document['semester']) ?> | 
-                Fase <?= esc($document['fase']) ?> - Kelas <?= esc($document['level_kelas']) ?>
+                Fase <?= esc($document['fase']) ?> - <?= !empty($document['class_name']) ? esc($document['class_name']) : ('Kelas ' . esc($document['level_kelas'])) ?>
             </small>
         </div>
         <a href="<?= base_url('admin/kokurikuler/penilaian') ?>" class="btn btn-secondary btn-sm">
@@ -70,15 +70,65 @@
 
     <!-- Selected Info -->
     <div id="selectedInfo" class="alert alert-info d-none">
-        <div class="d-flex justify-content-between align-items-center">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <strong><i class="bi bi-info-circle"></i> Penilaian untuk:</strong><br>
                 <span class="badge bg-primary badge-dimensi me-2" id="infoDimensi"></span>
                 <span class="badge bg-secondary badge-dimensi" id="infoSubDimensi"></span>
             </div>
-            <button type="button" id="btnSaveAll" class="btn btn-success">
-                <i class="bi bi-save"></i> Simpan Semua Penilaian
-            </button>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="btnSaveSelected" class="btn btn-outline-success bg-white" disabled>
+                    <i class="bi bi-check2-square"></i> Simpan Terpilih (<span id="saveSelectedCount">0</span>)
+                </button>
+                <button type="button" id="btnSaveAll" class="btn btn-success">
+                    <i class="bi bi-save"></i> Simpan Semua Penilaian
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pengisian Masal Cepat (Semua Siswa / Siswa Terpilih) -->
+    <div id="bulkFillSection" class="card border-primary shadow-sm mb-3 d-none">
+        <div class="card-header bg-primary-subtle text-primary-emphasis py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <strong><i class="bi bi-lightning-charge-fill"></i> Pengisian Masal (Semua Siswa / Siswa Terpilih)</strong>
+            <div class="d-flex gap-2">
+                <button type="button" id="btnSelectUnsaved" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-filter-square"></i> Pilih Belum Tersimpan
+                </button>
+            </div>
+        </div>
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Capaian Masal</label>
+                    <select id="bulkCapaian" class="form-select form-select-sm">
+                        <option value="Berkembang">🟡 Berkembang</option>
+                        <option value="Cakap" selected>🔵 Cakap</option>
+                        <option value="Mahir">🟢 Mahir</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">Catatan Masal (Opsional)</label>
+                    <input type="text" id="bulkCatatan" class="form-control form-control-sm" placeholder="Ketik catatan jika ingin diisi serentak...">
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" id="bulkApplyCatatan">
+                        <label class="form-check-label small text-muted" for="bulkApplyCatatan">
+                            Ikut terapkan/timpa catatan pada siswa sasaran
+                        </label>
+                    </div>
+                </div>
+                <div class="col-md-5 d-flex flex-wrap gap-2 justify-content-md-end">
+                    <button type="button" id="btnApplySelected" class="btn btn-outline-primary btn-sm" disabled>
+                        <i class="bi bi-check-square"></i> Terapkan ke Terpilih (<span id="applySelectedCount">0</span>)
+                    </button>
+                    <button type="button" id="btnApplyAll" class="btn btn-primary btn-sm">
+                        <i class="bi bi-people-fill"></i> Terapkan ke Semua Siswa
+                    </button>
+                </div>
+            </div>
+            <small class="text-muted d-block mt-2">
+                Setelah menerapkan capaian/catatan, Anda masih bisa menyesuaikan baris tertentu lalu klik <strong>Simpan Terpilih</strong> atau <strong>Simpan Semua Penilaian</strong>.
+            </small>
         </div>
     </div>
 
@@ -109,11 +159,14 @@
                     <table class="table table-penilaian table-hover mb-0">
                         <thead>
                             <tr>
+                                <th width="4%" class="text-center">
+                                    <input type="checkbox" class="form-check-input" id="checkAllStudents" title="Pilih semua siswa">
+                                </th>
                                 <th width="5%">No</th>
-                                <th width="15%">NIS</th>
+                                <th width="14%">NIS</th>
                                 <th width="25%">Nama Siswa</th>
                                 <th width="15%">Capaian</th>
-                                <th width="40%">Catatan</th>
+                                <th width="37%">Catatan</th>
                             </tr>
                         </thead>
                         <tbody id="penilaianTableBody">
@@ -155,25 +208,8 @@ $(document).ready(function() {
             type: 'GET',
             dataType: 'json',
             success: function(response) {
-                console.log('Response from getRubrik:', response);
                 if (response.success && response.rubrik) {
                     rubrikData = response.rubrik;
-                    console.log('Rubrik data loaded:', rubrikData);
-                    console.log('Total rubrik items:', rubrikData.length);
-                    
-                    // Show alert if regenerated
-                    if (response.regenerated) {
-                        console.log('⚠️ Rubrik was regenerated because sub_dimensi was missing');
-                    }
-                    
-                    // Check if rubrik has sub_dimensi
-                    let hasSubDimensi = rubrikData.some(r => r.sub_dimensi);
-                    console.log('Has sub_dimensi:', hasSubDimensi);
-                    
-                    if (!hasSubDimensi && rubrikData.length > 0) {
-                        alert('⚠️ PERINGATAN: Rubrik tidak memiliki data sub_dimensi!\n\nSilakan:\n1. Cek log server\n2. Atau hapus rubrik manual via database\n3. Kemudian buka halaman view dokumen untuk regenerate');
-                    }
-                    
                     populateDimensiFilter();
                 } else {
                     alert('Gagal memuat rubrik: ' + (response.message || 'Unknown error'));
@@ -181,14 +217,12 @@ $(document).ready(function() {
             },
             error: function(xhr) {
                 console.error('Error loading rubrik:', xhr);
-                console.error('Response text:', xhr.responseText);
                 alert('Terjadi kesalahan saat memuat rubrik. Cek console untuk detail.');
             }
         });
     }
 
     function populateDimensiFilter() {
-        // Get unique dimensi
         const dimensiSet = new Set();
         rubrikData.forEach(r => {
             if (r.dimensi_profil) {
@@ -205,6 +239,12 @@ $(document).ready(function() {
                 text: dimensi
             }));
         });
+
+        // Jika hanya ada 1 dimensi, otomatis pilih untuk mempercepat akses guru
+        if (dimensiSet.size === 1) {
+            const firstDim = Array.from(dimensiSet)[0];
+            $select.val(firstDim).trigger('change');
+        }
     }
 
     // Handle dimensi change
@@ -212,33 +252,30 @@ $(document).ready(function() {
         const selectedDimensi = $(this).val();
         const $subDimensiSelect = $('#filterSubDimensi');
         
-        console.log('Selected Dimensi:', selectedDimensi);
-        
         $subDimensiSelect.empty().prop('disabled', true);
         $('#btnLoadPenilaian').prop('disabled', true);
         
         if (selectedDimensi) {
-            // Get sub dimensi for selected dimensi
-            const subDimensiSet = new Set();
-            rubrikData.forEach(r => {
-                console.log('Checking rubrik:', r);
-                if (r.dimensi_profil === selectedDimensi && r.sub_dimensi) {
-                    console.log('Found matching sub_dimensi:', r.sub_dimensi);
-                    subDimensiSet.add(r.sub_dimensi);
-                }
-            });
-            
-            console.log('Sub Dimensi Set:', Array.from(subDimensiSet));
-            
+            const matchingRubriks = rubrikData.filter(r => r.dimensi_profil === selectedDimensi);
             $subDimensiSelect.append('<option value="">-- Pilih Sub Dimensi --</option>');
-            subDimensiSet.forEach(subDimensi => {
+
+            matchingRubriks.forEach(r => {
+                const label = (r.sub_dimensi && r.sub_dimensi.trim() !== '')
+                    ? r.sub_dimensi
+                    : (r.aspek_dinilai || ('Aspek #' + r.id));
                 $subDimensiSelect.append($('<option>', {
-                    value: subDimensi,
-                    text: subDimensi
+                    value: String(r.id),
+                    text: label
                 }));
             });
             
             $subDimensiSelect.prop('disabled', false);
+
+            // Jika hanya ada 1 sub dimensi/aspek di dimensi ini, pilih otomatis dan langsung muat siswa
+            if (matchingRubriks.length === 1) {
+                $subDimensiSelect.val(String(matchingRubriks[0].id)).trigger('change');
+                $('#btnLoadPenilaian').trigger('click');
+            }
         } else {
             $subDimensiSelect.append('<option value="">-- Pilih Dimensi terlebih dahulu --</option>');
         }
@@ -246,56 +283,33 @@ $(document).ready(function() {
 
     // Handle sub dimensi change
     $('#filterSubDimensi').on('change', function() {
-        const selectedSubDimensi = $(this).val();
-        $('#btnLoadPenilaian').prop('disabled', !selectedSubDimensi);
+        const selectedRubrikId = $(this).val();
+        $('#btnLoadPenilaian').prop('disabled', !selectedRubrikId);
     });
 
     // Handle load penilaian
     $('#btnLoadPenilaian').on('click', function() {
         const selectedDimensi = $('#filterDimensi').val();
-        const selectedSubDimensi = $('#filterSubDimensi').val();
+        const selectedRubrikId = $('#filterSubDimensi').val();
+        const selectedSubLabel = $('#filterSubDimensi option:selected').text();
         
-        console.log('=== LOAD PENILAIAN ===');
-        console.log('Selected Dimensi:', selectedDimensi);
-        console.log('Selected Sub Dimensi:', selectedSubDimensi);
-        
-        if (!selectedDimensi || !selectedSubDimensi) {
+        if (!selectedDimensi || !selectedRubrikId) {
             alert('Pilih dimensi dan sub dimensi terlebih dahulu');
             return;
         }
         
-        // Find rubrik_id
-        console.log('Searching in rubrikData:', rubrikData);
-        const rubrik = rubrikData.find(r => {
-            console.log('Checking rubrik:', r);
-            console.log('  dimensi_profil:', r.dimensi_profil, '=== selectedDimensi:', selectedDimensi, '?', r.dimensi_profil === selectedDimensi);
-            console.log('  sub_dimensi:', r.sub_dimensi, '=== selectedSubDimensi:', selectedSubDimensi, '?', r.sub_dimensi === selectedSubDimensi);
-            return r.dimensi_profil === selectedDimensi && r.sub_dimensi === selectedSubDimensi;
-        });
-        
-        console.log('Found rubrik:', rubrik);
-        
+        const rubrik = rubrikData.find(r => String(r.id) === String(selectedRubrikId));
         if (!rubrik) {
-            alert('Rubrik tidak ditemukan!\n\nDimensi: ' + selectedDimensi + '\nSub Dimensi: ' + selectedSubDimensi);
+            alert('Rubrik tidak ditemukan!');
             return;
         }
         
         currentRubrikId = rubrik.id;
-        console.log('Current rubrik ID:', currentRubrikId);
-        
-        // Update info
         $('#infoDimensi').text(selectedDimensi);
-        $('#infoSubDimensi').text(selectedSubDimensi);
+        $('#infoSubDimensi').text(selectedSubLabel);
         $('#selectedInfo').removeClass('d-none');
         
-        // Load students and penilaian
-        console.log('About to call loadPenilaianData()...');
-        try {
-            loadPenilaianData();
-            console.log('loadPenilaianData() called successfully');
-        } catch (error) {
-            console.error('Error calling loadPenilaianData():', error);
-        }
+        loadPenilaianData();
     });
 
     function loadPenilaianData() {
@@ -352,6 +366,7 @@ $(document).ready(function() {
                     renderPenilaianTable();
                     
                     $('#emptyState').addClass('d-none');
+                    $('#bulkFillSection').removeClass('d-none');
                     $('#penilaianSection').removeClass('d-none');
                     $('#progressSection').removeClass('d-none');
                 } else {
@@ -378,9 +393,12 @@ $(document).ready(function() {
     function renderPenilaianTable() {
         const $tbody = $('#penilaianTableBody');
         $tbody.empty();
+        $('#checkAllStudents').prop('checked', false);
         
         if (studentsData.length === 0) {
-            $tbody.append('<tr><td colspan="5" class="text-center py-4 text-muted">Tidak ada siswa ditemukan</td></tr>');
+            $tbody.append('<tr><td colspan="6" class="text-center py-4 text-muted">Tidak ada siswa ditemukan</td></tr>');
+            updateSelectionState();
+            updateProgress();
             return;
         }
         
@@ -397,6 +415,9 @@ $(document).ready(function() {
             
             const row = `
                 <tr data-student-id="${student.id}" data-saved="${isSaved}">
+                    <td class="text-center">
+                        <input type="checkbox" class="form-check-input student-checkbox" data-student-id="${student.id}">
+                    </td>
                     <td>${index + 1}</td>
                     <td>${escapeHtml(student.nis)}</td>
                     <td>${escapeHtml(student.name)} ${savedBadge}</td>
@@ -418,9 +439,61 @@ $(document).ready(function() {
             $tbody.append(row);
         });
         
-        // Update progress after render
+        updateSelectionState();
         updateProgress();
     }
+
+    function updateSelectionState() {
+        const total = $('.student-checkbox').length;
+        const checked = $('.student-checkbox:checked').length;
+        $('#applySelectedCount, #saveSelectedCount').text(checked);
+        $('#btnApplySelected, #btnSaveSelected').prop('disabled', checked === 0);
+        $('#checkAllStudents').prop('checked', total > 0 && checked === total);
+    }
+
+    $('#checkAllStudents').on('change', function() {
+        const isChecked = $(this).is(':checked');
+        $('.student-checkbox').prop('checked', isChecked);
+        updateSelectionState();
+    });
+
+    $(document).on('change', '.student-checkbox', function() {
+        updateSelectionState();
+    });
+
+    $('#btnSelectUnsaved').on('click', function() {
+        $('.student-checkbox').prop('checked', false);
+        $('tr[data-saved="false"] .student-checkbox').prop('checked', true);
+        updateSelectionState();
+    });
+
+    function applyBulkToRows($rows) {
+        if ($rows.length === 0) {
+            alert('Pilih minimal 1 siswa terlebih dahulu.');
+            return;
+        }
+        const capaian = $('#bulkCapaian').val();
+        const catatan = $('#bulkCatatan').val();
+        const applyCatatan = $('#bulkApplyCatatan').is(':checked');
+
+        $rows.each(function() {
+            $(this).find('.select-capaian').val(capaian);
+            if (applyCatatan) {
+                $(this).find('.input-catatan').val(catatan);
+            }
+        });
+    }
+
+    $('#btnApplySelected').on('click', function() {
+        const $selectedRows = $('.student-checkbox:checked').closest('tr');
+        applyBulkToRows($selectedRows);
+    });
+
+    $('#btnApplyAll').on('click', function() {
+        const $allRows = $('#penilaianTableBody tr[data-student-id]');
+        if ($allRows.length === 0) return;
+        applyBulkToRows($allRows);
+    });
 
     function updateProgress() {
         // Count only students that have been SAVED (data-saved="true"), not just filled in UI
@@ -447,26 +520,29 @@ $(document).ready(function() {
         $('#progressBar').removeClass('bg-secondary bg-warning bg-success').addClass(progressClass);
     }
 
-    // Save all penilaian
-    $('#btnSaveAll').on('click', function() {
-        const $btn = $(this);
-        
-        // Collect all penilaian data
+    function savePenilaianRows($rows, $btn, originalHtml) {
+        if ($rows.length === 0) {
+            alert('Tidak ada data siswa untuk disimpan.');
+            return;
+        }
+
         const penilaianList = [];
-        studentsData.forEach(student => {
-            const capaian = $(`.select-capaian[data-student-id="${student.id}"]`).val();
-            const catatan = $(`.input-catatan[data-student-id="${student.id}"]`).val();
-            
+        $rows.each(function() {
+            const studentId = $(this).data('student-id');
+            const capaian = $(this).find('.select-capaian').val();
+            const catatan = $(this).find('.input-catatan').val();
+
             penilaianList.push({
-                student_id: student.id,
+                student_id: studentId,
                 rubrik_id: currentRubrikId,
                 capaian: capaian,
                 catatan: catatan
             });
         });
-        
-        $btn.prop('disabled', true).html('<i class="bi bi-hourglass-split"></i> Menyimpan...');
-        
+
+        $('#btnSaveAll, #btnSaveSelected').prop('disabled', true);
+        $btn.html('<i class="bi bi-hourglass-split"></i> Menyimpan...');
+
         $.ajax({
             url: '<?= base_url('admin/kokurikuler/penilaian/save-batch') ?>',
             type: 'POST',
@@ -479,41 +555,42 @@ $(document).ready(function() {
             dataType: 'json',
             success: function(response) {
                 if (response.success) {
-                    // Update penilaianData in memory and refresh UI directly (no reload needed)
                     penilaianList.forEach(item => {
-                        penilaianData[String(item.student_id)] = {
-                            capaian: item.capaian,
-                            catatan: item.catatan
-                        };
-                        penilaianData[parseInt(item.student_id)] = {
-                            capaian: item.capaian,
-                            catatan: item.catatan
-                        };
+                        const obj = { capaian: item.capaian, catatan: item.catatan };
+                        penilaianData[String(item.student_id)] = obj;
+                        penilaianData[parseInt(item.student_id)] = obj;
+                        const $row = $(`tr[data-student-id="${item.student_id}"]`);
+                        $row.attr('data-saved', 'true');
+                        $row.find('.badge').removeClass('bg-warning text-dark').addClass('bg-success').text('✓ Tersimpan');
                     });
-                    
-                    // Mark all rows as saved
-                    $('tr[data-student-id]').attr('data-saved', 'true');
-                    
-                    // Update badges to "Tersimpan"
-                    $('tr[data-student-id]').each(function() {
-                        $(this).find('.badge').removeClass('bg-warning text-dark').addClass('bg-success').text('✓ Tersimpan');
-                    });
-                    
-                    // Update progress
+
                     updateProgress();
-                    
-                    alert('✓ Penilaian berhasil disimpan untuk semua siswa!');
+                    alert('✓ ' + (response.message || 'Penilaian berhasil disimpan!'));
                 } else {
                     alert('Error: ' + response.message);
                 }
-                $btn.prop('disabled', false).html('<i class="bi bi-save"></i> Simpan Semua Penilaian');
             },
             error: function(xhr) {
                 console.error('Error saving penilaian:', xhr);
                 alert('Terjadi kesalahan saat menyimpan penilaian');
-                $btn.prop('disabled', false).html('<i class="bi bi-save"></i> Simpan Semua Penilaian');
+            },
+            complete: function() {
+                $('#btnSaveAll').prop('disabled', false).html('<i class="bi bi-save"></i> Simpan Semua Penilaian');
+                $btn.html(originalHtml);
+                updateSelectionState();
             }
         });
+    }
+
+    $('#btnSaveSelected').on('click', function() {
+        const $selectedRows = $('.student-checkbox:checked').closest('tr[data-student-id]');
+        savePenilaianRows($selectedRows, $(this), '<i class="bi bi-check2-square"></i> Simpan Terpilih (<span id="saveSelectedCount">' + $selectedRows.length + '</span>)');
+    });
+
+    // Save all penilaian
+    $('#btnSaveAll').on('click', function() {
+        const $allRows = $('#penilaianTableBody tr[data-student-id]');
+        savePenilaianRows($allRows, $(this), '<i class="bi bi-save"></i> Simpan Semua Penilaian');
     });
 
     function escapeHtml(text) {

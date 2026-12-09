@@ -3247,27 +3247,51 @@ class Kokurikuler extends BaseController
             return redirect()->back();
         }
 
-        $user = session()->get('user');
-        $userId = $user['id'] ?? 0;
+        $user = session()->get('user') ?? [];
+        $userId = (int)($user['id'] ?? 0);
 
-        $documentId = $this->request->getPost('document_id');
-        $rubrikId = $this->request->getPost('rubrik_id');
+        $documentId = (int)$this->request->getPost('document_id');
+        $rubrikId = (string)$this->request->getPost('rubrik_id');
         $penilaianListJson = $this->request->getPost('penilaian_list');
 
-        if (!$documentId || !$rubrikId || !$penilaianListJson) {
+        if ($documentId <= 0 || $rubrikId === '' || !$penilaianListJson) {
             return $this->response->setJSON([
                 'success' => false,
                 'message' => 'Data tidak lengkap'
             ]);
         }
 
+        $document = $this->documentModel->find($documentId);
+        if (!$document) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Dokumen tidak ditemukan.'
+            ]);
+        }
+
+        if (!$this->canManageDocument($document, $user)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Anda tidak memiliki akses untuk menyimpan penilaian dokumen ini.'
+            ]);
+        }
+
         try {
             $penilaianList = json_decode($penilaianListJson, true);
+            if (!is_array($penilaianList) || empty($penilaianList)) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Pilih atau isi minimal satu siswa untuk disimpan.'
+                ]);
+            }
             
             foreach ($penilaianList as $item) {
-                $studentId = $item['student_id'];
-                $capaian = $item['capaian'];
-                $catatan = $item['catatan'] ?? '';
+                $studentId = (int)($item['student_id'] ?? 0);
+                if ($studentId <= 0) {
+                    continue;
+                }
+                $capaian = (string)($item['capaian'] ?? 'Cakap');
+                $catatan = (string)($item['catatan'] ?? '');
 
                 // Check if penilaian exists
                 $existing = $this->penilaianModel
@@ -3277,7 +3301,10 @@ class Kokurikuler extends BaseController
 
                 if ($existing) {
                     // Update existing
-                    $existingDetail = json_decode($existing['penilaian_detail'], true);
+                    $existingDetail = json_decode($existing['penilaian_detail'] ?? '{}', true);
+                    if (!is_array($existingDetail)) {
+                        $existingDetail = [];
+                    }
                     $existingDetail[$rubrikId] = $capaian;
 
                     $this->penilaianModel->update($existing['id'], [
@@ -3303,7 +3330,7 @@ class Kokurikuler extends BaseController
 
             return $this->response->setJSON([
                 'success' => true,
-                'message' => 'Penilaian berhasil disimpan untuk semua siswa'
+                'message' => 'Penilaian berhasil disimpan untuk ' . count($penilaianList) . ' siswa.'
             ]);
         } catch (\Exception $e) {
             log_message('error', 'Save batch penilaian error: ' . $e->getMessage());
