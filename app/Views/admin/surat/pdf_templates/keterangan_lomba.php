@@ -69,7 +69,7 @@ $tgl       = date('d', strtotime($letter['issued_at'])) . ' ' . $bulan[(int)date
         <div class="signature-space"></div>
         <span class="ttd-line"></span>
         <strong><?= esc((!empty($letter['principal_name_snapshot']) && $letter['principal_name_snapshot'] !== '-') ? $letter['principal_name_snapshot'] : ($school['headmaster'] ?? '-')) ?></strong><br>
-        NIP. <?= esc((!empty($letter['principal_nip_snapshot']) && $letter['principal_nip_snapshot'] !== '-') ? $letter['principal_nip_snapshot'] : ($school['principal_nip'] ?? '-')) ?>
+        NIP <?= esc((!empty($letter['principal_nip_snapshot']) && $letter['principal_nip_snapshot'] !== '-') ? $letter['principal_nip_snapshot'] : ($school['principal_nip'] ?? '-')) ?>
     </div>
     <div class="ttd-clearfix"></div>
 

@@ -18,6 +18,10 @@ class Home extends BaseController
 {
     public function index()
     {
+        if ($redirect = redirect_if_landing_page_disabled()) {
+            return $redirect;
+        }
+
         helper('text');
         $sliderModel       = new LandingSliderModel();
         $schoolModel       = new SchoolModel();
@@ -142,15 +146,23 @@ class Home extends BaseController
         return view('index', $data);
     }
 
-    public function profil(): string
+    public function profil(): string|\CodeIgniter\HTTP\RedirectResponse
     {
+        if ($redirect = redirect_if_landing_page_disabled()) {
+            return $redirect;
+        }
+
         $schoolModel = new SchoolModel();
         $data['school'] = $schoolModel->first() ?: [];
         return view('pages/profil', $data);
     }
 
-    public function about(): string
+    public function about(): string|\CodeIgniter\HTTP\RedirectResponse
     {
+        if ($redirect = redirect_if_landing_page_disabled()) {
+            return $redirect;
+        }
+
         $schoolModel = new SchoolModel();
         $changelogModel = new ChangelogModel();
 

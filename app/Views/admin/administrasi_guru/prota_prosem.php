@@ -187,13 +187,13 @@
                             <p class="mb-0">Mengetahui,</p>
                             <p class="mb-4 pb-2">Kepala Sekolah</p>
                             <p class="mb-0 fw-bold text-decoration-underline"><?= esc($school['headmaster'] ?? '-') ?></p>
-                            <p class="small">NIP. <?= esc($school['principal_nip'] ?? '-') ?></p>
+                            <p class="small">NIP <?= esc($school['principal_nip'] ?? '-') ?></p>
                         </div>
                         <div class="col-sm-6 col-12 text-center">
                             <p class="mb-0"><?= esc($school['city_regency'] ?? 'Indramayu') ?>, <?= date('d F Y') ?></p>
                             <p class="mb-4 pb-2">Guru Mata Pelajaran</p>
                             <p class="mb-0 fw-bold text-decoration-underline"><?= esc($teacher['name'] ?? '-') ?></p>
-                            <p class="small">NIP. <?= esc($teacher['nip'] ?? '-') ?></p>
+                            <p class="small">NIP <?= esc($teacher['nip'] ?? '-') ?></p>
                         </div>
                     </div>
                 </div>

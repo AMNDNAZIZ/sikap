@@ -3075,7 +3075,7 @@ $('#btn-preview-surat').on('click', function() {
               Kepala ${escHtml(SCHOOL_NAME)}<br>
               <div style="margin-top: 52px; border-top: 1px solid #000; width: 100%;"></div>
               <strong>${escHtml(PRINCIPAL_NAME)}</strong><br>
-              NIP. ${escHtml(PRINCIPAL_NIP)}
+              NIP ${escHtml(PRINCIPAL_NIP)}
           </div>
           <div style="clear: both;"></div>
       </div>`;
@@ -3090,7 +3090,7 @@ $('#btn-preview-surat').on('click', function() {
               Kepala ${escHtml(SCHOOL_NAME)}<br>
               <div style="margin-top: 52px; border-top: 1px solid #000; width: 100%;"></div>
               <strong>${escHtml(PRINCIPAL_NAME)}</strong><br>
-              NIP. ${escHtml(PRINCIPAL_NIP)}
+              NIP ${escHtml(PRINCIPAL_NIP)}
           </div>
           <div style="clear: both;"></div>
       </div>`;

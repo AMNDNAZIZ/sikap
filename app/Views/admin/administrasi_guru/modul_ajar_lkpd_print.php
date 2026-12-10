@@ -437,7 +437,7 @@
                     </div>
                     <strong><?= esc($teacher['name'] ?? 'Guru Pengampu') ?></strong><br>
                     <?php if (!empty($teacher['nip'])): ?>
-                        <span>NIP. <?= esc($teacher['nip']) ?></span>
+                        <span>NIP <?= esc($teacher['nip']) ?></span>
                     <?php endif; ?>
                 </div>
             </div>

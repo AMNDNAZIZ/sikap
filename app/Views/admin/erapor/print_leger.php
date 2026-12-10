@@ -280,14 +280,14 @@
             <p class="fw-bold mb-0">Kepala Sekolah</p>
             <div class="signature-space"></div>
             <p class="fw-bold text-decoration-underline mb-0"><?= esc($principal['name']) ?></p>
-            <small class="d-block text-muted">NIP. <?= esc($principal['nip']) ?></small>
+            <small class="d-block text-muted">NIP <?= esc($principal['nip']) ?></small>
           </td>
           <td style="width: 50%; vertical-align: top; border: none;">
             <p class="mb-1"><?= esc($kota) ?>, <?= $tglCetak ?></p>
             <p class="fw-bold mb-0">Wali Kelas <?= esc($class['name']) ?></p>
             <div class="signature-space"></div>
             <p class="fw-bold text-decoration-underline mb-0"><?= esc($waliKelas['name']) ?></p>
-            <small class="d-block text-muted">NIP. <?= esc($waliKelas['nip']) ?></small>
+            <small class="d-block text-muted">NIP <?= esc($waliKelas['nip']) ?></small>
           </td>
         </tr>
       </table>

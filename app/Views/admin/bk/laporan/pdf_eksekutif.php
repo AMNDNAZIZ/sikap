@@ -251,14 +251,14 @@ $totalLayananOlah = $totalLayanan ?? 0;
     <div style="font-size:8pt;">Mengetahui,</div>
     <div style="font-size:8pt; margin-top:3pt;">Kepala Sekolah,</div>
     <div class="ttd-name"><?= esc($school['headmaster'] ?? '___________________') ?></div>
-    <div class="ttd-nip">NIP. <?= esc($school['principal_nip'] ?? '___________________') ?></div>
+    <div class="ttd-nip">NIP <?= esc($school['principal_nip'] ?? '___________________') ?></div>
   </div>
   <div class="ttd-cell"></div>
   <div class="ttd-cell">
     <div style="font-size:8pt;"><?= esc($school['city_regency'] ?? 'Kota') ?>, <?= date('d F Y') ?></div>
     <div style="font-size:8pt; margin-top:3pt;">Guru BK / Koordinator BK,</div>
     <div class="ttd-name">______________________</div>
-    <div class="ttd-nip">NIP. ___________________</div>
+    <div class="ttd-nip">NIP ___________________</div>
   </div>
 </div>
 

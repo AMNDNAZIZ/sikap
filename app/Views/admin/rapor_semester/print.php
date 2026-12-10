@@ -767,7 +767,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                   <?php endif; ?>
                 </div>
                 <div class="ttd-name"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>
-                <div class="ttd-nip">NIP. <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?></div>
+                <div class="ttd-nip">NIP <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?></div>
               </div>
               <div class="ttd-col-3">
                 <?= esc($titimangsaCity) ?>, <?= esc($indoTitimangsaDate) ?><br>
@@ -778,7 +778,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                   <?php endif; ?>
                 </div>
                 <div class="ttd-name"><?= esc($class['wali_name'] ?? 'Wali Kelas') ?></div>
-                <div class="ttd-nip">NIP. <?= esc(!empty($class['wali_nip']) ? $class['wali_nip'] : '-') ?></div>
+                <div class="ttd-nip">NIP <?= esc(!empty($class['wali_nip']) ? $class['wali_nip'] : '-') ?></div>
               </div>
             </div>
           <?php else: ?>
@@ -799,7 +799,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                     <?php endif; ?>
                   </div>
                   <div class="ttd-name"><?= esc($class['wali_name'] ?? 'Wali Kelas') ?></div>
-                  <div class="ttd-nip">NIP. <?= esc(!empty($class['wali_nip']) ? $class['wali_nip'] : '-') ?></div>
+                  <div class="ttd-nip">NIP <?= esc(!empty($class['wali_nip']) ? $class['wali_nip'] : '-') ?></div>
                 </div>
               </div>
             </div>
@@ -812,7 +812,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
                 <?php endif; ?>
               </div>
               <div class="ttd-name"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>
-              <div class="ttd-nip">NIP. <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?></div>
+              <div class="ttd-nip">NIP <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?></div>
             </div>
           <?php endif; ?>
         </div>

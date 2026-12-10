@@ -113,8 +113,8 @@
             <td class="ttd-box"></td>
         </tr>
         <tr>
-            <td><strong><?= esc($school['principal_name'] ?? '____________________') ?></strong><br>NIP. <?= esc($school['principal_nip'] ?? '____________________') ?></td>
-            <td><strong>____________________</strong><br>NIP. ____________________</td>
+            <td><strong><?= esc($school['principal_name'] ?? '____________________') ?></strong><br>NIP <?= esc($school['principal_nip'] ?? '____________________') ?></td>
+            <td><strong>____________________</strong><br>NIP ____________________</td>
         </tr>
     </table>
 

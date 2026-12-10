@@ -112,7 +112,11 @@ class School extends BaseController
         $db = \Config\Database::connect();
         $dinasLevel = $this->request->getPost('dinas_level');
         $dinasLevel = in_array($dinasLevel, ['kota', 'provinsi'], true) ? $dinasLevel : 'provinsi';
+        $showLandingPost = $this->request->getPost('show_landing_page');
+        $showLandingPage = ($showLandingPost === '0' || $showLandingPost === 0) ? 0 : 1;
+
         $mutationSchoolFields = [
+            'show_landing_page' => $showLandingPage,
             'postal_code'       => trim((string) $this->request->getPost('postal_code')) ?: null,
             'dinas_level'       => $dinasLevel,
             'sudin_region'      => trim((string) $this->request->getPost('sudin_region')) ?: null,
@@ -159,8 +163,9 @@ class School extends BaseController
             $model->insert($data);
         }
 
-        // Clear cached school status agar perubahan status langsung berlaku
+        // Clear cached school status & landing page mode agar perubahan langsung berlaku
         cache()->delete('school_status');
+        cache()->delete('school_show_landing_page');
 
         return redirect()->to('/admin/school')->with('success', 'Identitas sekolah berhasil disimpan');
     }

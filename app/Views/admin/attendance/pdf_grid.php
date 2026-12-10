@@ -275,7 +275,7 @@
           <?php endif; ?>
         </div>
         <strong><u><?= esc(!empty($school['headmaster']) ? $school['headmaster'] : '......................................................') ?></u></strong><br>
-        NIP. <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?>
+        NIP <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '-') ?>
       </td>
       <td style="width: 50%;">
         <?= esc($titimangsaCity) ?>, <?= esc($titimangsaDate) ?><br>
@@ -286,7 +286,7 @@
           <?php endif; ?>
         </div>
         <strong><u><?= esc(!empty($signerTeacher['name']) ? $signerTeacher['name'] : (!empty($waliKelas['name']) ? $waliKelas['name'] : '......................................................')) ?></u></strong><br>
-        NIP. <?= esc(!empty($signerTeacher['nip']) ? $signerTeacher['nip'] : (!empty($waliKelas['nip']) ? $waliKelas['nip'] : '-')) ?>
+        NIP <?= esc(!empty($signerTeacher['nip']) ? $signerTeacher['nip'] : (!empty($waliKelas['nip']) ? $waliKelas['nip'] : '-')) ?>
       </td>
     </tr>
   </table>

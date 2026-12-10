@@ -277,7 +277,7 @@
                      alt="Tanda Tangan Kepala Sekolah">
             </div>
             <strong><?= esc($school['headmaster'] ?? '-') ?></strong><br>
-            NIP. <?= esc($school['principal_nip'] ?? '-') ?>
+            NIP <?= esc($school['principal_nip'] ?? '-') ?>
         </div>
         <div class="signature-block">
             <span><?= esc($school['city_regency'] ?? 'Indramayu') ?></span>, 
@@ -290,7 +290,7 @@
                      alt="Tanda Tangan Guru">
             </div>
             <strong><?= esc($teacher['name'] ?? '-') ?></strong><br>
-            NIP. <?= esc($teacher['nip'] ?? '-') ?>
+            NIP <?= esc($teacher['nip'] ?? '-') ?>
         </div>
     </div>
 

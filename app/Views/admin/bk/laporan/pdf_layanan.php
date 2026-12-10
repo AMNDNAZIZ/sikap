@@ -257,7 +257,7 @@ $total   = count($rows);
     <div style="font-size:8pt;"><?= esc($school['city_regency'] ?? 'Kota') ?>, <?= date('d F Y') ?></div>
     <div style="font-size:8pt; margin-top:3pt;">Guru BK / Koordinator BK,</div>
     <div class="ttd-name">______________________</div>
-    <div class="ttd-nip">NIP. ___________________</div>
+    <div class="ttd-nip">NIP ___________________</div>
   </div>
 </div>
 

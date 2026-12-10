@@ -541,7 +541,8 @@ $pctT = $totTeach > 0 ? round(($kpi['complete_teachers'] / $totTeach) * 100) : 0
                         <th>Mata Pelajaran</th>
                         <th width="190">Formatif (ATP)</th>
                         <th width="170">Sumatif</th>
-                        <th width="180">Nilai Rapor</th>
+                        <th width="145">Nilai eRapor</th>
+                        <th width="155">Deskripsi eRapor</th>
                         <th width="100" class="text-center">Status</th>
                         <th width="80" class="text-center">Aksi</th>
                     </tr>
@@ -549,7 +550,7 @@ $pctT = $totTeach > 0 ? round(($kpi['complete_teachers'] / $totTeach) * 100) : 0
                 <tbody>
                     <?php if (empty($assignments)): ?>
                         <tr>
-                            <td colspan="9" class="text-center text-muted py-5">
+                            <td colspan="10" class="text-center text-muted py-5">
                                 <i class="bi bi-journal-x display-6 d-block mb-2 text-gray-400"></i>
                                 Tidak ada data plotting pengajaran yang sesuai dengan kriteria filter saat ini.
                             </td>
@@ -603,21 +604,27 @@ $pctT = $totTeach > 0 ? round(($kpi['complete_teachers'] / $totTeach) * 100) : 0
                                 <?php endif; ?>
                             </td>
 
-                            <!-- Rapor -->
+                            <!-- Nilai eRapor & Deskripsi eRapor -->
+                            <?php
+                            $badgeMap = [
+                                'complete' => ['class' => 'badge-status-complete', 'icon' => 'bi-check-circle-fill'],
+                                'partial'  => ['class' => 'badge-status-partial',  'icon' => 'bi-hourglass-split'],
+                                'empty'    => ['class' => 'badge-status-empty',    'icon' => 'bi-x-circle'],
+                            ];
+                            $rScoreSt = $row['rapor_score_status'] ?? $row['rapor_status'] ?? 'empty';
+                            $rScoreMeta = $badgeMap[$rScoreSt] ?? $badgeMap['empty'];
+                            $rDescSt = $row['rapor_desc_status'] ?? 'empty';
+                            $rDescMeta = $badgeMap[$rDescSt] ?? $badgeMap['empty'];
+                            ?>
                             <td>
-                                <?php if ($row['rapor_status'] === 'complete'): ?>
-                                    <span class="badge badge-status-complete d-inline-block text-start py-1 px-2">
-                                        <i class="bi bi-check-circle-fill me-1"></i> <?= esc($row['rapor_info']) ?>
-                                    </span>
-                                <?php elseif ($row['rapor_status'] === 'partial'): ?>
-                                    <span class="badge badge-status-partial d-inline-block text-start py-1 px-2">
-                                        <i class="bi bi-hourglass-split me-1"></i> <?= esc($row['rapor_info']) ?>
-                                    </span>
-                                <?php else: ?>
-                                    <span class="badge badge-status-empty d-inline-block text-start py-1 px-2">
-                                        <i class="bi bi-x-circle me-1"></i> <?= esc($row['rapor_info']) ?>
-                                    </span>
-                                <?php endif; ?>
+                                <span class="badge <?= $rScoreMeta['class'] ?> d-inline-block text-start py-1 px-2">
+                                    <i class="bi <?= $rScoreMeta['icon'] ?> me-1"></i> <?= esc($row['rapor_score_info'] ?? $row['rapor_info']) ?>
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge <?= $rDescMeta['class'] ?> d-inline-block text-start py-1 px-2">
+                                    <i class="bi <?= $rDescMeta['icon'] ?> me-1"></i> <?= esc($row['rapor_desc_info'] ?? 'Kosong') ?>
+                                </span>
                             </td>
 
                             <!-- Overall Status -->

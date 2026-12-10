@@ -137,7 +137,7 @@ function fmt($val) {
                     <?php endif; ?>
                 </div>
                 <div class="signature-name"><?= esc($kepsekNama) ?></div>
-                <div class="signature-nip">NIP. <?= esc($kepsekNip) ?></div>
+                <div class="signature-nip">NIP <?= esc($kepsekNip) ?></div>
             </td>
             <td>
                 <?= esc($kota) ?>, <?= esc($titimangsaDate ?? date('d F Y')) ?><br>
@@ -148,7 +148,7 @@ function fmt($val) {
                     <?php endif; ?>
                 </div>
                 <div class="signature-name"><?= esc($waliNama) ?></div>
-                <div class="signature-nip">NIP. <?= esc($waliNip) ?></div>
+                <div class="signature-nip">NIP <?= esc($waliNip) ?></div>
             </td>
         </tr>
     </table>

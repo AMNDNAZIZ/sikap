@@ -986,7 +986,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
                 <?php endif; ?>
               </div>
               <div class="student-ttd-name"><?= esc($school['headmaster'] ?? '-') ?></div>
-              <div class="student-ttd-nip">NIP. <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '0') ?></div>
+              <div class="student-ttd-nip">NIP <?= esc(!empty($school['principal_nip']) ? $school['principal_nip'] : '0') ?></div>
             </div>
           </td>
         </tr>
@@ -1040,7 +1040,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
                 <div class="ttd-label">Kepala Sekolah,</div>
                 <div class="ttd-space-kepsek"></div>
                 <div class="ttd-line-solid"></div>
-                <div class="ttd-nip">NIP.</div>
+                <div class="ttd-nip">NIP</div>
                 <div class="ttd-label ttd-label-ortu">Orang Tua/Wali,</div>
                 <div class="ttd-space-ortu"></div>
                 <div class="ttd-line-solid"></div>
@@ -1093,7 +1093,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
                 <div class="ttd-label">Kepala Sekolah,</div>
                 <div class="ttd-space-kepsek-masuk"></div>
                 <div class="ttd-line-dotted"></div>
-                <div class="ttd-nip">NIP.</div>
+                <div class="ttd-nip">NIP</div>
               </td>
             </tr>
             <!-- 2. Nomor Induk -->

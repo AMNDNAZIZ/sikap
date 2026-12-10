@@ -308,6 +308,7 @@ class GradesManageController extends BaseController
                 'rapor' => null,
                 'final' => null,
                 'erapor' => null,
+                'erapor_desc' => '',
             ];
         }
 
@@ -371,22 +372,36 @@ class GradesManageController extends BaseController
             }
         }
 
-        // Ambil nilai erapor dari tabel grades
+        // Ambil nilai & deskripsi erapor dari tabel grades
         $semesterLabel = $semester == 1 ? 'ganjil' : 'genap';
         $eraporRows    = [];
         if (!empty($studentIds)) {
             $eraporRows = $db->table('grades')
-                ->select('student_id, erapor_score')
+                ->select('student_id, erapor_score, report_score, competency_desc')
                 ->whereIn('student_id', $studentIds)
                 ->where('subject_id', $subjectId)
                 ->where('year_id', $academicYearId)
                 ->where('semester', $semesterLabel)
-                ->where('erapor_score IS NOT NULL', null, false)
                 ->get()->getResultArray();
         }
+        $eraporScoreCount = 0;
+        $eraporDescCount  = 0;
         foreach ($eraporRows as $er) {
-            if (isset($scores[$er['student_id']])) {
-                $scores[$er['student_id']][$semester]['erapor'] = $er['erapor_score'];
+            $sidKey = $er['student_id'];
+            if (!isset($scores[$sidKey])) {
+                continue;
+            }
+            $scoreVal = ($er['erapor_score'] !== null && $er['erapor_score'] !== '')
+                ? $er['erapor_score']
+                : (($er['report_score'] !== null && $er['report_score'] !== '') ? $er['report_score'] : null);
+            if ($scoreVal !== null) {
+                $scores[$sidKey][$semester]['erapor'] = $scoreVal;
+                $eraporScoreCount++;
+            }
+            $descVal = trim((string) ($er['competency_desc'] ?? ''));
+            if ($descVal !== '') {
+                $scores[$sidKey][$semester]['erapor_desc'] = $descVal;
+                $eraporDescCount++;
             }
         }
 
@@ -440,6 +455,8 @@ class GradesManageController extends BaseController
             'scores' => $scores,
             'semester' => $semester,
             'hasFinal' => $hasFinal,
+            'eraporScoreCount' => $eraporScoreCount,
+            'eraporDescCount' => $eraporDescCount,
         ];
     }
 

@@ -151,14 +151,14 @@
             <p>Kepala Sekolah</p>
             <br><br><br>
             <p class="fw-bold text-decoration-underline"><?= esc($school['headmaster'] ?? '-') ?></p>
-            <p class="small">NIP. <?= esc($school['principal_nip'] ?? '-') ?></p>
+            <p class="small">NIP <?= esc($school['principal_nip'] ?? '-') ?></p>
         </div>
         <div class="signature-box">
             <p><?= esc($school['city_regency'] ?? 'Indramayu') ?>, <?= date('d F Y') ?></p>
             <p>Guru Mata Pelajaran</p>
             <br><br><br>
             <p class="fw-bold text-decoration-underline"><?= esc($teacher['name'] ?? '-') ?></p>
-            <p class="small">NIP. <?= esc($teacher['nip'] ?? '-') ?></p>
+            <p class="small">NIP <?= esc($teacher['nip'] ?? '-') ?></p>
         </div>
     </div>
 

@@ -412,7 +412,7 @@
             <div>Kepala Sekolah</div>
             <div class="sign-line"><strong><?= esc($school['headmaster'] ?? '..................................') ?></strong></div>
             <?php if (!empty($school['principal_nip'])): ?>
-                <div class="sign-desc">NIP. <?= esc($school['principal_nip']) ?></div>
+                <div class="sign-desc">NIP <?= esc($school['principal_nip']) ?></div>
             <?php endif; ?>
         </div>
 

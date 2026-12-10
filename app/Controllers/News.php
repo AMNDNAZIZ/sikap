@@ -10,6 +10,10 @@ class News extends BaseController
 {
     public function index()
     {
+        if ($redirect = redirect_if_landing_page_disabled()) {
+            return $redirect;
+        }
+
         helper('text');
         $articleModel = new ArticleModel();
         $schoolModel = new SchoolModel();
@@ -25,6 +29,10 @@ class News extends BaseController
 
     public function view($slug)
     {
+        if ($redirect = redirect_if_landing_page_disabled()) {
+            return $redirect;
+        }
+
         helper('text');
         $articleModel = new ArticleModel();
         $schoolModel = new SchoolModel();

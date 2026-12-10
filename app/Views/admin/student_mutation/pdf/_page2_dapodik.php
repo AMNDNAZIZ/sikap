@@ -82,7 +82,7 @@ $tahunMutasi  = $letter['year'] ?? date('Y', strtotime($letter['mutation_date'] 
       <div>Kepala <?= esc($schoolName) ?></div>
       <div class="std-sig-space"></div>
       <div class="sig-bold"><?= esc($principalName) ?></div>
-      <div class="sig-bold">NIP. <?= esc($principalNip) ?></div>
+      <div class="sig-bold">NIP <?= esc($principalNip) ?></div>
     </div>
   </div>
 </div>

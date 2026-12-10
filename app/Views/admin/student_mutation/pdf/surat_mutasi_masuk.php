@@ -65,7 +65,7 @@ $tgl = date('d', strtotime($mutation['mutation_date'])) . ' ' . $bulan[(int)date
     Kepala <?= esc($school['name'] ?? '................................') ?>
     <span class="ttd-line"></span>
     <strong><?= esc($school['principal_name'] ?? '................................') ?></strong><br>
-    NIP. <?= esc($school['principal_nip'] ?? '................................') ?>
+    NIP <?= esc($school['principal_nip'] ?? '................................') ?>
   </div>
   <div class="ttd-clearfix"></div>
 

@@ -292,6 +292,58 @@ if (!function_exists('is_school_negeri')) {
     }
 }
 
+if (!function_exists('is_landing_page_enabled')) {
+    /**
+     * Periksa apakah halaman depan (web publik sekolah) diaktifkan di Identitas Sekolah.
+     * Jika false (0), pengunjung utama langsung diarahkan ke halaman login / dashboard.
+     */
+    function is_landing_page_enabled(): bool
+    {
+        $cache  = cache();
+        $cached = $cache->get('school_show_landing_page');
+
+        if ($cached !== null) {
+            return (string) $cached === '1';
+        }
+
+        try {
+            $db = \Config\Database::connect();
+            if (!$db->fieldExists('show_landing_page', 'school_profile')) {
+                return true;
+            }
+
+            $school = $db->table('school_profile')
+                ->select('show_landing_page')
+                ->get()
+                ->getRowArray();
+
+            $enabled = ($school && isset($school['show_landing_page']))
+                ? ((int) $school['show_landing_page'] === 1)
+                : true;
+
+            $cache->save('school_show_landing_page', $enabled ? '1' : '0', 3600);
+            return $enabled;
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+}
+
+if (!function_exists('redirect_if_landing_page_disabled')) {
+    /**
+     * Kembalikan RedirectResponse ke /login (atau /dashboard jika sudah login)
+     * apabila halaman depan web sekolah dinonaktifkan di pengaturan sekolah.
+     */
+    function redirect_if_landing_page_disabled(): ?\CodeIgniter\HTTP\RedirectResponse
+    {
+        if (is_landing_page_enabled()) {
+            return null;
+        }
+
+        return redirect()->to(session()->get('logged_in') ? '/dashboard' : '/login');
+    }
+}
+
 if (!function_exists('can_access_class')) {
     /**
      * Check if current user can access specific class data

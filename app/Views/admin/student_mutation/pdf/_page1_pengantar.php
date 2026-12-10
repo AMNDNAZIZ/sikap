@@ -183,13 +183,13 @@ $selectedEnc   = $letter['enclosures'] ?? array_keys($enclosuresMap);
           <div>Pendidikan Kecamatan <?= esc($district !== '' ? $district : '...............') ?></div>
           <div class="p1-sig-space-left"></div>
           <div class="sig-bold"><?= esc($kasatpelName) ?></div>
-          <div class="sig-bold">NIP. <?= esc($kasatpelNip) ?></div>
+          <div class="sig-bold">NIP <?= esc($kasatpelNip) ?></div>
         </td>
         <td class="p1-sig-right">
           <div>Kepala <?= esc($schoolName) ?></div>
           <div class="p1-sig-space-right"></div>
           <div class="sig-bold"><?= esc($principalName) ?></div>
-          <div class="sig-bold">NIP. <?= esc($principalNip) ?></div>
+          <div class="sig-bold">NIP <?= esc($principalNip) ?></div>
         </td>
       </tr>
     </table>
@@ -218,7 +218,7 @@ $selectedEnc   = $letter['enclosures'] ?? array_keys($enclosuresMap);
           <div class="p1-sudin-title"><?= esc($kepalaSudinTitle) ?></div>
           <div class="p1-sig-space-sudin"></div>
           <div class="sig-bold"><?= esc($kepalaSudinName) ?></div>
-          <div class="sig-bold">NIP. <?= esc($kepalaSudinNip) ?></div>
+          <div class="sig-bold">NIP <?= esc($kepalaSudinNip) ?></div>
         </td>
         <td class="p1-qr-spacer"></td>
       </tr>

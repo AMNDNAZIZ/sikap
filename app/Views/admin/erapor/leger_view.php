@@ -166,7 +166,7 @@
             <?php endif; ?>
           </div>
           <p class="fw-bold text-decoration-underline mb-0"><?= esc($principal['name']) ?></p>
-          <small class="d-block text-muted print-text-dark">NIP. <?= esc($principal['nip']) ?></small>
+          <small class="d-block text-muted print-text-dark">NIP <?= esc($principal['nip']) ?></small>
         </div>
         <div class="col-6">
           <p class="mb-1"><?= esc($kota) ?>, <?= $tglCetak ?></p>
@@ -177,7 +177,7 @@
             <?php endif; ?>
           </div>
           <p class="fw-bold text-decoration-underline mb-0"><?= esc($waliKelas['name']) ?></p>
-          <small class="d-block text-muted print-text-dark">NIP. <?= esc($waliKelas['nip']) ?></small>
+          <small class="d-block text-muted print-text-dark">NIP <?= esc($waliKelas['nip']) ?></small>
         </div>
       </div>
     </div>

@@ -82,7 +82,7 @@ $judul = $isKeluar ? 'SURAT KETERANGAN PINDAH SEKOLAH' : 'SURAT KETERANGAN PINDA
     Kepala <?= esc($school['name'] ?? '................................') ?>
     <span class="ttd-line"></span>
     <strong><?= esc($school['principal_name'] ?? '................................') ?></strong><br>
-    NIP. <?= esc($school['principal_nip'] ?? '................................') ?>
+    NIP <?= esc($school['principal_nip'] ?? '................................') ?>
   </div>
   <div class="ttd-clearfix"></div>
 

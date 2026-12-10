@@ -114,7 +114,7 @@
             <?php endif; ?>
           </div>
           <strong style="text-decoration: underline;"><?= esc($kepsekNama) ?></strong><br>
-          NIP. <?= esc($kepsekNip) ?>
+          NIP <?= esc($kepsekNip) ?>
         </td>
         <td>
           <?= esc($kota) ?>, <?= esc($titimangsaDate ?? date('d F Y')) ?><br>
@@ -125,7 +125,7 @@
             <?php endif; ?>
           </div>
           <strong style="text-decoration: underline;"><?= esc($signerName) ?></strong><br>
-          NIP. <?= esc($signerNip) ?>
+          NIP <?= esc($signerNip) ?>
         </td>
       </tr>
     </table>

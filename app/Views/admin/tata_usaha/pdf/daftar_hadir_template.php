@@ -144,7 +144,7 @@ foreach ($siswaPerKelas as $kelasIdx => $kelasData):
         Kepala <?= esc($sekolah['name'] ?? 'Sekolah') ?>
         <span class="ttd-line"></span>
         <strong><?= esc($sekolah['headmaster'] ?? '______________________') ?></strong><br>
-        NIP. <?= esc($sekolah['principal_nip'] ?? '-') ?>
+        NIP <?= esc($sekolah['principal_nip'] ?? '-') ?>
     </div>
     <div class="ttd-clearfix"></div>
     <?php endif; ?>

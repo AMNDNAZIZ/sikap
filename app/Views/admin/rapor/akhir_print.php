@@ -307,14 +307,14 @@
         <div class="ttd-role">Kepala Sekolah</div>
         <div class="ttd-space"></div>
         <div><span class="ttd-nama"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></span></div>
-        <div class="ttd-nip">NIP. <?= esc($school['principal_nip'] ?? '-') ?></div>
+        <div class="ttd-nip">NIP <?= esc($school['principal_nip'] ?? '-') ?></div>
       </div>
       <div class="ttd-col">
         <div class="ttd-role"><?= esc($school['city_regency'] ?? 'Kota/Kab.') ?>, <?= date('d F Y') ?></div>
         <div class="ttd-role">Wali Kelas</div>
         <div class="ttd-space"></div>
         <div><span class="ttd-nama"><?= esc($class['wali_name'] ?? 'Wali Kelas') ?></span></div>
-        <div class="ttd-nip">NIP. <?= esc($class['wali_nip'] ?? '-') ?></div>
+        <div class="ttd-nip">NIP <?= esc($class['wali_nip'] ?? '-') ?></div>
       </div>
     </div>
 

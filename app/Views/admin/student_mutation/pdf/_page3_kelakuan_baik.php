@@ -80,7 +80,7 @@ $tanggalIndo  = \App\Services\MutationLetterService::formatTanggalIndo($letter['
       <div>Kepala <?= esc($schoolName) ?></div>
       <div class="std-sig-space"></div>
       <div class="sig-bold"><?= esc($principalName) ?></div>
-      <div class="sig-bold">NIP. <?= esc($principalNip) ?></div>
+      <div class="sig-bold">NIP <?= esc($principalNip) ?></div>
     </div>
   </div>
 </div>

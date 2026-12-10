@@ -1335,7 +1335,7 @@ $('#btn-preview-surat').on('click', function() {
           Kepala ${escHtml(SCHOOL_NAME)}<br>
           <div style="margin-top: 50px; border-top: 1px solid #000; width: 85%; margin-left:auto; margin-right:auto;"></div>
           <strong>${escHtml(PRINCIPAL_NAME)}</strong><br>
-          NIP. ${escHtml(PRINCIPAL_NIP)}
+          NIP ${escHtml(PRINCIPAL_NIP)}
         </td>
       </tr>
     </table>`;

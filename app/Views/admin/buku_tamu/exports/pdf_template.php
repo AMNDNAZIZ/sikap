@@ -103,7 +103,7 @@
         Kepala <?= esc($school['name'] ?? 'Sekolah') ?>
         <div class="signature-space"></div>
         <strong><?= esc($school['headmaster'] ?? '______________________') ?></strong><br>
-        NIP. <?= esc($school['principal_nip'] ?? '-') ?>
+        NIP <?= esc($school['principal_nip'] ?? '-') ?>
       </td>
     </tr>
   </table>

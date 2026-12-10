@@ -233,7 +233,7 @@
               <?php endif; ?>
             </div>
             <strong style="text-decoration: underline;"><?= esc($principal['name']) ?></strong><br>
-            NIP. <?= esc($principal['nip']) ?>
+            NIP <?= esc($principal['nip']) ?>
           </td>
           <td style="width: 50%;">
             <?= esc($kota) ?>, <?= $tglCetak ?><br>
@@ -244,7 +244,7 @@
               <?php endif; ?>
             </div>
             <strong style="text-decoration: underline;"><?= esc($waliKelas['name']) ?></strong><br>
-            NIP. <?= esc($waliKelas['nip']) ?>
+            NIP <?= esc($waliKelas['nip']) ?>
           </td>
         </tr>
       </table>

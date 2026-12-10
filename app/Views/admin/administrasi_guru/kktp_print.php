@@ -93,13 +93,13 @@
                 Mengetahui,<br>
                 Kepala Sekolah<br><br><br><br>
                 <u><?= esc($school['headmaster'] ?? '............................') ?></u><br>
-                NIP. <?= esc($school['principal_nip'] ?? '............................' ) ?>
+                NIP <?= esc($school['principal_nip'] ?? '............................' ) ?>
             </td>
             <td style="text-align: right;">
                 <?= esc($school['city_regency'] ?? '............') ?>, .........................<br>
                 Guru Mata Pelajaran<br><br><br><br>
                 <u><?= esc($teacher['name'] ?? '............................') ?></u><br>
-                NIP. <?= esc($teacher['nip'] ?? '............................' ) ?>
+                NIP <?= esc($teacher['nip'] ?? '............................' ) ?>
             </td>
         </tr>
     </table>

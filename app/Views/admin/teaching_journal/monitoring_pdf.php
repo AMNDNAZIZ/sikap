@@ -541,7 +541,7 @@
                     <?php endif; ?>
                 </div>
                 <strong><u><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></u></strong><br>
-                NIP. <?= esc($school['principal_nip'] ?? '-') ?>
+                NIP <?= esc($school['principal_nip'] ?? '-') ?>
             </td>
             <td>
                 <?= esc($titimangsa_city) ?>, <?= esc($titimangsa_date) ?><br>
@@ -552,7 +552,7 @@
                     <?php endif; ?>
                 </div>
                 <strong><u><?= esc($selected_teacher['name'] ?? ($modul_info['teacher_name'] ?? 'Guru Pengampu')) ?></u></strong><br>
-                NIP. <?= esc($selected_teacher['nip'] ?? '-') ?>
+                NIP <?= esc($selected_teacher['nip'] ?? '-') ?>
             </td>
         </tr>
     </table>

@@ -211,14 +211,14 @@
                 Kepala Sekolah
                 <div class="signature-space"></div>
                 <strong><?= esc($school['headmaster'] ?? '-') ?></strong><br>
-                NIP. <?= esc($school['principal_nip'] ?? '-') ?>
+                NIP <?= esc($school['principal_nip'] ?? '-') ?>
             </td>
             <td>
                 <?= esc($school['city_regency'] ?? '-') ?>, <?= date('d F Y') ?><br>
                 Guru Kelas / Mata Pelajaran
                 <div class="signature-space"></div>
                 <strong><?= esc($teacher['name'] ?? '-') ?></strong><br>
-                NIP. <?= esc($teacher['nip'] ?? '-') ?>
+                NIP <?= esc($teacher['nip'] ?? '-') ?>
             </td>
         </tr>
     </table>

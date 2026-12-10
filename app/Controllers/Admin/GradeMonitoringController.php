@@ -332,7 +332,21 @@ class GradeMonitoringController extends BaseController
             }
             $sumatifStats[$sStatus]++;
 
-            // --- C. Status Rapor ---
+            // --- C. Status Rapor (Nilai & Deskripsi) ---
+            $raporScoreStatus = ($totalStudents > 0 && $raporScoreCnt >= $totalStudents)
+                ? 'complete'
+                : ($raporScoreCnt > 0 ? 'partial' : 'empty');
+            $raporScoreInfo = ($totalStudents > 0)
+                ? "{$raporScoreCnt}/{$totalStudents} Siswa"
+                : ($raporScoreCnt > 0 ? "{$raporScoreCnt} Siswa" : 'Kosong');
+
+            $raporDescStatus = ($totalStudents > 0 && $raporDescCnt >= $totalStudents)
+                ? 'complete'
+                : ($raporDescCnt > 0 ? 'partial' : 'empty');
+            $raporDescInfo = ($totalStudents > 0)
+                ? "{$raporDescCnt}/{$totalStudents} Siswa"
+                : ($raporDescCnt > 0 ? "{$raporDescCnt} Siswa" : 'Kosong');
+
             if ($totalStudents > 0 && $raporScoreCnt >= $totalStudents) {
                 if (!$hasCompetencyDesc || $raporDescCnt >= $totalStudents) {
                     $rStatus   = 'complete';
@@ -340,13 +354,17 @@ class GradeMonitoringController extends BaseController
                     $rProgress = 1.0;
                 } else {
                     $rStatus   = 'partial';
-                    $rInfo     = "Nilai ada, Deskripsi {$raporDescCnt}/{$totalStudents}";
+                    $rInfo     = "Nilai {$raporScoreCnt}/{$totalStudents}, Deskripsi {$raporDescCnt}/{$totalStudents}";
                     $rProgress = 0.8;
                 }
             } elseif ($raporScoreCnt > 0) {
                 $rStatus   = 'partial';
-                $rInfo     = "Nilai {$raporScoreCnt}/{$totalStudents} Siswa";
+                $rInfo     = "Nilai {$raporScoreCnt}/{$totalStudents}, Deskripsi {$raporDescCnt}/{$totalStudents}";
                 $rProgress = min(0.79, round(($raporScoreCnt / max(1, $totalStudents)) * 0.7, 2));
+            } elseif ($raporDescCnt > 0) {
+                $rStatus   = 'partial';
+                $rInfo     = "Nilai 0/{$totalStudents}, Deskripsi {$raporDescCnt}/{$totalStudents}";
+                $rProgress = min(0.25, round(($raporDescCnt / max(1, $totalStudents)) * 0.25, 2));
             } else {
                 $rStatus   = 'empty';
                 $rInfo     = "Kosong";
@@ -393,7 +411,11 @@ class GradeMonitoringController extends BaseController
                 'sumatif_status'      => $sStatus,
                 'sumatif_info'        => $sInfo,
                 'rapor_score_cnt'     => $raporScoreCnt,
+                'rapor_score_status'  => $raporScoreStatus,
+                'rapor_score_info'    => $raporScoreInfo,
                 'rapor_desc_cnt'      => $raporDescCnt,
+                'rapor_desc_status'   => $raporDescStatus,
+                'rapor_desc_info'     => $raporDescInfo,
                 'rapor_status'        => $rStatus,
                 'rapor_info'          => $rInfo,
                 'assignment_progress' => $assignmentProgress,

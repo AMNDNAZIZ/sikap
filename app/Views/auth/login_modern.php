@@ -355,9 +355,11 @@
       </button>
     </form>
 
+    <?php if (!function_exists('is_landing_page_enabled') || is_landing_page_enabled()): ?>
     <a href="<?= base_url('/') ?>" class="back-link">
       <i class="bi bi-arrow-left"></i> Kembali ke Beranda
     </a>
+    <?php endif; ?>
   </div>
 </div>
 

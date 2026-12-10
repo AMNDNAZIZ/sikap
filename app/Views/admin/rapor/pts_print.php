@@ -417,7 +417,7 @@
           <?php endif; ?>
         </div>
         <div><span class="ttd-nama"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></span></div>
-        <div class="ttd-nip">NIP. <?= esc($school['principal_nip'] ?? '-') ?></div>
+        <div class="ttd-nip">NIP <?= esc($school['principal_nip'] ?? '-') ?></div>
       </div>
       <div class="ttd-col">
         <div class="ttd-role"><?= esc($titimangsaCity) ?>, <?= esc($titimangsaDate) ?></div>
@@ -428,7 +428,7 @@
           <?php endif; ?>
         </div>
         <div><span class="ttd-nama"><?= esc($class['wali_name'] ?? 'Wali Kelas') ?></span></div>
-        <div class="ttd-nip">NIP. <?= esc($class['wali_nip'] ?? '-') ?></div>
+        <div class="ttd-nip">NIP <?= esc($class['wali_nip'] ?? '-') ?></div>
       </div>
     </div>
 

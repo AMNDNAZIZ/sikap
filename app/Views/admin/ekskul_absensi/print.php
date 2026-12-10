@@ -159,14 +159,14 @@
             <div style="font-weight: bold;">Kepala Sekolah</div>
             <div class="ttd-space"></div>
             <div style="font-weight: bold; text-decoration: underline;"><?= esc($school['headmaster'] ?? 'Kepala Sekolah') ?></div>
-            <div>NIP. <?= esc($school['principal_nip'] ?? '-') ?></div>
+            <div>NIP <?= esc($school['principal_nip'] ?? '-') ?></div>
         </div>
         <div class="ttd-col">
             <div><?= esc($school['city_regency'] ?? 'Kota') ?>, <?= date('d F Y') ?></div>
             <div style="font-weight: bold;">Koordinator Ekstrakurikuler / Bendahara</div>
             <div class="ttd-space"></div>
             <div style="font-weight: bold; text-decoration: underline;">( ...................................................... )</div>
-            <div>NIP. -</div>
+            <div>NIP -</div>
         </div>
     </div>
 

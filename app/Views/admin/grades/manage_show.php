@@ -26,6 +26,20 @@
   </tr>
 </table>
 
+<?php
+$totalStudentsShow = count($students ?? []);
+$eScoreCnt = (int) ($eraporScoreCount ?? 0);
+$eDescCnt  = (int) ($eraporDescCount ?? 0);
+?>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <span class="badge <?= ($totalStudentsShow > 0 && $eScoreCnt >= $totalStudentsShow) ? 'bg-success' : ($eScoreCnt > 0 ? 'bg-warning text-dark' : 'bg-secondary') ?> px-3 py-2">
+    <i class="bi bi-123 me-1"></i> Progres Nilai eRapor: <?= $eScoreCnt ?>/<?= $totalStudentsShow ?> Siswa
+  </span>
+  <span class="badge <?= ($totalStudentsShow > 0 && $eDescCnt >= $totalStudentsShow) ? 'bg-success' : ($eDescCnt > 0 ? 'bg-warning text-dark' : 'bg-secondary') ?> px-3 py-2">
+    <i class="bi bi-card-text me-1"></i> Progres Deskripsi eRapor: <?= $eDescCnt ?>/<?= $totalStudentsShow ?> Siswa
+  </span>
+</div>
+
 
 <!-- Tabs & Action Buttons -->
 <?php $yearQuery = !empty($yearId) ? ('?year_id=' . (int) $yearId) : ''; ?>
@@ -87,6 +101,7 @@
           <th rowspan="2">Nilai Final</th>
         <?php endif; ?>
         <th rowspan="2" class="table-success">Nilai Erapor<br><small class="fw-normal">(Input Guru)</small></th>
+        <th rowspan="2" class="table-success" style="min-width: 240px;">Deskripsi Erapor<br><small class="fw-normal">(Capaian Kompetensi)</small></th>
       </tr>
 
       <tr>
@@ -118,7 +133,7 @@
             + ($totalSumCols > 0 ? $totalSumCols + 1 : 0)
             + 1
             + ($semester == 2 && $hasFinal ? 1 : 0)
-            + 1;
+            + 2;
         ?>
         <tr>
           <td colspan="<?= $emptyColspan ?>" class="text-center text-muted py-4">
@@ -176,9 +191,17 @@
 
           <!-- Erapor -->
           <?php $erapor = $scores[$sid][$semester]['erapor'] ?? null; ?>
+          <?php $eraporDesc = trim((string) ($scores[$sid][$semester]['erapor_desc'] ?? '')); ?>
           <td class="table-success fw-bold text-center">
             <?php if ($erapor !== null): ?>
               <?= number_format((float)$erapor, 2) ?>
+            <?php else: ?>
+              <span class="text-muted small fst-italic">belum</span>
+            <?php endif; ?>
+          </td>
+          <td class="table-success text-start" style="min-width: 240px; max-width: 380px; white-space: normal; font-size: 0.85rem;">
+            <?php if ($eraporDesc !== ''): ?>
+              <?= nl2br(esc($eraporDesc)) ?>
             <?php else: ?>
               <span class="text-muted small fst-italic">belum</span>
             <?php endif; ?>

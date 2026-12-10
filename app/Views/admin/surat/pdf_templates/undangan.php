@@ -178,7 +178,7 @@ $diTempat = ($isGuruTendik || str_contains(strtolower($recipientName), 'guru') |
         <div class="signature-space"></div>
         <span class="ttd-line"></span>
         <strong><?= esc($principalName) ?></strong><br>
-        NIP. <?= esc($principalNip) ?>
+        NIP <?= esc($principalNip) ?>
     </div>
     <div class="ttd-clearfix"></div>
 
