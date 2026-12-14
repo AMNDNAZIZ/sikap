@@ -93,16 +93,10 @@ class Kokurikuler extends BaseController
     }
 
     /**
-     * Ambil pembatasan fase dan level kelas untuk wali kelas (role_id = 3).
-     * Mengembalikan null jika bukan wali kelas (mis. Admin).
+     * Ambil data kelas wali aktif untuk guru tertentu (fallback ke kelas nonaktif jika tidak ada).
      */
-    private function getWaliClassRestriction(array $user): ?array
+    private function getActiveWaliClass(int $teacherId)
     {
-        if ((int)($user['role_id'] ?? 0) !== 3) {
-            return null;
-        }
-
-        $teacherId = (int)($user['related_id'] ?? 0);
         if ($teacherId <= 0) {
             return null;
         }
@@ -120,6 +114,26 @@ class Kokurikuler extends BaseController
                 ->get()
                 ->getRow();
         }
+
+        return $waliClass;
+    }
+
+    /**
+     * Ambil pembatasan fase dan level kelas untuk wali kelas (role_id = 3).
+     * Mengembalikan null jika bukan wali kelas (mis. Admin).
+     */
+    private function getWaliClassRestriction(array $user): ?array
+    {
+        if ((int)($user['role_id'] ?? 0) !== 3) {
+            return null;
+        }
+
+        $teacherId = (int)($user['related_id'] ?? 0);
+        if ($teacherId <= 0) {
+            return null;
+        }
+
+        $waliClass = $this->getActiveWaliClass($teacherId);
 
         if (!$waliClass) {
             return null;
@@ -175,7 +189,7 @@ class Kokurikuler extends BaseController
 
         $teacherId = (int)($user['related_id'] ?? 0);
         $db = \Config\Database::connect();
-        $waliClass = $db->table('classes')->where('teacher_id', $teacherId)->get()->getRow();
+        $waliClass = $this->getActiveWaliClass($teacherId);
 
         if (!$waliClass && empty($extraSubjectIds)) {
             return ['success' => false, 'message' => 'Anda belum ditugaskan sebagai wali kelas.'];
@@ -1425,10 +1439,7 @@ class Kokurikuler extends BaseController
             $activeYear = $this->yearModel->getActiveYear();
             
             // Get kelas yang diwalikan
-            $waliClass = $db->table('classes')
-                ->where('teacher_id', $teacherId)
-                ->get()
-                ->getRow();
+            $waliClass = $this->getActiveWaliClass((int)$teacherId);
             
             if (!$waliClass) {
                 return $this->response->setJSON([
@@ -1541,7 +1552,7 @@ class Kokurikuler extends BaseController
             $subjects = $this->subjectModel->orderBy('name', 'ASC')->findAll();
         } else {
             $teacherId = $user['related_id'] ?? 0;
-            $waliClass = $db->table('classes')->where('teacher_id', $teacherId)->get()->getRow();
+            $waliClass = $this->getActiveWaliClass((int)$teacherId);
             if (!$waliClass) {
                 return $this->response->setJSON([
                     'success' => false,
@@ -3674,10 +3685,7 @@ class Kokurikuler extends BaseController
         $db = \Config\Database::connect();
         
         // Get kelas yang diwalikan
-        $waliClass = $db->table('classes')
-            ->where('teacher_id', $teacherId)
-            ->get()
-            ->getRow();
+        $waliClass = $this->getActiveWaliClass((int)$teacherId);
         
         if (!$waliClass) {
             return redirect()->back()->with('error', 'Anda belum ditugaskan sebagai wali kelas.');
@@ -3836,10 +3844,7 @@ class Kokurikuler extends BaseController
         $db = \Config\Database::connect();
         
         // Get kelas yang diwalikan
-        $waliClass = $db->table('classes')
-            ->where('teacher_id', $teacherId)
-            ->get()
-            ->getRow();
+        $waliClass = $this->getActiveWaliClass((int)$teacherId);
         
         if (!$waliClass) {
             return $this->response->setJSON(['success' => false, 'message' => 'Anda belum ditugaskan sebagai wali kelas']);
