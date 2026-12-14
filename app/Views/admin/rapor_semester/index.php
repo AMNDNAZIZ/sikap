@@ -102,7 +102,8 @@
                   <i class="bi bi-printer-fill"></i> Cetak Nilai Semester
                 </a>
                 <a href="<?= site_url("admin/rapor-semester/print-awal/{$myCls['id']}") ?>" target="_blank"
-                   class="btn btn-outline-primary bg-white d-inline-flex align-items-center justify-content-center gap-1 shadow-sm">
+                   class="btn btn-outline-primary bg-white d-inline-flex align-items-center justify-content-center gap-1 shadow-sm btn-cetak-kelengkapan"
+                   data-kelengkapan-label="Kelas <?= esc($myCls['name'] ?? '') ?>">
                   <i class="bi bi-journal-album"></i> Cetak Kelengkapan Rapor
                 </a>
               </div>
@@ -177,7 +178,9 @@
                           </li>
                           <li><hr class="dropdown-divider my-1"></li>
                           <li>
-                            <a class="dropdown-item py-2" href="<?= site_url("admin/rapor-semester/print-awal/{$cls['id']}") ?>" target="_blank">
+                            <a class="dropdown-item py-2 btn-cetak-kelengkapan"
+                               href="<?= site_url("admin/rapor-semester/print-awal/{$cls['id']}") ?>" target="_blank"
+                               data-kelengkapan-label="Kelas <?= esc($cls['name'] ?? '') ?>">
                               <i class="bi bi-journal-album text-primary me-2"></i><strong>Cetak Kelengkapan Rapor</strong><br>
                               <small class="text-muted ps-4">Cover Depan, Petunjuk, Profil, Biodata & Lembar Mutasi</small>
                             </a>
@@ -436,4 +439,5 @@ $(function() {
   });
 });
 </script>
+<?= $this->include('admin/rapor_semester/_modal_kelengkapan') ?>
 <?= $this->endSection() ?>

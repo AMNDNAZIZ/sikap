@@ -42,7 +42,9 @@
           </li>
           <li><hr class="dropdown-divider"></li>
           <li>
-            <a class="dropdown-item py-2" href="<?= site_url("admin/rapor-semester/print-awal/{$class['id']}") ?>" target="_blank">
+            <a class="dropdown-item py-2 btn-cetak-kelengkapan"
+               href="<?= site_url("admin/rapor-semester/print-awal/{$class['id']}") ?>" target="_blank"
+               data-kelengkapan-label="Seluruh Siswa Kelas <?= esc($class['name'] ?? '') ?>">
               <i class="bi bi-journal-album text-primary me-2"></i><strong>Cetak Kelengkapan Rapor</strong><br>
               <small class="text-muted ps-4">Cover Depan, Petunjuk, Profil, Biodata & Lembar Mutasi Seluruh Siswa</small>
             </a>
@@ -311,7 +313,9 @@
                             </a>
                           </li>
                           <li>
-                            <a class="dropdown-item py-1" href="<?= site_url("admin/rapor-semester/print-awal-student/{$class['id']}/{$sid}") ?>" target="_blank">
+                            <a class="dropdown-item py-1 btn-cetak-kelengkapan"
+                               href="<?= site_url("admin/rapor-semester/print-awal-student/{$class['id']}/{$sid}") ?>" target="_blank"
+                               data-kelengkapan-label="Siswa <?= esc($stu['name'] ?? '') ?>">
                               <i class="bi bi-journal-album text-primary me-2"></i>Cetak Kelengkapan Rapor
                             </a>
                           </li>
@@ -1466,4 +1470,5 @@ $(function() {
   });
 });
 </script>
+<?= $this->include('admin/rapor_semester/_modal_kelengkapan') ?>
 <?= $this->endSection() ?>

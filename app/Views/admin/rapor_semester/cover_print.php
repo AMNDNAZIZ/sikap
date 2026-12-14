@@ -573,7 +573,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
     <button onclick="window.print()" class="btn-print">🖨️ Cetak Kelengkapan Rapor</button>
     <button onclick="window.close()" class="btn-close">❌ Tutup</button>
     <span style="color:#555;font-size:9.5pt;margin-left:10px;">
-      Kelengkapan Rapor (Cover, Petunjuk, Identitas Sekolah, Identitas Peserta Didik & Lembar Mutasi) – Kelas <?= esc($class['name'] ?? '-') ?>
+      Kelengkapan Rapor (Cover, <?= (!isset($includePetunjuk) || $includePetunjuk) ? 'Petunjuk, ' : '' ?>Identitas Sekolah, Identitas Peserta Didik & Lembar Mutasi) – Kelas <?= esc($class['name'] ?? '-') ?>
     </span>
   </div>
 
@@ -667,6 +667,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
     </div>
   </div>
 
+  <?php if (!isset($includePetunjuk) || $includePetunjuk): ?>
   <!-- ══════════════════════════════════════════════
        HALAMAN 2: PETUNJUK PENGISIAN RAPOR
        ══════════════════════════════════════════════ -->
@@ -695,6 +696,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
       </ol>
     </div>
   </div>
+  <?php endif; ?>
 
   <!-- ══════════════════════════════════════════════
        HALAMAN 3: IDENTITAS SATUAN PENDIDIKAN
