@@ -1421,6 +1421,9 @@ class RaporSemester extends BaseController
             }
         }
 
+        $includePetunjukParam = $this->request->getGet('include_petunjuk');
+        $includePetunjuk      = $includePetunjukParam === null ? true : ($includePetunjukParam === '1');
+
         return view('admin/rapor_semester/cover_print', [
             'class'              => $class,
             'school'             => $school,
@@ -1436,6 +1439,7 @@ class RaporSemester extends BaseController
             'jenjangCode'        => $jenjangCode,
             'principalSigBase64' => $principalSigBase64,
             'isSingle'           => $studentId !== null,
+            'includePetunjuk'    => $includePetunjuk,
         ]);
     }
 
