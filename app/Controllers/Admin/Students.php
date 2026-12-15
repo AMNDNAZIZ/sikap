@@ -563,16 +563,22 @@ class Students extends BaseController
                 $parsedStudents = $this->parseStandardRows($rows);
             }
 
+            $inFileResult = $this->deduplicateParsedRows($parsedStudents);
+            $parsedStudents = $inFileResult['rows'];
+            $duplicateInFileCount = $inFileResult['removed_count'];
+
             if (empty($parsedStudents)) {
                 return redirect()->back()->with('error', 'Tidak ada data siswa yang valid ditemukan dalam file Excel.');
             }
 
-            // Lakukan Matching pencocokan ke database untuk menentukan status BARU vs UPDATE
-            // serta mendeteksi apakah akun siswa & orang tua sudah ada atau belum
+            // Lakukan Matching pencocokan ke database menggunakan index in-memory yang ternormalisasi
             $newCount = 0;
             $updateCount = 0;
+            $possibleDupCount = 0;
             $newStudentUsersCount = 0;
             $newParentUsersCount  = 0;
+
+            $studentLookup = $this->buildStudentLookupIndex();
 
             // Pre-fetch data users ke memory untuk lookup akun super cepat
             $allUsers = $this->userModel->select('id, username, role_id, related_id, related_type')->findAll();
@@ -591,33 +597,17 @@ class Students extends BaseController
             }
 
             foreach ($parsedStudents as &$s) {
-                $existing = null;
-                $nik   = $s['nik'] ?? '';
-                $nisn  = $s['nisn'] ?? '';
-                $nis   = $s['nis'] ?? '';
-                $name  = $s['name'] ?? '';
-                $birthDate = $s['birth_date'] ?? '';
-
-                if (!empty($nik)) {
-                    $existing = $this->studentModel->where('nik', $nik)->first();
-                }
-                if (!$existing && !empty($nisn)) {
-                    $existing = $this->studentModel->where('nisn', $nisn)->first();
-                }
-                if (!$existing && !empty($nis)) {
-                    $existing = $this->studentModel->where('nis', $nis)->first();
-                }
-                if (!$existing && !empty($name) && !empty($birthDate)) {
-                    $existing = $this->studentModel
-                        ->where('name', strtoupper($name))
-                        ->where('birth_date', $birthDate)
-                        ->first();
-                }
+                $matchResult = $this->matchExistingStudentFromIndex($s, $studentLookup);
+                $existing = $matchResult['student'];
 
                 $hasStudentAccount = false;
                 $studentUsername   = null;
                 $hasParentAccount  = false;
                 $parentUsername    = null;
+                $s['match_reason'] = $matchResult['reason'];
+                $s['possible_duplicate'] = false;
+                $s['possible_duplicate_id'] = null;
+                $s['possible_duplicate_info'] = '';
 
                 if ($existing) {
                     $s['is_existing'] = true;
@@ -645,6 +635,17 @@ class Students extends BaseController
                     $s['existing_id'] = null;
                     $s['user_id']     = null;
                     $newCount++;
+
+                    if (!empty($matchResult['possible_duplicate'])) {
+                        $dupCand = $matchResult['possible_duplicate'];
+                        $s['possible_duplicate'] = true;
+                        $s['possible_duplicate_id'] = $dupCand['id'];
+                        $s['possible_duplicate_info'] = trim(
+                            ($dupCand['name'] ?? '') .
+                            (!empty($dupCand['birth_date']) && $dupCand['birth_date'] !== '0000-00-00' ? ' (' . $dupCand['birth_date'] . ')' : '')
+                        );
+                        $possibleDupCount++;
+                    }
                 }
 
                 if (!$hasStudentAccount) {
@@ -667,6 +668,8 @@ class Students extends BaseController
                 'students'                => $parsedStudents,
                 'new_count'               => $newCount,
                 'update_count'            => $updateCount,
+                'possible_dup_count'      => $possibleDupCount,
+                'duplicate_in_file_count' => $duplicateInFileCount,
                 'new_student_users_count' => $newStudentUsersCount,
                 'new_parent_users_count'  => $newParentUsersCount,
                 'classes'                 => $this->classModel->where('is_active', 1)->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll(),
@@ -696,7 +699,7 @@ class Students extends BaseController
         }
 
         $selected = $this->request->getPost('selected_students');
-        $syncMode = $this->request->getPost('sync_mode') ?: 'update';
+        $syncMode = $this->request->getPost('sync_mode') ?: 'merge';
         $fallbackClassId = $this->request->getPost('class_id');
         $studentsJson = $this->request->getPost('students_json');
 
@@ -721,24 +724,13 @@ class Students extends BaseController
         $activeYear = $this->yearModel->where('is_active', 1)->first();
         helper('security');
 
-        // Pre-fetch data existing ke dalam memory untuk mengeliminasi ribuan query SELECT di dalam loop
-        $existingStudentIds = [];
-        foreach ($selected as $idx) {
-            if (isset($studentsArray[$idx])) {
-                $d = $studentsArray[$idx];
-                if (!empty($d['is_existing']) && !empty($d['existing_id'])) {
-                    $existingStudentIds[] = (int)$d['existing_id'];
-                }
-            }
-        }
-
+        // Pre-fetch seluruh siswa existing ke memory agar verifikasi anti-duplikat bersifat live di transaksi
+        $allExistingStudents = $this->studentModel->findAll();
         $existingStudentsMap = [];
-        if (!empty($existingStudentIds)) {
-            $existingStudents = $this->studentModel->whereIn('id', array_unique($existingStudentIds))->findAll();
-            foreach ($existingStudents as $s) {
-                $existingStudentsMap[$s['id']] = $s;
-            }
+        foreach ($allExistingStudents as $s) {
+            $existingStudentsMap[(int)$s['id']] = $s;
         }
+        $studentLookup = $this->buildStudentLookupIndex($allExistingStudents);
 
         // Pre-fetch semua user (username => user object, related_id => user object, id => user object)
         $allUsers = $this->userModel->findAll();
@@ -782,13 +774,29 @@ class Students extends BaseController
             if (!isset($studentsArray[$idx])) continue;
 
             $d = $studentsArray[$idx];
-            $isExisting = !empty($d['is_existing']);
-            $existingId = $d['existing_id'] ?? null;
-            $name       = strtoupper(trim($d['name'] ?? '-'));
-            $nisn       = trim($d['nisn'] ?? '');
-            $nis        = trim($d['nis'] ?? '');
-            $nik        = trim($d['nik'] ?? '');
-            $rombel     = trim($d['rombel'] ?? '');
+            $name       = $this->normalizeStudentName($d['name'] ?? '-');
+            $nisn       = $this->normalizeIdentifier($d['nisn'] ?? '');
+            $nis        = $this->normalizeIdentifier($d['nis'] ?? '');
+            $nik        = $this->normalizeIdentifier($d['nik'] ?? '');
+            $birthDate  = $this->normalizeExcelDate($d['birth_date'] ?? '');
+            $rombel     = trim((string)($d['rombel'] ?? ''));
+
+            // Verifikasi ulang kecocokan terhadap data live (termasuk baris yang baru di-insert pada loop ini)
+            $liveMatch = $this->matchExistingStudentFromIndex([
+                'nik'        => $nik,
+                'nisn'       => $nisn,
+                'nis'        => $nis,
+                'name'       => $name,
+                'birth_date' => $birthDate,
+            ], $studentLookup);
+
+            $existingId = null;
+            if (!empty($liveMatch['student']['id'])) {
+                $existingId = (int)$liveMatch['student']['id'];
+            } elseif (!empty($d['is_existing']) && !empty($d['existing_id']) && isset($existingStudentsMap[(int)$d['existing_id']])) {
+                $existingId = (int)$d['existing_id'];
+            }
+            $isExisting = ($existingId !== null);
 
             // Atribut siswa
             $studentData = [
@@ -797,33 +805,33 @@ class Students extends BaseController
                 'name'               => $name,
                 'nik'                => $nik,
                 'gender'             => $d['gender'] ?? 'L',
-                'birth_place'        => $d['birth_place'] ?? '',
-                'birth_date'         => $d['birth_date'] ?? '',
+                'birth_place'        => trim((string)($d['birth_place'] ?? '')),
+                'birth_date'         => $birthDate !== '' ? $birthDate : null,
                 'religion'           => $d['religion'] ?? 'Islam',
-                'address'            => $d['address'] ?? '',
-                'residence_type'     => $d['residence_type'] ?? '',
-                'transportation'     => $d['transportation'] ?? '',
-                'distance'           => $d['distance'] ?? '',
-                'latitude'           => $d['latitude'] ?? '',
-                'longitude'          => $d['longitude'] ?? '',
-                'special_needs'      => $d['special_needs'] ?? '',
-                'child_order'        => $d['child_order'] ?? '',
-                'father_name'        => $d['father_name'] ?? '',
-                'father_nik'         => $d['father_nik'] ?? '',
-                'father_birth_year'  => $d['father_birth_year'] ?? '',
-                'father_education'   => $d['father_education'] ?? '',
-                'father_job'         => $d['father_job'] ?? '',
-                'father_income'      => $d['father_income'] ?? '',
-                'mother_name'        => $d['mother_name'] ?? '',
-                'mother_nik'         => $d['mother_nik'] ?? '',
-                'mother_birth_year'  => $d['mother_birth_year'] ?? '',
-                'mother_education'   => $d['mother_education'] ?? '',
-                'mother_job'         => $d['mother_job'] ?? '',
-                'mother_income'      => $d['mother_income'] ?? '',
-                'guardian_name'      => $d['guardian_name'] ?? '',
-                'guardian_education' => $d['guardian_education'] ?? '',
-                'guardian_job'       => $d['guardian_job'] ?? '',
-                'guardian_income'    => $d['guardian_income'] ?? '',
+                'address'            => trim((string)($d['address'] ?? '')),
+                'residence_type'     => trim((string)($d['residence_type'] ?? '')),
+                'transportation'     => trim((string)($d['transportation'] ?? '')),
+                'distance'           => trim((string)($d['distance'] ?? '')),
+                'latitude'           => trim((string)($d['latitude'] ?? '')),
+                'longitude'          => trim((string)($d['longitude'] ?? '')),
+                'special_needs'      => trim((string)($d['special_needs'] ?? '')),
+                'child_order'        => trim((string)($d['child_order'] ?? '')),
+                'father_name'        => trim((string)($d['father_name'] ?? '')),
+                'father_nik'         => $this->normalizeIdentifier($d['father_nik'] ?? ''),
+                'father_birth_year'  => trim((string)($d['father_birth_year'] ?? '')),
+                'father_education'   => trim((string)($d['father_education'] ?? '')),
+                'father_job'         => trim((string)($d['father_job'] ?? '')),
+                'father_income'      => trim((string)($d['father_income'] ?? '')),
+                'mother_name'        => trim((string)($d['mother_name'] ?? '')),
+                'mother_nik'         => $this->normalizeIdentifier($d['mother_nik'] ?? ''),
+                'mother_birth_year'  => trim((string)($d['mother_birth_year'] ?? '')),
+                'mother_education'   => trim((string)($d['mother_education'] ?? '')),
+                'mother_job'         => trim((string)($d['mother_job'] ?? '')),
+                'mother_income'      => trim((string)($d['mother_income'] ?? '')),
+                'guardian_name'      => trim((string)($d['guardian_name'] ?? '')),
+                'guardian_education' => trim((string)($d['guardian_education'] ?? '')),
+                'guardian_job'       => trim((string)($d['guardian_job'] ?? '')),
+                'guardian_income'    => trim((string)($d['guardian_income'] ?? '')),
             ];
 
             // ── 1. PENANGANAN REKORD DATA SISWA ─────────────────────────────
@@ -832,32 +840,56 @@ class Students extends BaseController
 
             if ($isExisting && $existingId) {
                 $studentId = $existingId;
+                $existingCurrent = $existingStudentsMap[$studentId] ?? $this->studentModel->find($studentId);
 
                 if ($syncMode === 'skip') {
                     $skippedCount++;
                     // Tidak mengubah biodata siswa yang ada, namun akun siswa & ortu tetap dicek dan dilengkapi di bawah
                 } elseif ($syncMode === 'merge') {
-                    $existingCurrent = $existingStudentsMap[$studentId] ?? null;
-                    if (!$existingCurrent) {
-                        $existingCurrent = $this->studentModel->find($studentId);
-                    }
                     $mergedData = [];
                     foreach ($studentData as $key => $val) {
-                        if (empty($existingCurrent[$key]) && !empty($val)) {
+                        $curRaw = $existingCurrent[$key] ?? null;
+                        $curStr = trim((string)$curRaw);
+                        $isCurEmpty = ($curRaw === null || $curStr === '' || $curStr === '-' || $curStr === '0000-00-00');
+                        $isNewFilled = ($val !== null && trim((string)$val) !== '');
+                        if ($isCurEmpty && $isNewFilled) {
                             $mergedData[$key] = $val;
                         }
                     }
                     if (!empty($mergedData)) {
                         $this->studentModel->update($studentId, $mergedData);
+                        if ($existingCurrent) {
+                            $existingCurrent = array_merge($existingCurrent, $mergedData);
+                            $existingStudentsMap[$studentId] = $existingCurrent;
+                            $this->registerStudentInLookupIndex($existingCurrent, $studentLookup);
+                        }
                     }
                     $updatedCount++;
-                } else { // default 'update'
-                    $this->studentModel->update($studentId, $studentData);
+                } else { // mode 'update' — timpa data, tetap lindungi identitas unik yang sudah ada jika di Excel kosong
+                    $updatePayload = $studentData;
+                    foreach (['nik', 'nisn', 'nis', 'birth_date'] as $protectedKey) {
+                        $newVal = $updatePayload[$protectedKey] ?? null;
+                        $oldVal = $existingCurrent[$protectedKey] ?? null;
+                        if (($newVal === null || trim((string)$newVal) === '') && !empty($oldVal) && $oldVal !== '0000-00-00') {
+                            $updatePayload[$protectedKey] = $oldVal;
+                        }
+                    }
+                    $this->studentModel->update($studentId, $updatePayload);
+                    if ($existingCurrent) {
+                        $existingCurrent = array_merge($existingCurrent, $updatePayload);
+                        $existingStudentsMap[$studentId] = $existingCurrent;
+                        $this->registerStudentInLookupIndex($existingCurrent, $studentLookup);
+                    }
                     $updatedCount++;
                 }
             } else {
                 $this->studentModel->insert($studentData);
-                $studentId = $this->studentModel->getInsertID();
+                $studentId = (int)$this->studentModel->getInsertID();
+                if ($studentId > 0) {
+                    $insertedRow = array_merge($studentData, ['id' => $studentId, 'user_id' => null]);
+                    $existingStudentsMap[$studentId] = $insertedRow;
+                    $this->registerStudentInLookupIndex($insertedRow, $studentLookup);
+                }
                 $insertedCount++;
                 $isNewStudent = true;
             }
@@ -1019,7 +1051,14 @@ class Students extends BaseController
                 if ($targetClassId && $activeYear) {
                     if (isset($existingRecordsMap[$studentId])) {
                         $existingRecord = $existingRecordsMap[$studentId];
-                        if ($existingRecord['class_id'] != $targetClassId || $existingRecord['status'] !== 'aktif') {
+                        if ($syncMode === 'merge') {
+                            if (empty($existingRecord['class_id'])) {
+                                $this->recordModel->update($existingRecord['id'], [
+                                    'class_id' => $targetClassId,
+                                    'status'   => 'aktif'
+                                ]);
+                            }
+                        } elseif ($existingRecord['class_id'] != $targetClassId || $existingRecord['status'] !== 'aktif') {
                             $this->recordModel->update($existingRecord['id'], [
                                 'class_id' => $targetClassId,
                                 'status'   => 'aktif'
@@ -1032,7 +1071,7 @@ class Students extends BaseController
                             'academic_year_id' => $activeYear['id'],
                             'status'           => 'aktif'
                         ]);
-                        $existingRecordsMap[$studentId] = ['class_id' => $targetClassId, 'status' => 'aktif'];
+                        $existingRecordsMap[$studentId] = ['id' => $this->recordModel->getInsertID(), 'class_id' => $targetClassId, 'status' => 'aktif'];
                     }
                 }
             }
@@ -1053,7 +1092,293 @@ class Students extends BaseController
     }
 
     /**
-     * Parsing File Tarikan Dapodik (.xlsx)
+     * Normalisasi pengenal (NIK / NISN / NIS): hapus apostrof Excel, spasi, notasi ilmiah, serta nilai kosong/nol.
+     */
+    private function normalizeIdentifier($raw): string
+    {
+        $str = trim((string)$raw);
+        $str = ltrim($str, "' \t\n\r\0\x0B");
+        $str = trim($str);
+        if ($str === '' || $str === '-' || $str === '0') {
+            return '';
+        }
+        if (preg_match('/^\d+(?:[.,]\d+)?[eE]\+?\d+$/', $str)) {
+            $numStr = str_replace(',', '.', $str);
+            $str = number_format((float)$numStr, 0, '', '');
+        }
+        if ($str === '0' || preg_match('/^0+$/', $str)) {
+            return '';
+        }
+        return $str;
+    }
+
+    /**
+     * Variasi pengenal untuk pencocokan yang toleran terhadap hilangnya angka 0 di depan di Excel.
+     */
+    private function identifierVariants(string $clean): array
+    {
+        if ($clean === '') {
+            return [];
+        }
+        $variants = [$clean];
+        $noZero = ltrim($clean, '0');
+        if ($noZero !== '' && strlen($noZero) >= 4) {
+            $variants[] = $noZero;
+        }
+        if (ctype_digit($clean) && strlen($clean) >= 7 && strlen($clean) < 10) {
+            $variants[] = str_pad($clean, 10, '0', STR_PAD_LEFT);
+        }
+        return array_values(array_unique($variants));
+    }
+
+    /**
+     * Normalisasi nama siswa (rapikan spasi ganda & huruf kapital).
+     */
+    private function normalizeStudentName($raw): string
+    {
+        $str = trim((string)$raw);
+        $str = preg_replace('/\s+/u', ' ', $str);
+        return mb_strtoupper($str ?? '', 'UTF-8');
+    }
+
+    /**
+     * Normalisasi tanggal dari Excel (serial angka Excel, DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD, maupun bulan Indonesia) ke YYYY-MM-DD.
+     */
+    private function normalizeExcelDate($raw): string
+    {
+        if ($raw === null) {
+            return '';
+        }
+        $str = trim((string)$raw);
+        $str = ltrim($str, "' \t\n\r\0\x0B");
+        if ($str === '' || $str === '-' || $str === '0000-00-00') {
+            return '';
+        }
+
+        if (is_numeric($str)) {
+            $num = (float)$str;
+            if ($num > 1000 && $num < 100000) {
+                try {
+                    return \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($num)->format('Y-m-d');
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+
+        if (preg_match('/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/', $str, $m)) {
+            if (checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+                return sprintf('%04d-%02d-%02d', (int)$m[1], (int)$m[2], (int)$m[3]);
+            }
+        }
+
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $str, $m)) {
+            if (checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
+                return sprintf('%04d-%02d-%02d', (int)$m[3], (int)$m[2], (int)$m[1]);
+            }
+        }
+
+        $indoMonths = [
+            'januari' => '01', 'februari' => '02', 'pebruari' => '02', 'maret' => '03',
+            'april' => '04', 'mei' => '05', 'juni' => '06', 'juli' => '07',
+            'agustus' => '08', 'september' => '09', 'oktober' => '10',
+            'november' => '11', 'nopember' => '11', 'desember' => '12',
+        ];
+        $lower = mb_strtolower($str, 'UTF-8');
+        foreach ($indoMonths as $mName => $mNum) {
+            $lower = str_replace($mName, $mNum, $lower);
+        }
+        if (preg_match('/^(\d{1,2})\s+(\d{2})\s+(\d{4})$/', trim($lower), $m)) {
+            if (checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
+                return sprintf('%04d-%02d-%02d', (int)$m[3], (int)$m[2], (int)$m[1]);
+            }
+        }
+
+        $ts = strtotime($str);
+        if ($ts !== false && $ts > 0) {
+            return date('Y-m-d', $ts);
+        }
+
+        return '';
+    }
+
+    /**
+     * Daftarkan satu baris siswa ke dalam indeks pencarian in-memory.
+     */
+    private function registerStudentInLookupIndex(array $stu, array &$index): void
+    {
+        $nik = $this->normalizeIdentifier($stu['nik'] ?? '');
+        foreach ($this->identifierVariants($nik) as $v) {
+            if (!isset($index['by_nik'][$v])) {
+                $index['by_nik'][$v] = $stu;
+            }
+        }
+
+        $nisn = $this->normalizeIdentifier($stu['nisn'] ?? '');
+        foreach ($this->identifierVariants($nisn) as $v) {
+            if (!isset($index['by_nisn'][$v])) {
+                $index['by_nisn'][$v] = $stu;
+            }
+        }
+
+        $nis = $this->normalizeIdentifier($stu['nis'] ?? '');
+        foreach ($this->identifierVariants($nis) as $v) {
+            $index['by_nis'][$v][] = $stu;
+        }
+
+        $name = $this->normalizeStudentName($stu['name'] ?? '');
+        $dob  = $this->normalizeExcelDate($stu['birth_date'] ?? '');
+        if ($name !== '') {
+            $index['by_name'][$name][] = $stu;
+            if ($dob !== '') {
+                $index['by_name_dob'][$name . '|' . $dob][] = $stu;
+            }
+        }
+    }
+
+    /**
+     * Bangun indeks pencocokan siswa dari tabel students.
+     */
+    private function buildStudentLookupIndex(?array $students = null): array
+    {
+        $index = [
+            'by_nik'      => [],
+            'by_nisn'     => [],
+            'by_nis'      => [],
+            'by_name_dob' => [],
+            'by_name'     => [],
+        ];
+
+        $rows = $students ?? $this->studentModel
+            ->select('id, nik, nisn, nis, name, birth_date, user_id')
+            ->findAll();
+
+        foreach ($rows as $row) {
+            $this->registerStudentInLookupIndex($row, $index);
+        }
+
+        return $index;
+    }
+
+    /**
+     * Pencocokan siswa bertingkat yang toleran terhadap format Excel namun menghindari false-match nama kembar.
+     */
+    private function matchExistingStudentFromIndex(array $s, array $index): array
+    {
+        $nik  = $this->normalizeIdentifier($s['nik'] ?? '');
+        $nisn = $this->normalizeIdentifier($s['nisn'] ?? '');
+        $nis  = $this->normalizeIdentifier($s['nis'] ?? '');
+        $name = $this->normalizeStudentName($s['name'] ?? '');
+        $dob  = $this->normalizeExcelDate($s['birth_date'] ?? '');
+
+        if ($nik !== '') {
+            foreach ($this->identifierVariants($nik) as $v) {
+                if (isset($index['by_nik'][$v])) {
+                    return ['student' => $index['by_nik'][$v], 'reason' => 'NIK', 'possible_duplicate' => null];
+                }
+            }
+        }
+
+        if ($nisn !== '') {
+            foreach ($this->identifierVariants($nisn) as $v) {
+                if (isset($index['by_nisn'][$v])) {
+                    return ['student' => $index['by_nisn'][$v], 'reason' => 'NISN', 'possible_duplicate' => null];
+                }
+            }
+        }
+
+        if ($nis !== '') {
+            foreach ($this->identifierVariants($nis) as $v) {
+                if (!empty($index['by_nis'][$v])) {
+                    foreach ($index['by_nis'][$v] as $cand) {
+                        $candNisn = $this->normalizeIdentifier($cand['nisn'] ?? '');
+                        if ($nisn !== '' && $candNisn !== '' && !in_array($candNisn, $this->identifierVariants($nisn), true)) {
+                            continue;
+                        }
+                        return ['student' => $cand, 'reason' => 'NIS', 'possible_duplicate' => null];
+                    }
+                }
+            }
+        }
+
+        if ($name !== '' && $dob !== '' && !empty($index['by_name_dob'][$name . '|' . $dob])) {
+            $candidates = $index['by_name_dob'][$name . '|' . $dob];
+            if (count($candidates) === 1) {
+                $cand = $candidates[0];
+                $candNisn = $this->normalizeIdentifier($cand['nisn'] ?? '');
+                if ($nisn === '' || $candNisn === '' || in_array($candNisn, $this->identifierVariants($nisn), true)) {
+                    return ['student' => $cand, 'reason' => 'Nama + Tgl Lahir', 'possible_duplicate' => null];
+                }
+            } elseif ($nisn !== '' || $nik !== '' || $nis !== '') {
+                foreach ($candidates as $cand) {
+                    $cNik  = $this->normalizeIdentifier($cand['nik'] ?? '');
+                    $cNisn = $this->normalizeIdentifier($cand['nisn'] ?? '');
+                    $cNis  = $this->normalizeIdentifier($cand['nis'] ?? '');
+                    if (($nik !== '' && $cNik === $nik) || ($nisn !== '' && $cNisn === $nisn) || ($nis !== '' && $cNis === $nis)) {
+                        return ['student' => $cand, 'reason' => 'Nama + Tgl Lahir', 'possible_duplicate' => null];
+                    }
+                }
+            }
+        }
+
+        $possibleDup = null;
+        if ($name !== '' && !empty($index['by_name'][$name])) {
+            $possibleDup = $index['by_name'][$name][0];
+        }
+
+        return ['student' => null, 'reason' => '', 'possible_duplicate' => $possibleDup];
+    }
+
+    /**
+     * Gabungkan & bersihkan baris kembar di dalam satu file Excel yang sama.
+     */
+    private function deduplicateParsedRows(array $rows): array
+    {
+        $unique = [];
+        $keyMap = [];
+        $removed = 0;
+
+        foreach ($rows as $row) {
+            $nik  = $this->normalizeIdentifier($row['nik'] ?? '');
+            $nisn = $this->normalizeIdentifier($row['nisn'] ?? '');
+            $nis  = $this->normalizeIdentifier($row['nis'] ?? '');
+            $name = $this->normalizeStudentName($row['name'] ?? '');
+            $dob  = $this->normalizeExcelDate($row['birth_date'] ?? '');
+
+            $keys = [];
+            if ($nik !== '')  $keys[] = 'nik:' . $nik;
+            if ($nisn !== '') $keys[] = 'nisn:' . (ltrim($nisn, '0') ?: $nisn);
+            if ($nis !== '')  $keys[] = 'nis:' . $nis;
+            if ($name !== '' && $dob !== '') $keys[] = 'nd:' . $name . '|' . $dob;
+
+            $existingIdx = null;
+            foreach ($keys as $k) {
+                if (isset($keyMap[$k])) {
+                    $existingIdx = $keyMap[$k];
+                    break;
+                }
+            }
+
+            if ($existingIdx !== null) {
+                foreach ($row as $field => $val) {
+                    if (empty($unique[$existingIdx][$field]) && !empty($val)) {
+                        $unique[$existingIdx][$field] = $val;
+                    }
+                }
+                $removed++;
+            } else {
+                $newIdx = count($unique);
+                $unique[] = $row;
+                foreach ($keys as $k) {
+                    $keyMap[$k] = $newIdx;
+                }
+            }
+        }
+
+        return ['rows' => $unique, 'removed_count' => $removed];
+    }
+
+    /**
+     * Parsing File Tarikan Dapodik (.xlsx) dengan deteksi header dinamis & fallback posisi kolom standar.
      */
     private function parseDapodikRows(array $rows): array
     {
@@ -1070,33 +1395,107 @@ class Students extends BaseController
             return [];
         }
 
+        $headerRow = $rows[$headerRowIdx] ?? [];
+        $topHeaderStr = strtolower(implode(' ', array_map('strval', $headerRow)));
+        $subHeaderRow = $rows[$headerRowIdx + 1] ?? [];
+        $subHeaderStr = strtolower(implode(' ', array_map('strval', $subHeaderRow)));
+        $hasSubHeader = (
+            strpos($subHeaderStr, 'tahun lahir') !== false
+            || strpos($subHeaderStr, 'jenjang pendidikan') !== false
+            || strpos($topHeaderStr, 'data ayah') !== false
+            || strpos($topHeaderStr, 'data ibu') !== false
+            || (strpos($subHeaderStr, 'nama') !== false && strpos($subHeaderStr, 'nik') !== false)
+        );
+
+        // Deteksi posisi kolom secara dinamis dari teks header (fallback ke indeks Dapodik standar)
+        $colMap = [];
+        $section = '';
+        $maxCols = max(count($headerRow), $hasSubHeader ? count($subHeaderRow) : 0);
+        for ($c = 0; $c < $maxCols; $c++) {
+            $hTop = strtolower(trim((string)($headerRow[$c] ?? '')));
+            $hSub = $hasSubHeader ? strtolower(trim((string)($subHeaderRow[$c] ?? ''))) : '';
+            if (strpos($hTop, 'ayah') !== false) {
+                $section = 'ayah';
+            } elseif (strpos($hTop, 'ibu') !== false) {
+                $section = 'ibu';
+            } elseif (strpos($hTop, 'wali') !== false) {
+                $section = 'wali';
+            } elseif (strpos($hTop, 'rombel') !== false || strpos($hTop, 'kebutuhan') !== false) {
+                $section = '';
+            }
+
+            if ($section === '' && $hTop !== '') {
+                if ($hTop === 'nama' && !isset($colMap['name'])) $colMap['name'] = $c;
+                elseif (strpos($hTop, 'nipd') !== false && !isset($colMap['nis'])) $colMap['nis'] = $c;
+                elseif ($hTop === 'nis' && !isset($colMap['nis'])) $colMap['nis'] = $c;
+                elseif ($hTop === 'jk' || strpos($hTop, 'jenis kelamin') !== false) $colMap['gender'] = $c;
+                elseif (strpos($hTop, 'nisn') !== false && !isset($colMap['nisn'])) $colMap['nisn'] = $c;
+                elseif (strpos($hTop, 'tempat lahir') !== false && !isset($colMap['birth_place'])) $colMap['birth_place'] = $c;
+                elseif (strpos($hTop, 'tanggal lahir') !== false && !isset($colMap['birth_date'])) $colMap['birth_date'] = $c;
+                elseif ($hTop === 'nik' && !isset($colMap['nik'])) $colMap['nik'] = $c;
+                elseif (strpos($hTop, 'agama') !== false && !isset($colMap['religion'])) $colMap['religion'] = $c;
+                elseif ($hTop === 'alamat' && !isset($colMap['address'])) $colMap['address'] = $c;
+                elseif (strpos($hTop, 'jenis tinggal') !== false) $colMap['residence_type'] = $c;
+                elseif (strpos($hTop, 'transportasi') !== false) $colMap['transportation'] = $c;
+                elseif (strpos($hTop, 'rombel') !== false) $colMap['rombel'] = $c;
+                elseif (strpos($hTop, 'kebutuhan khusus') !== false) $colMap['special_needs'] = $c;
+                elseif (strpos($hTop, 'anak ke') !== false) $colMap['child_order'] = $c;
+                elseif ($hTop === 'lintang') $colMap['latitude'] = $c;
+                elseif ($hTop === 'bujur') $colMap['longitude'] = $c;
+                elseif (strpos($hTop, 'jarak') !== false) $colMap['distance'] = $c;
+            } elseif ($section !== '' && $hSub !== '') {
+                $prefix = $section === 'ayah' ? 'father_' : ($section === 'ibu' ? 'mother_' : 'guardian_');
+                if ($hSub === 'nama' && !isset($colMap[$prefix . 'name'])) $colMap[$prefix . 'name'] = $c;
+                elseif (strpos($hSub, 'tahun lahir') !== false && !isset($colMap[$prefix . 'birth_year'])) $colMap[$prefix . 'birth_year'] = $c;
+                elseif (strpos($hSub, 'pendidikan') !== false && !isset($colMap[$prefix . 'education'])) $colMap[$prefix . 'education'] = $c;
+                elseif (strpos($hSub, 'pekerjaan') !== false && !isset($colMap[$prefix . 'job'])) $colMap[$prefix . 'job'] = $c;
+                elseif (strpos($hSub, 'penghasilan') !== false && !isset($colMap[$prefix . 'income'])) $colMap[$prefix . 'income'] = $c;
+                elseif ($hSub === 'nik' && !isset($colMap[$prefix . 'nik'])) $colMap[$prefix . 'nik'] = $c;
+            }
+        }
+
+        $defaults = [
+            'name' => 1, 'nis' => 2, 'gender' => 3, 'nisn' => 4,
+            'birth_place' => 5, 'birth_date' => 6, 'nik' => 7, 'religion' => 8,
+            'address' => 9, 'residence_type' => 16, 'transportation' => 17,
+            'father_name' => 24, 'father_birth_year' => 25, 'father_education' => 26,
+            'father_job' => 27, 'father_income' => 28, 'father_nik' => 29,
+            'mother_name' => 30, 'mother_birth_year' => 31, 'mother_education' => 32,
+            'mother_job' => 33, 'mother_income' => 34, 'mother_nik' => 35,
+            'guardian_name' => 36, 'guardian_education' => 38, 'guardian_job' => 39, 'guardian_income' => 40,
+            'rombel' => 42, 'special_needs' => 55, 'child_order' => 57,
+            'latitude' => 58, 'longitude' => 59, 'distance' => 65,
+        ];
+        $col = static fn (array $r, string $key): string => trim((string)($r[$colMap[$key] ?? $defaults[$key]] ?? ''));
+
         $validReligions = ['Islam', 'Kristen', 'Katholik', 'Hindu', 'Budha', 'Khonghucu'];
         $students = [];
 
-        for ($i = $headerRowIdx + 1; $i < count($rows); $i++) {
+        $startIdx = $headerRowIdx + ($hasSubHeader ? 2 : 1);
+        for ($i = $startIdx; $i < count($rows); $i++) {
             $row = $rows[$i];
-            $name = trim((string)($row[1] ?? ''));
+            $name = $this->normalizeStudentName($col($row, 'name'));
 
-            if (empty($name) || strtolower($name) === 'nama' || stripos($name, 'tahun lahir') !== false) {
+            if ($name === '' || $name === 'NAMA' || stripos($name, 'tahun lahir') !== false) {
                 continue;
             }
 
-            $nis        = trim((string)($row[2] ?? ''));
-            $gender     = strtoupper(trim((string)($row[3] ?? 'L')));
-            $nisn       = trim((string)($row[4] ?? ''));
-            $birthPlace = trim((string)($row[5] ?? ''));
-            $birthDate  = trim((string)($row[6] ?? ''));
-            $nik        = trim((string)($row[7] ?? ''));
-            $religion   = trim((string)($row[8] ?? 'Islam'));
-            $address    = trim((string)($row[9] ?? ''));
-            $residence  = trim((string)($row[16] ?? ''));
-            $transport  = trim((string)($row[17] ?? ''));
-            $rombel     = trim((string)($row[42] ?? ''));
-            $specialNeeds = trim((string)($row[55] ?? ''));
-            $childOrder = trim((string)($row[57] ?? ''));
-            $latitude   = trim((string)($row[58] ?? ''));
-            $longitude  = trim((string)($row[59] ?? ''));
-            $distance   = trim((string)($row[65] ?? ''));
+            $nis          = $this->normalizeIdentifier($col($row, 'nis'));
+            $gender       = strtoupper($col($row, 'gender') ?: 'L');
+            $nisn         = $this->normalizeIdentifier($col($row, 'nisn'));
+            $birthPlace   = $col($row, 'birth_place');
+            $birthDate    = $this->normalizeExcelDate($row[$colMap['birth_date'] ?? $defaults['birth_date']] ?? '');
+            $nik          = $this->normalizeIdentifier($col($row, 'nik'));
+            $religion     = $col($row, 'religion') ?: 'Islam';
+            $address      = $col($row, 'address');
+            $residence    = $col($row, 'residence_type');
+            $transport    = $col($row, 'transportation');
+            $rombel       = $col($row, 'rombel');
+            $specialNeeds = $col($row, 'special_needs');
+            $childOrder   = $col($row, 'child_order');
+            $latitude     = $col($row, 'latitude');
+            $longitude    = $col($row, 'longitude');
+            $distance     = $col($row, 'distance');
 
             if (!in_array($gender, ['L', 'P'])) {
                 $gender = 'L';
@@ -1119,7 +1518,7 @@ class Students extends BaseController
             $students[] = [
                 'nisn'               => $nisn,
                 'nis'                => $nis,
-                'name'               => strtoupper($name),
+                'name'               => $name,
                 'nik'                => $nik,
                 'gender'             => $gender,
                 'birth_place'        => $birthPlace,
@@ -1134,22 +1533,22 @@ class Students extends BaseController
                 'special_needs'      => $specialNeeds,
                 'child_order'        => $childOrder,
                 'rombel'             => $rombel,
-                'father_name'        => trim((string)($row[24] ?? '')),
-                'father_birth_year'  => trim((string)($row[25] ?? '')),
-                'father_education'   => trim((string)($row[26] ?? '')),
-                'father_job'         => trim((string)($row[27] ?? '')),
-                'father_income'      => trim((string)($row[28] ?? '')),
-                'father_nik'         => trim((string)($row[29] ?? '')),
-                'mother_name'        => trim((string)($row[30] ?? '')),
-                'mother_birth_year'  => trim((string)($row[31] ?? '')),
-                'mother_education'   => trim((string)($row[32] ?? '')),
-                'mother_job'         => trim((string)($row[33] ?? '')),
-                'mother_income'      => trim((string)($row[34] ?? '')),
-                'mother_nik'         => trim((string)($row[35] ?? '')),
-                'guardian_name'      => trim((string)($row[36] ?? '')),
-                'guardian_education' => trim((string)($row[38] ?? '')),
-                'guardian_job'       => trim((string)($row[39] ?? '')),
-                'guardian_income'    => trim((string)($row[40] ?? '')),
+                'father_name'        => $col($row, 'father_name'),
+                'father_birth_year'  => $col($row, 'father_birth_year'),
+                'father_education'   => $col($row, 'father_education'),
+                'father_job'         => $col($row, 'father_job'),
+                'father_income'      => $col($row, 'father_income'),
+                'father_nik'         => $this->normalizeIdentifier($col($row, 'father_nik')),
+                'mother_name'        => $col($row, 'mother_name'),
+                'mother_birth_year'  => $col($row, 'mother_birth_year'),
+                'mother_education'   => $col($row, 'mother_education'),
+                'mother_job'         => $col($row, 'mother_job'),
+                'mother_income'      => $col($row, 'mother_income'),
+                'mother_nik'         => $this->normalizeIdentifier($col($row, 'mother_nik')),
+                'guardian_name'      => $col($row, 'guardian_name'),
+                'guardian_education' => $col($row, 'guardian_education'),
+                'guardian_job'       => $col($row, 'guardian_job'),
+                'guardian_income'    => $col($row, 'guardian_income'),
             ];
         }
 
@@ -1167,13 +1566,13 @@ class Students extends BaseController
         foreach ($rows as $i => $row) {
             if ($i == 0) continue; // skip header
 
-            $nisn       = trim($row[0] ?? '');
-            $nis        = trim($row[1] ?? '');
-            $name       = trim($row[2] ?? '');
-            $gender     = strtoupper(trim($row[3] ?? 'L'));
-            $birthPlace = trim($row[4] ?? '');
-            $birthDate  = trim($row[5] ?? '');
-            $religion   = trim($row[6] ?? 'Islam');
+            $nisn       = $this->normalizeIdentifier($row[0] ?? '');
+            $nis        = $this->normalizeIdentifier($row[1] ?? '');
+            $name       = $this->normalizeStudentName($row[2] ?? '');
+            $gender     = strtoupper(trim((string)($row[3] ?? 'L')));
+            $birthPlace = trim((string)($row[4] ?? ''));
+            $birthDate  = $this->normalizeExcelDate($row[5] ?? '');
+            $religion   = trim((string)($row[6] ?? 'Islam'));
 
             if (empty($name)) continue;
 
@@ -1198,7 +1597,7 @@ class Students extends BaseController
             $students[] = [
                 'nisn'        => $nisn,
                 'nis'         => $nis,
-                'name'        => strtoupper($name),
+                'name'        => $name,
                 'nik'         => '',
                 'gender'      => $gender,
                 'birth_place' => $birthPlace,

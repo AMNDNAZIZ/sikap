@@ -58,6 +58,21 @@
   ?>
   <input type="hidden" name="students_json" value="<?= esc($studentsJson, 'attr') ?>">
 
+  <?php if (!empty($duplicate_in_file_count)): ?>
+    <div class="alert alert-info py-2 small mb-3 shadow-sm">
+      <i class="fas fa-filter me-1"></i>
+      <strong>Deduplikasi File Excel:</strong> Ditemukan <strong><?= (int)$duplicate_in_file_count ?> baris kembar</strong> di dalam file Excel yang sama dan telah digabungkan otomatis oleh sistem.
+    </div>
+  <?php endif; ?>
+
+  <?php if (!empty($possible_dup_count)): ?>
+    <div class="alert alert-warning border-warning py-2 small mb-3 shadow-sm">
+      <i class="fas fa-exclamation-triangle text-danger me-1"></i>
+      <strong>Peringatan Kemungkinan Data Kembar:</strong> Terdapat <strong><?= (int)$possible_dup_count ?> siswa berstatus BARU</strong> yang memiliki nama sama dengan siswa terdaftar di ESPATA (identitas NIK/NISN/NIS/Tanggal Lahir belum cocok).
+      Baris tersebut <strong>tidak dicentang otomatis</strong> untuk mencegah data ganda. Centang hanya jika itu memang siswa yang berbeda.
+    </div>
+  <?php endif; ?>
+
   <!-- Control & Settings Card -->
   <div class="card mb-3 shadow-sm">
     <div class="card-header bg-light">
@@ -68,11 +83,11 @@
         <div class="col-md-6">
           <label class="form-label fw-bold">Jika Data Siswa Sudah Ada di ESPATA:</label>
           <select name="sync_mode" class="form-select" required>
-            <option value="update" selected>✏️ Update - Timpa &amp; lengkapi data siswa yang sudah ada</option>
-            <option value="merge">🔀 Merge - Hanya isi field yang masih kosong</option>
-            <option value="skip">⏭️ Skip - Lewati (hanya tambahkan siswa baru)</option>
+            <option value="merge" selected>🔀 Merge - Hanya isi field yang masih kosong (Direkomendasikan)</option>
+            <option value="update">✏️ Update - Timpa data lama dengan Excel (identitas utama kosong di Excel tetap dijaga)</option>
+            <option value="skip">⏭️ Skip - Lewati biodata siswa terdaftar (hanya tambah siswa baru)</option>
           </select>
-          <small class="text-muted">Pencocokan bertingkat berdasarkan <code>NIK</code> &rarr; <code>NISN</code> &rarr; <code>NIS</code> &rarr; <code>Nama+Tgl Lahir</code></small>
+          <small class="text-muted">Pencocokan ternormalisasi (bebas angka 0 depan &amp; format tanggal Excel): <code>NIK</code> &rarr; <code>NISN</code> &rarr; <code>NIS</code> &rarr; <code>Nama+Tgl Lahir</code></small>
         </div>
         <div class="col-md-6">
           <label class="form-label fw-bold">Kelas Cadangan (Fallback Class):</label>
@@ -121,14 +136,19 @@
         <tbody>
           <?php if (!empty($students)): ?>
             <?php foreach ($students as $index => $s): ?>
-              <tr>
+              <tr class="<?= !empty($s['possible_duplicate']) ? 'table-warning' : '' ?>">
                 <td class="text-center">
-                  <input type="checkbox" name="selected_students[]" value="<?= $index ?>" class="form-check-input student-check" checked>
+                  <input type="checkbox" name="selected_students[]" value="<?= $index ?>" class="form-check-input student-check" <?= empty($s['possible_duplicate']) ? 'checked' : '' ?>>
                 </td>
                 <td>
                   <?php if (!empty($s['is_existing'])): ?>
-                    <span class="badge bg-warning text-dark">✏️ UPDATE</span>
-                    <small class="d-block text-muted" style="font-size:10px;">ID: #<?= $s['existing_id'] ?></small>
+                    <span class="badge bg-info text-dark">✏️ ADA (#<?= (int)$s['existing_id'] ?>)</span>
+                    <?php if (!empty($s['match_reason'])): ?>
+                      <small class="d-block text-muted" style="font-size:10px;">Cocok: <?= esc($s['match_reason']) ?></small>
+                    <?php endif; ?>
+                  <?php elseif (!empty($s['possible_duplicate'])): ?>
+                    <span class="badge bg-warning text-dark">⚠️ MIRIP (#<?= (int)$s['possible_duplicate_id'] ?>)</span>
+                    <small class="d-block text-danger" style="font-size:10px;" title="<?= esc($s['possible_duplicate_info']) ?>">Cek duplikat nama</small>
                   <?php else: ?>
                     <span class="badge bg-success">🟢 BARU</span>
                   <?php endif; ?>

@@ -370,18 +370,19 @@ $renderFooter = function ($stu, $class, $pageNum) {
     .rapor-footer {
       border-top: 1px solid #000;
       padding-top: 4px;
-      display: table;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
       font-size: 8.5pt;
       position: absolute;
       z-index: 2;
     }
     .footer-left {
-      display: table-cell;
       text-align: left;
     }
     .footer-right {
-      display: table-cell;
       text-align: right;
+      white-space: nowrap;
     }
 
     /* ── Mode Layar Browser (Screen Preview) ── */
@@ -402,7 +403,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
         left: 15mm;
         right: 15mm;
         bottom: 10mm;
-        width: auto;
+        width: calc(100% - 30mm);
       }
     }
 
@@ -541,7 +542,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
               <?php $ne = 1; foreach ($ekskulList as $ek): ?>
                 <tr>
                   <td class="nomor" style="text-align: center;"><?= $ne++ ?></td>
-                  <td><?= esc($ek['ekskul_name']) ?></td>
+                  <td class="mapel"><?= esc($ek['ekskul_name']) ?></td>
                   <td style="font-size: 9pt; text-align: justify;"><?= esc(!empty($ek['description']) ? $ek['description'] : ('Aktif dalam mengikuti kegiatan Ekstrakurikuler ' . $ek['ekskul_name'])) ?></td>
                 </tr>
               <?php endforeach; ?>
