@@ -344,6 +344,20 @@ class Kokurikuler extends BaseController
         $semester = $this->request->getPost('semester');
         $fase = trim((string)$this->request->getPost('fase'));
         $levelKelas = trim((string)$this->request->getPost('level_kelas'));
+        $postedLevels = \App\Models\KokurikulerDocumentModel::parseLevels($levelKelas);
+
+        if (count($postedLevels) !== 1) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Setiap perencanaan kokurikuler hanya diperbolehkan mencakup 1 level kelas (misalnya Level 5 saja atau Level 6 saja).'
+            ]);
+        }
+
+        $levelKelas = $postedLevels[0];
+        $expectedFase = \App\Services\JenjangService::getFaseByLevel((int)$levelKelas);
+        if ($expectedFase !== '') {
+            $fase = $expectedFase;
+        }
         
         // Auto-assign class_id & kunci fase/level kelas untuk wali kelas (role_id = 3)
         $classId = null;
@@ -357,8 +371,7 @@ class Kokurikuler extends BaseController
                 ]);
             }
 
-            $postedLevels = \App\Models\KokurikulerDocumentModel::parseLevels($levelKelas);
-            if ($postedLevels !== [$waliRestriction['level']] || $fase !== $waliRestriction['fase']) {
+            if ($levelKelas !== $waliRestriction['level'] || $fase !== $waliRestriction['fase']) {
                 return $this->response->setJSON([
                     'success' => false,
                     'message' => 'Wali kelas hanya dapat membuat perencanaan untuk level kelasnya sendiri (' . $waliRestriction['class_name'] . ' / Level ' . $waliRestriction['level'] . ', Fase ' . $waliRestriction['fase'] . ').'
@@ -371,22 +384,16 @@ class Kokurikuler extends BaseController
             $usedByTeacherId = (int)($user['related_id'] ?? 0);
         }
 
-        // Cek apakah sudah ada rencana untuk semester, level, dan scope kelas ini
-        $existingBuilder = $this->documentModel
-            ->where('year_id', $activeYear['id'])
-            ->where('semester', $semester)
-            ->where('level_kelas', $levelKelas);
-        if (!empty($classId)) {
-            $existingBuilder->where('class_id', $classId);
-        } else {
-            $existingBuilder->where('class_id IS NULL', null, false);
-        }
-        $existingDoc = $existingBuilder->first();
-        
-        if ($existingDoc) {
+        // Cek duplikat berdasarkan irisan level (termasuk dokumen lama yang masih lintas-level)
+        $overlapDoc = $this->documentModel->findOverlappingParentPlan((int)$activeYear['id'], (string)$semester, [$levelKelas]);
+        if ($overlapDoc) {
+            $overlapLevels = \App\Models\KokurikulerDocumentModel::parseLevels($overlapDoc['level_kelas'] ?? '');
+            $hint = count($overlapLevels) > 1
+                ? ' Pisahkan dokumen lama per level terlebih dahulu jika ingin membuat perencanaan khusus Level ' . $levelKelas . '.'
+                : '';
             return $this->response->setJSON([
                 'success' => false,
-                'message' => 'Sudah ada rencana kokurikuler untuk semester ' . $semester . ' di level kelas ' . $levelKelas . ' pada tahun ajaran ini.'
+                'message' => 'Level kelas ' . $levelKelas . ' sudah tercakup pada rencana kokurikuler "' . ($overlapDoc['tema'] ?? '-') . '" (Level ' . ($overlapDoc['level_kelas'] ?? '-') . ') untuk semester ' . $semester . '.' . $hint
             ]);
         }
 
@@ -529,6 +536,9 @@ class Kokurikuler extends BaseController
 
         $subDimensiConfig = new \Config\SubDimensiProfilLulusan();
         $waliRestriction = $this->getWaliClassRestriction($user);
+        $parsedLevels = \App\Models\KokurikulerDocumentModel::parseLevels($document['level_kelas'] ?? '');
+        $isMultiLevelLegacy = empty($document['parent_id']) && count($parsedLevels) > 1;
+        $levelUsageSummary = empty($document['parent_id']) ? $this->documentModel->getLevelUsageSummary((int)$id) : [];
 
         return view('admin/kokurikuler/edit', [
             'title' => 'Edit Dokumen Rencana Kokurikuler',
@@ -542,6 +552,8 @@ class Kokurikuler extends BaseController
             'penilaianCount' => $penilaianCount,
             'maxFilledPertemuan' => $maxFilledPertemuan,
             'waliRestriction' => $waliRestriction,
+            'isMultiLevelLegacy' => $isMultiLevelLegacy,
+            'levelUsageSummary' => $levelUsageSummary,
         ]);
     }
 
@@ -596,10 +608,18 @@ class Kokurikuler extends BaseController
         $levelKelas = trim((string)$this->request->getPost('level_kelas'));
         $jumlahPertemuan = (int)$this->request->getPost('jumlah_pertemuan');
 
+        $postedLevels = \App\Models\KokurikulerDocumentModel::parseLevels($levelKelas);
+        $oldLevels = \App\Models\KokurikulerDocumentModel::parseLevels($document['level_kelas'] ?? '');
+        if (empty($postedLevels)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Pilih level kelas untuk dokumen rencana kokurikuler.'
+            ]);
+        }
+
         if ((int)($user['role_id'] ?? 0) === 3) {
             $waliRestriction = $this->getWaliClassRestriction($user);
             if ($waliRestriction) {
-                $postedLevels = \App\Models\KokurikulerDocumentModel::parseLevels($levelKelas);
                 if ($postedLevels !== [$waliRestriction['level']] || $fase !== $waliRestriction['fase']) {
                     return $this->response->setJSON([
                         'success' => false,
@@ -609,7 +629,45 @@ class Kokurikuler extends BaseController
                 $fase = $waliRestriction['fase'];
                 $levelKelas = $waliRestriction['level'];
             }
+        } elseif (empty($document['parent_id'])) {
+            $sortedPosted = $postedLevels;
+            $sortedOld = $oldLevels;
+            sort($sortedPosted);
+            sort($sortedOld);
+
+            if (count($postedLevels) > 1 && $sortedPosted !== $sortedOld) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Setiap dokumen perencanaan hanya diperbolehkan mencakup 1 level kelas.'
+                ]);
+            }
+
+            $removedLevels = array_values(array_diff($oldLevels, $postedLevels));
+            if (!empty($removedLevels)) {
+                $usageSummary = $this->documentModel->getLevelUsageSummary((int)$id);
+                $protectedLevels = [];
+                foreach ($removedLevels as $remLvl) {
+                    if (!empty($usageSummary[$remLvl]['has_usage'])) {
+                        $protectedLevels[] = 'Level ' . $remLvl;
+                    }
+                }
+                if (!empty($protectedLevels)) {
+                    return $this->response->setJSON([
+                        'success' => false,
+                        'message' => implode(', ', $protectedLevels) . ' sudah memiliki data penilaian atau pelaksanaan siswa sehingga tidak boleh dilepas langsung. Gunakan tombol "Pisahkan per Level" agar nilai siswa tetap utuh.'
+                    ]);
+                }
+            }
+
+            if (count($postedLevels) === 1) {
+                $levelKelas = $postedLevels[0];
+                $expectedFase = \App\Services\JenjangService::getFaseByLevel((int)$levelKelas);
+                if ($expectedFase !== '') {
+                    $fase = $expectedFase;
+                }
+            }
         }
+
         $dimensiProfil = $this->request->getPost('dimensi_profil') ?? [];
         if (!is_array($dimensiProfil) || count($dimensiProfil) < 1 || count($dimensiProfil) > 3) {
             return $this->response->setJSON([
@@ -618,22 +676,28 @@ class Kokurikuler extends BaseController
             ]);
         }
 
-        // Cek duplikat untuk tahun ajaran dokumen (kecualikan dokumen ini sendiri & hormati scope class_id)
-        $dupBuilder = $this->documentModel
-            ->where('year_id', $document['year_id'])
-            ->where('semester', $semester)
-            ->where('level_kelas', $levelKelas)
-            ->where('id !=', $id);
-        if (!empty($document['class_id'])) {
-            $dupBuilder->where('class_id', $document['class_id']);
+        // Cek duplikat untuk tahun ajaran dokumen (irisan level untuk induk, atau class_id untuk turunan)
+        if (empty($document['parent_id'])) {
+            $overlapDoc = $this->documentModel->findOverlappingParentPlan((int)$document['year_id'], (string)$semester, $postedLevels, (int)$id);
+            if ($overlapDoc) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Level kelas ' . implode(', ', $overlapDoc['overlapping_levels']) . ' sudah tercakup pada rencana kokurikuler lain ("' . ($overlapDoc['tema'] ?? '-') . '") untuk semester ' . $semester . '.'
+                ]);
+            }
         } else {
-            $dupBuilder->where('class_id IS NULL', null, false);
-        }
-        if ($dupBuilder->first()) {
-            return $this->response->setJSON([
-                'success' => false,
-                'message' => 'Sudah ada rencana kokurikuler lain untuk semester ' . $semester . ' di level kelas ' . $levelKelas . ' pada tahun ajaran ini.'
-            ]);
+            $dupBuilder = $this->documentModel
+                ->where('year_id', $document['year_id'])
+                ->where('semester', $semester)
+                ->where('level_kelas', $levelKelas)
+                ->where('class_id', $document['class_id'])
+                ->where('id !=', $id);
+            if ($dupBuilder->first()) {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Sudah ada rencana kokurikuler lain untuk semester ' . $semester . ' di kelas ini pada tahun ajaran ini.'
+                ]);
+            }
         }
 
         // Proteksi pertemuan pelaksanaan yang sudah terisi
@@ -674,7 +738,7 @@ class Kokurikuler extends BaseController
 
         $data = [
             'semester' => $semester,
-            'fase' => $this->request->getPost('fase'),
+            'fase' => $fase,
             'level_kelas' => $levelKelas,
             'jumlah_pertemuan' => $jumlahPertemuan,
             'dimensi_profil' => json_encode(array_values($dimensiProfil), JSON_UNESCAPED_UNICODE),
@@ -764,6 +828,40 @@ class Kokurikuler extends BaseController
                 'message' => 'Gagal menyimpan perubahan: ' . $e->getMessage()
             ]);
         }
+    }
+
+    /**
+     * Pisahkan dokumen perencanaan lintas-level menjadi dokumen per 1 level tanpa menghapus nilai siswa.
+     */
+    public function splitLevels($id)
+    {
+        $user = session()->get('user') ?? [];
+        $document = $this->documentModel->find($id);
+
+        if (!$document) {
+            if ($this->request->isAJAX()) {
+                return $this->response->setJSON(['success' => false, 'message' => 'Dokumen tidak ditemukan.']);
+            }
+            return redirect()->back()->with('error', 'Dokumen tidak ditemukan.');
+        }
+
+        if (!$this->canManageDocument($document, $user)) {
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => 'Anda tidak memiliki akses untuk memisahkan dokumen ini.']);
+            }
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses untuk memisahkan dokumen ini.');
+        }
+
+        $result = $this->documentModel->splitMultiLevelPlan((int)$id);
+
+        if ($this->request->isAJAX()) {
+            return $this->response->setJSON($result);
+        }
+
+        if (!empty($result['success'])) {
+            return redirect()->to('admin/kokurikuler')->with('success', $result['message']);
+        }
+        return redirect()->back()->with('error', $result['message'] ?? 'Gagal memisahkan dokumen.');
     }
 
     /**

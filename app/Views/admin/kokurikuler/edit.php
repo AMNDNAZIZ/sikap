@@ -97,6 +97,36 @@ $lainnyaItems = ($jenisKokurikuler === 'lainnya' && !empty($kegiatanDetail['item
         </div>
     </div>
 
+    <?php if (!empty($isMultiLevelLegacy)): ?>
+        <div class="alert alert-danger border-danger shadow-sm">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+                <div>
+                    <h6 class="alert-heading fw-bold mb-1">
+                        <i class="bi bi-diagram-2-fill me-1"></i> Dokumen Perencanaan Masih Lintas Level (Level <?= esc(implode(', ', $selectedLevels)) ?>)
+                    </h6>
+                    <p class="mb-2 small">
+                        Berdasarkan ketentuan terbaru, setiap dokumen perencanaan kokurikuler hanya mencakup <strong>1 level kelas</strong>.
+                        Jika ada level yang sudah terlanjur memiliki penilaian siswa atau pelaksanaan, <strong>jangan melepas/menghapusnya secara manual</strong> — gunakan tombol pemisahan agar seluruh nilai siswa tetap utuh 100%.
+                    </p>
+                    <?php if (!empty($levelUsageSummary)): ?>
+                        <div class="d-flex flex-wrap gap-2 small">
+                            <?php foreach ($levelUsageSummary as $lvlKey => $lvlInfo): ?>
+                                <span class="badge <?= !empty($lvlInfo['has_usage']) ? 'bg-dark' : 'bg-secondary' ?>">
+                                    Level <?= esc($lvlKey) ?>:
+                                    <?= (int)($lvlInfo['penilaian_count'] ?? 0) ?> penilaian,
+                                    <?= (int)($lvlInfo['pelaksanaan_count'] ?? 0) ?> pelaksanaan
+                                </span>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+                <button type="button" class="btn btn-warning fw-bold flex-shrink-0 shadow-sm" id="btn_split_levels">
+                    <i class="bi bi-diagram-2 me-1"></i> Pisahkan per Level Sekarang
+                </button>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php if ($penilaianCount > 0): ?>
         <div class="alert alert-warning shadow-sm">
             <i class="bi bi-shield-exclamation me-1"></i>
@@ -175,13 +205,15 @@ $lainnyaItems = ($jenisKokurikuler === 'lainnya' && !empty($kegiatanDetail['item
                     <!-- Level Kelas -->
                     <div class="col-md-6 mb-3 form-group-select2">
                         <label class="form-label">Level Kelas <span class="text-danger">*</span></label>
-                        <select name="level_kelas[]" id="level_kelas" class="form-select" multiple required>
+                        <select name="<?= !empty($isMultiLevelLegacy) ? 'level_kelas[]' : 'level_kelas' ?>" id="level_kelas" class="form-select" <?= !empty($isMultiLevelLegacy) ? 'multiple' : '' ?> required>
                             <option value="">-- Pilih Fase terlebih dahulu --</option>
                         </select>
                         <?php if (!empty($waliRestriction)): ?>
                             <small class="text-muted">Terkunci khusus untuk level kelas Anda (Kelas <?= esc($waliRestriction['level']) ?>)</small>
+                        <?php elseif (!empty($isMultiLevelLegacy)): ?>
+                            <small class="text-muted">Dokumen lama lintas level. Anda hanya dapat melepas level yang belum dinilai, atau klik <strong>Pisahkan per Level Sekarang</strong> di atas.</small>
                         <?php else: ?>
-                            <small class="text-muted">Bisa pilih lebih dari satu kelas (sesuai fase yang dipilih)</small>
+                            <small class="text-muted">Pilih 1 level kelas sesuai fase (1 perencanaan berlaku untuk 1 level kelas)</small>
                         <?php endif; ?>
                     </div>
 
@@ -600,6 +632,8 @@ $(document).ready(function() {
         }
     }
 
+    const isMultiLevelLegacy = <?= !empty($isMultiLevelLegacy) ? 'true' : 'false' ?>;
+
     function populateLevelOptions(fase, preselectLevels = null) {
         const $levelKelas = $('#level_kelas');
         $levelKelas.empty();
@@ -607,7 +641,7 @@ $(document).ready(function() {
         if (waliRestriction && waliRestriction.level) {
             $levelKelas.prop('disabled', false);
             $levelKelas.append(new Option('Kelas ' + waliRestriction.level, waliRestriction.level, true, true));
-            $levelKelas.val([waliRestriction.level]).trigger('change');
+            $levelKelas.val(isMultiLevelLegacy ? [waliRestriction.level] : waliRestriction.level).trigger('change');
             $levelKelas.next('.select2-container').css({ 'pointer-events': 'none', 'opacity': '0.92' });
             return;
         }
@@ -629,11 +663,16 @@ $(document).ready(function() {
             case 'E': options = [{value: '10', text: 'Kelas 10'}]; break;
             case 'F': options = [{value: '11', text: 'Kelas 11'}, {value: '12', text: 'Kelas 12'}]; break;
         }
+        if (!isMultiLevelLegacy) {
+            $levelKelas.append(new Option('-- Pilih Level Kelas --', '', false, false));
+        }
         options.forEach(function(opt) {
             $levelKelas.append(new Option(opt.text, opt.value, false, false));
         });
         if (Array.isArray(preselectLevels) && preselectLevels.length > 0) {
-            $levelKelas.val(preselectLevels);
+            $levelKelas.val(isMultiLevelLegacy ? preselectLevels : preselectLevels[0]);
+        } else if (!isMultiLevelLegacy && options.length === 1) {
+            $levelKelas.val(options[0].value);
         }
         $levelKelas.trigger('change');
     }
@@ -940,9 +979,14 @@ $(document).ready(function() {
             return false;
         }
 
-        const levelKelas = $('#level_kelas').val() || [];
+        const rawLevelKelas = $('#level_kelas').val();
+        const levelKelas = Array.isArray(rawLevelKelas) ? rawLevelKelas.filter(Boolean) : (rawLevelKelas ? [String(rawLevelKelas)] : []);
         if (levelKelas.length === 0) {
-            alert('Pilih minimal 1 level kelas');
+            alert('Pilih level kelas untuk dokumen rencana kokurikuler ini.');
+            return false;
+        }
+        if (!isMultiLevelLegacy && levelKelas.length !== 1) {
+            alert('Setiap dokumen perencanaan hanya diperbolehkan mencakup 1 level kelas.');
             return false;
         }
 
@@ -955,6 +999,7 @@ $(document).ready(function() {
         const formEl = document.getElementById('formEditKokurikuler');
         const formData = new FormData(formEl);
         formData.delete('level_kelas[]');
+        formData.delete('level_kelas');
         formData.append('level_kelas', levelKelas.join(','));
 
         const $btnSubmit = $('#btn_submit');
@@ -1024,6 +1069,34 @@ $(document).ready(function() {
     $('#formEditKokurikuler').on('submit', function(e) {
         e.preventDefault();
         submitEditForm(false);
+    });
+
+    $('#btn_split_levels').on('click', function() {
+        if (!confirm('Pisahkan dokumen lintas-level ini menjadi dokumen terpisah per 1 level sekarang? Seluruh nilai siswa, rubrik, pelaksanaan, dan pelaporan yang sudah terisi tetap aman dan utuh.')) {
+            return;
+        }
+        const $btn = $(this).prop('disabled', true).html('<i class="bi bi-hourglass-split me-1"></i> Memisahkan...');
+        $.ajax({
+            url: '<?= base_url('admin/kokurikuler/split-levels/' . $document['id']) ?>',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+            },
+            success: function(res) {
+                if (res && res.success) {
+                    alert(res.message);
+                    window.location.href = '<?= base_url('admin/kokurikuler') ?>';
+                } else {
+                    alert((res && res.message) ? res.message : 'Gagal memisahkan dokumen.');
+                    $btn.prop('disabled', false).html('<i class="bi bi-diagram-2 me-1"></i> Pisahkan per Level Sekarang');
+                }
+            },
+            error: function() {
+                alert('Terjadi kesalahan saat memisahkan dokumen.');
+                $btn.prop('disabled', false).html('<i class="bi bi-diagram-2 me-1"></i> Pisahkan per Level Sekarang');
+            }
+        });
     });
 
     $('#btn_save_and_ai').on('click', function() {

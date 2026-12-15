@@ -966,7 +966,8 @@ Tugas:
 1. Perbaiki typo, salah ketik, dan ejaan sesuai PUEBI/EYD.
 2. Buang kata mubazir di awal seperti 'siswa dapat', 'peserta didik mampu', 'mampu', 'dapat'.
 3. Jadikan frasa kompetensi baku yang mengalir alami, diawali kata kerja aktif huruf kecil (contoh: 'memahami konsep...', 'menganalisis struktur...', 'menghitung volume...').
-4. Jangan tambahkan tanda titik di akhir frasa.
+4. Susun frasa secara ringkas dan padat tanpa menghilangkan kompetensi inti, agar gabungan deskripsi rapor tidak terlalu panjang (diupayakan maksimal 300 karakter per deskripsi siswa).
+5. Jangan tambahkan tanda titik di akhir frasa.
 
 Data input (JSON ID => Teks):
 {$jsonInput}
@@ -974,6 +975,9 @@ Data input (JSON ID => Teks):
 KEMBALIKAN HANYA JSON VALID TANPA MARKDOWN DAN TANPA TEKS LAIN DENGAN FORMAT:
 {\"ID\": \"frasa hasil perbaikan\"}";
 
+                        if (session_status() === PHP_SESSION_ACTIVE) {
+                            session_write_close();
+                        }
                         $aiResponse = $this->callAiPrompt($prompt, $aiConfig['api_key'], $aiConfig['provider']);
                         if (!empty($aiResponse)) {
                             if (preg_match('/\{[\s\S]*\}/', $aiResponse, $mJson)) {
@@ -1097,11 +1101,28 @@ KEMBALIKAN HANYA JSON VALID TANPA MARKDOWN DAN TANPA TEKS LAIN DENGAN FORMAT:
                 }
             }
 
+            $maxChars = 300;
+            $overLimitStudents = [];
+            foreach ($students as $stu) {
+                $sid = (int) $stu['id'];
+                $len = mb_strlen((string) ($descs[$sid] ?? ''), 'UTF-8');
+                if ($len > $maxChars) {
+                    $overLimitStudents[] = [
+                        'id'    => $sid,
+                        'name'  => $stu['name'],
+                        'chars' => $len,
+                    ];
+                }
+            }
+
             return $this->response->setJSON([
-                'status'       => 'success',
-                'descriptions' => $descs,
-                'ai_message'   => $aiMessage,
-                'used_ai'      => !empty($aiMessage) && strpos($aiMessage, 'Disempurnakan') !== false,
+                'status'              => 'success',
+                'descriptions'        => $descs,
+                'ai_message'          => $aiMessage,
+                'used_ai'             => !empty($aiMessage) && strpos($aiMessage, 'Disempurnakan') !== false,
+                'max_chars'           => $maxChars,
+                'over_limit_count'    => count($overLimitStudents),
+                'over_limit_students' => $overLimitStudents,
             ]);
         } catch (\Throwable $e) {
             log_message('error', '[Erapor::generateDesc] ' . $e->getMessage());
@@ -1145,9 +1166,13 @@ Tugas:
 1. Perbaiki typo, ejaan, tanda baca ganda, dan susunan kalimat agar baku sesuai PUEBI / EYD.
 2. Buat alur kalimat mengalir alami, padat, lugas, dan bernilai pedagogis positif.
 3. Tetap pertahankan format Kurikulum Merdeka (Menunjukkan penguasaan yang sangat baik dalam... / Perlu bimbingan dan peningkatan dalam...) dan substansi capaian kompetensinya.
+4. Ringkas redaksi agar tidak bertele-tele dan diupayakan maksimal 300 karakter bila memungkinkan tanpa menghilangkan kompetensi inti.
 
 KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan tanpa penutup:";
 
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
             $polished = $this->callAiPrompt($prompt, $aiConfig['api_key'], $aiConfig['provider']);
             if (!$polished) {
                 return $this->response->setJSON([
@@ -1157,11 +1182,16 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             }
 
             $polished = trim($polished, " \"'\n\r");
+            $maxChars = 300;
+            $charCount = mb_strlen($polished, 'UTF-8');
 
             return $this->response->setJSON([
-                'status'   => 'success',
-                'polished' => $polished,
-                'message'  => 'Deskripsi berhasil disempurnakan dengan AI (' . ucfirst($aiConfig['provider']) . ').'
+                'status'        => 'success',
+                'polished'      => $polished,
+                'char_count'    => $charCount,
+                'max_chars'     => $maxChars,
+                'is_over_limit' => $charCount > $maxChars,
+                'message'       => 'Deskripsi berhasil disempurnakan dengan AI (' . ucfirst($aiConfig['provider']) . ').'
             ]);
         } catch (\Throwable $e) {
             log_message('error', '[Erapor::polishStudentDesc] ' . $e->getMessage());

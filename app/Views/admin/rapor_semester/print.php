@@ -102,21 +102,17 @@ $renderFooter = function ($stu, $class, $pageNum) {
 
     /* ── Lembar Rapor per Halaman ── */
     .rapor-sheet, .rapor-sheet-last {
+      display: block;
       page-break-after: always;
-      page-break-inside: avoid;
-      break-inside: avoid;
       position: relative;
       box-sizing: border-box;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
     }
     .student-wrapper:last-child .rapor-sheet-last {
       page-break-after: auto;
     }
 
     .sheet-body {
-      flex: 1 0 auto;
+      display: block;
       width: 100%;
       position: relative;
       z-index: 1;
@@ -370,17 +366,14 @@ $renderFooter = function ($stu, $class, $pageNum) {
       letter-spacing: 1px;
     }
 
-    /* ── Footer Dokumen Rapor (Catatan Kaki Selalu di Bawah Halaman) ── */
+    /* ── Footer Dokumen Rapor (Catatan Kaki Selalu Proporsional di Bawah Halaman) ── */
     .rapor-footer {
-      flex-shrink: 0;
       border-top: 1px solid #000;
       padding-top: 4px;
-      margin-top: auto;
       display: table;
-      width: 100%;
       font-size: 8.5pt;
-      position: relative;
-      z-index: 1;
+      position: absolute;
+      z-index: 2;
     }
     .footer-left {
       display: table-cell;
@@ -401,9 +394,15 @@ $renderFooter = function ($stu, $class, $pageNum) {
         background: #fff;
         width: 210mm;
         min-height: 297mm;
-        padding: 10mm 15mm;
+        padding: 10mm 15mm 18mm;
         margin: 0 auto 25px;
         box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      }
+      .rapor-footer {
+        left: 15mm;
+        right: 15mm;
+        bottom: 10mm;
+        width: auto;
       }
     }
 
@@ -416,11 +415,17 @@ $renderFooter = function ($stu, $class, $pageNum) {
       }
       .rapor-sheet, .rapor-sheet-last {
         width: 100%;
+        min-height: 275.5mm;
         height: auto;
-        min-height: 272mm;
         margin: 0;
-        padding: 0;
+        padding: 0 0 9mm 0;
         box-shadow: none;
+      }
+      .rapor-footer {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
       }
     }
   </style>

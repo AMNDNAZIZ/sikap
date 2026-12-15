@@ -72,6 +72,10 @@
                         </thead>
                         <tbody>
                             <?php $no = 1; foreach ($documents as $doc): ?>
+                                <?php
+                                $docLevels = \App\Models\KokurikulerDocumentModel::parseLevels($doc['level_kelas'] ?? '');
+                                $isMultiLevelDoc = empty($doc['parent_id']) && count($docLevels) > 1;
+                                ?>
                                 <tr>
                                     <td><?= $no++ ?></td>
                                     <td><?= esc($doc['year_name']) ?></td>
@@ -83,6 +87,9 @@
                                             <br><small class="text-muted">Level <?= esc($doc['level_kelas']) ?></small>
                                         <?php else: ?>
                                             Level <?= esc($doc['level_kelas']) ?>
+                                            <?php if ($isMultiLevelDoc): ?>
+                                                <span class="badge bg-warning text-dark ms-1" title="Dokumen lama masih mencakup lebih dari 1 level">Lintas Level</span>
+                                            <?php endif; ?>
                                             <?php if (!empty($doc['child_count'])): ?>
                                                 <br><small class="text-success"><i class="bi bi-diagram-3"></i> <?= (int)$doc['child_count'] ?> kelas aktif</small>
                                             <?php endif; ?>
@@ -137,6 +144,14 @@
                                                    class="btn btn-success" title="Export PDF">
                                                     <i class="bi bi-file-pdf"></i>
                                                 </a>
+                                            <?php endif; ?>
+                                            <?php if (!$isReadOnly && $isMultiLevelDoc): ?>
+                                            <form action="<?= base_url('admin/kokurikuler/split-levels/' . $doc['id']) ?>" method="post" class="d-inline" onsubmit="return confirm('Dokumen ini masih mencakup beberapa level (Level <?= esc($doc['level_kelas']) ?>). Pisahkan menjadi dokumen terpisah per 1 level sekarang? Seluruh data penilaian, pelaksanaan, dan pelaporan siswa yang sudah masuk tetap utuh.')">
+                                                <?= csrf_field() ?>
+                                                <button type="submit" class="btn btn-warning" title="Pisahkan perencanaan lintas-level ini menjadi per 1 level tanpa menghapus nilai">
+                                                    <i class="bi bi-diagram-2"></i>
+                                                </button>
+                                            </form>
                                             <?php endif; ?>
                                             <a href="<?= base_url('admin/kokurikuler/activate-old-plan/' . $doc['id']) ?>" 
                                                class="btn btn-warning" 

@@ -360,6 +360,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
         $routes->post('store', 'Kokurikuler::store');
         $routes->get('edit/(:num)', 'Kokurikuler::edit/$1');
         $routes->post('update/(:num)', 'Kokurikuler::update/$1');
+        $routes->post('split-levels/(:num)', 'Kokurikuler::splitLevels/$1');
         $routes->post('generate-ai/(:num)', 'Kokurikuler::generateAI/$1');
         $routes->get('view/(:num)', 'Kokurikuler::view/$1');
         $routes->get('export-pdf/(:num)', 'Kokurikuler::exportPDF/$1');

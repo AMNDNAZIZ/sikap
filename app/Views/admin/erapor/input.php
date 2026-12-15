@@ -52,6 +52,20 @@
   font-size: 0.83rem;
   box-sizing: border-box;
 }
+.desc-input.desc-over-limit {
+  border-color: #dc3545 !important;
+  background-color: #fff8f8;
+}
+.desc-limit-warning {
+  font-size: 0.74rem;
+  color: #b02a37;
+  background-color: #fff3cd;
+  border: 1px solid #ffecb5;
+  border-radius: 4px;
+  padding: 4px 7px;
+  margin-top: 4px;
+  line-height: 1.3;
+}
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -103,8 +117,11 @@
 <div class="alert alert-info py-2 small mb-3">
   <i class="fas fa-info-circle me-1"></i>
   <strong>Panduan Pengisian:</strong> 
-  Pilih TP acuan pada tombol <em>Atur TP Acuan</em> (berlaku se-level kelas). Tentukan capaian <strong>Maks</strong> (tertinggi) dan <strong>Min</strong> (perlu bimbingan) per siswa dengan ceklis on/off (otomatis saling meniadakan). Deskripsi capaian kompetensi akan digenerate otomatis sesuai pilihan TP tersebut.
+  Pilih TP acuan pada tombol <em>Atur TP Acuan</em> (berlaku se-level kelas). Tentukan capaian <strong>Maks</strong> (tertinggi) dan <strong>Min</strong> (perlu bimbingan) per siswa dengan ceklis on/off (otomatis saling meniadakan). Deskripsi capaian kompetensi disarankan maksimal <strong>300 karakter</strong> agar hasil cetak rapor tetap rapi.
 </div>
+
+<!-- Peringatan live batas 300 karakter -->
+<div id="desc-limit-banner" class="alert alert-warning border-warning py-2 small mb-3 d-none shadow-sm"></div>
 
 <!-- Alert hasil simpan -->
 <div id="save-alert" class="d-none"></div>
@@ -342,14 +359,24 @@
 
                 <!-- Input Deskripsi Capaian Kompetensi -->
                 <td class="p-1 desc-td">
+                  <?php
+                    $initDescText = (string) ($stu['desc'] ?? '');
+                    $initDescLen  = mb_strlen($initDescText, 'UTF-8');
+                    $initOver     = $initDescLen > 300;
+                  ?>
                   <div class="desc-container">
                     <textarea name="descriptions[<?= $stu['id'] ?>]"
                               id="desc_<?= $stu['id'] ?>"
-                              class="form-control form-control-sm desc-input"
+                              data-student="<?= $stu['id'] ?>"
+                              data-student-name="<?= esc($stu['name']) ?>"
+                              class="form-control form-control-sm desc-input <?= $initOver ? 'desc-over-limit' : '' ?>"
                               rows="4"
-                              placeholder="Deskripsi capaian kompetensi..."><?= esc($stu['desc'] ?? '') ?></textarea>
-                    <div class="d-flex justify-content-between align-items-center mt-1 flex-shrink-0">
-                      <small class="text-muted fst-italic" style="font-size:0.72rem;">* Otomatis saat ceklis TP berubah</small>
+                              placeholder="Deskripsi capaian kompetensi..."><?= esc($initDescText) ?></textarea>
+                    <div class="d-flex justify-content-between align-items-center mt-1 flex-shrink-0 gap-1">
+                      <small class="text-muted fst-italic" style="font-size:0.72rem;">
+                        * Otomatis &bull;
+                        <span id="desc_counter_<?= $stu['id'] ?>" class="fw-semibold <?= $initOver ? 'text-danger' : 'text-secondary' ?>"><?= $initDescLen ?> / 300 karakter</span>
+                      </small>
                       <div class="d-flex align-items-center gap-2">
                         <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-generate-single" data-student="<?= $stu['id'] ?>" title="Generate ulang deskripsi siswa ini">
                           <i class="bi bi-magic me-1"></i>Regenerate
@@ -358,6 +385,10 @@
                           <i class="bi bi-stars text-warning me-0.5"></i>Poles AI
                         </button>
                       </div>
+                    </div>
+                    <div id="desc_warn_<?= $stu['id'] ?>" class="desc-limit-warning <?= $initOver ? '' : 'd-none' ?>">
+                      <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>
+                      Panjang deskripsi melebihi <strong>300 karakter</strong> (<span class="warn-char-count"><?= $initDescLen ?></span> karakter). Batasi pilihan TP atau ringkas kalimat agar cetak rapor rapi.
                     </div>
                   </div>
                 </td>
@@ -521,6 +552,91 @@ $(function() {
     return text ? (text.charAt(0).toLowerCase() + text.slice(1)) : '';
   }
 
+  // ── Pantau Batas Maksimal Karakter Deskripsi (300 Karakter) ────────
+  var DESC_MAX_CHARS = 300;
+
+  function escapeHtmlText(str) {
+    return $('<div>').text(str || '').html();
+  }
+
+  function collectOverLimitStudents() {
+    var list = [];
+    $('.desc-input').each(function() {
+      var val = $(this).val() || '';
+      var len = val.length;
+      if (len > DESC_MAX_CHARS) {
+        list.push({
+          id: $(this).data('student'),
+          name: $(this).data('student-name') || ('Siswa #' + $(this).data('student')),
+          chars: len
+        });
+      }
+    });
+    return list;
+  }
+
+  function updateDescLimitBanner() {
+    var overList = collectOverLimitStudents();
+    var banner = $('#desc-limit-banner');
+    if (!overList.length) {
+      banner.addClass('d-none').empty();
+      return;
+    }
+    var previewNames = overList.slice(0, 5).map(function(item) {
+      return '<strong>' + escapeHtmlText(item.name) + '</strong> (' + item.chars + ' karakter)';
+    }).join(', ');
+    if (overList.length > 5) {
+      previewNames += ', dan ' + (overList.length - 5) + ' siswa lainnya';
+    }
+    banner
+      .removeClass('d-none')
+      .html(
+        '<i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>' +
+        '<strong>Peringatan Batas Deskripsi (&gt; ' + DESC_MAX_CHARS + ' Karakter):</strong> ' +
+        'Terdapat <strong>' + overList.length + ' siswa</strong> dengan deskripsi melebihi ' + DESC_MAX_CHARS + ' karakter: ' +
+        previewNames + '. ' +
+        'Silakan batasi/kurangi pilihan TP (Maks/Min) atau ringkas kalimatnya agar hasil cetak rapor tidak meluber.'
+      );
+  }
+
+  function updateStudentDescLimit(stuId, skipBanner) {
+    var textarea = $('#desc_' + stuId);
+    if (!textarea.length) return 0;
+    var len = (textarea.val() || '').length;
+    var isOver = len > DESC_MAX_CHARS;
+
+    textarea.toggleClass('desc-over-limit', isOver);
+
+    var counter = $('#desc_counter_' + stuId);
+    if (counter.length) {
+      counter
+        .text(len + ' / ' + DESC_MAX_CHARS + ' karakter')
+        .toggleClass('text-danger', isOver)
+        .toggleClass('text-secondary', !isOver);
+    }
+
+    var warnBox = $('#desc_warn_' + stuId);
+    if (warnBox.length) {
+      warnBox.find('.warn-char-count').text(len);
+      warnBox.toggleClass('d-none', !isOver);
+    }
+
+    if (!skipBanner) {
+      updateDescLimitBanner();
+    }
+    return len;
+  }
+
+  function refreshAllDescLimits() {
+    $('.desc-input').each(function() {
+      var sid = $(this).data('student');
+      if (sid) {
+        updateStudentDescLimit(sid, true);
+      }
+    });
+    updateDescLimitBanner();
+  }
+
   function updateStudentDesc(stuId) {
     var maksItems = [];
     var minItems  = [];
@@ -546,7 +662,10 @@ $(function() {
       var target = $('#desc_' + stuId);
       target.val(parts.join(' ')).addClass('border-primary');
       setTimeout(function() { target.removeClass('border-primary'); }, 1200);
+      updateStudentDescLimit(stuId);
       adjustRowDescHeight(target.closest('tr'));
+    } else {
+      updateStudentDescLimit(stuId);
     }
   }
 
@@ -574,7 +693,8 @@ $(function() {
     });
   }
 
-  // Jalankan penyesuaian tinggi saat pertama kali dimuat & saat resize
+  // Jalankan penyesuaian tinggi & hitung karakter saat pertama kali dimuat & saat resize
+  refreshAllDescLimits();
   adjustAllDescHeights();
   setTimeout(adjustAllDescHeights, 150);
   setTimeout(adjustAllDescHeights, 600);
@@ -582,6 +702,10 @@ $(function() {
   $(window).on('load', adjustAllDescHeights);
 
   $(document).on('input', '.desc-input', function() {
+    var stuId = $(this).data('student');
+    if (stuId) {
+      updateStudentDescLimit(stuId);
+    }
     adjustRowDescHeight($(this).closest('tr'));
   });
 
@@ -708,10 +832,24 @@ $(function() {
           });
           var aiNote = res.ai_message || '';
           var icon = useAi ? '<i class="bi bi-stars text-warning me-1 fs-5"></i>' : '<i class="fas fa-magic me-1"></i>';
-          $('#save-alert')
-            .removeClass('d-none alert-danger')
-            .addClass('alert-success')
-            .html(icon + ' Berhasil menghasilkan deskripsi capaian untuk <strong>' + count + ' siswa</strong>!' + aiNote + ' Silakan review dan klik <strong>Simpan Nilai & Deskripsi</strong>.');
+          refreshAllDescLimits();
+
+          var overList = collectOverLimitStudents();
+          if (overList.length > 0) {
+            var overNote = '<div class="mt-2 pt-2 border-top border-warning text-dark small">' +
+              '<i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>' +
+              '<strong>Peringatan:</strong> Meskipun kalimat sudah diolah' + (useAi ? ' oleh AI' : '') + ', masih terdapat <strong>' + overList.length + ' siswa</strong> dengan deskripsi melebihi <strong>' + DESC_MAX_CHARS + ' karakter</strong>. ' +
+              'Silakan batasi/kurangi ceklis pilihan TP pada siswa yang ditandai merah di bawah sebelum mencetak rapor.</div>';
+            $('#save-alert')
+              .removeClass('d-none alert-danger alert-success')
+              .addClass('alert-warning')
+              .html(icon + ' Berhasil menghasilkan deskripsi capaian untuk <strong>' + count + ' siswa</strong>!' + aiNote + overNote);
+          } else {
+            $('#save-alert')
+              .removeClass('d-none alert-danger alert-warning')
+              .addClass('alert-success')
+              .html(icon + ' Berhasil menghasilkan deskripsi capaian untuk <strong>' + count + ' siswa</strong>!' + aiNote + ' Seluruh deskripsi sudah berada dalam batas aman (&le; ' + DESC_MAX_CHARS + ' karakter). Silakan review dan klik <strong>Simpan Nilai & Deskripsi</strong>.');
+          }
           setTimeout(adjustAllDescHeights, 50);
           window.scrollTo({top: 0, behavior: 'smooth'});
         } else {
@@ -767,10 +905,24 @@ $(function() {
       },
       success: function(res) {
         if (res.status === 'success' && res.polished) {
-          targetTextarea.val(res.polished).addClass('border-success border-2');
-          setTimeout(function() {
-            targetTextarea.removeClass('border-success border-2');
-          }, 3000);
+          targetTextarea.val(res.polished);
+          var newLen = updateStudentDescLimit(studentId);
+          var stuName = targetTextarea.data('student-name') || ('Siswa #' + studentId);
+          if (newLen > DESC_MAX_CHARS) {
+            $('#save-alert')
+              .removeClass('d-none alert-success alert-danger')
+              .addClass('alert-warning')
+              .html(
+                '<i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>' +
+                'Kalimat deskripsi untuk <strong>' + escapeHtmlText(stuName) + '</strong> sudah diperbaiki AI, namun masih berjumlah <strong>' + newLen + ' karakter</strong> (melebihi batas ' + DESC_MAX_CHARS + ' karakter). ' +
+                'Silakan kurangi ceklis pilihan TP siswa tersebut atau ringkas kalimatnya.'
+              );
+          } else {
+            targetTextarea.addClass('border-success border-2');
+            setTimeout(function() {
+              targetTextarea.removeClass('border-success border-2');
+            }, 3000);
+          }
           adjustRowDescHeight(targetTextarea.closest('tr'));
         } else {
           alert(res.message || 'Gagal memoles deskripsi dengan AI.');
@@ -792,6 +944,20 @@ $(function() {
   // ── Submit Simpan Nilai, TP, & Deskripsi via AJAX ───────────────────
   $('#erapor-form').on('submit', function(e) {
     e.preventDefault();
+
+    var overList = collectOverLimitStudents();
+    if (overList.length > 0) {
+      var confirmText = 'PERINGATAN BATAS DESKRIPSI (' + DESC_MAX_CHARS + ' KARAKTER)\n\n' +
+        'Terdapat ' + overList.length + ' siswa dengan deskripsi melebihi ' + DESC_MAX_CHARS + ' karakter:\n- ' +
+        overList.slice(0, 6).map(function(item) { return item.name + ' (' + item.chars + ' karakter)'; }).join('\n- ') +
+        (overList.length > 6 ? '\n- ...dan ' + (overList.length - 6) + ' siswa lainnya' : '') +
+        '\n\nDeskripsi yang terlalu panjang berisiko merusak tata letak hasil cetak rapor.\n' +
+        'Klik "Batal" untuk membatasi pilihan TP terlebih dahulu, atau "OK" jika tetap ingin menyimpan.';
+      if (!confirm(confirmText)) {
+        return;
+      }
+    }
+
     var btn = $('#btn-save').prop('disabled', true).text('Menyimpan...');
 
     $.ajax({

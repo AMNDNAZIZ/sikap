@@ -195,13 +195,13 @@
                     <!-- Level Kelas -->
                     <div class="col-md-6 mb-3 form-group-select2">
                         <label class="form-label">Level Kelas <span class="text-danger">*</span></label>
-                        <select name="level_kelas[]" id="level_kelas" class="form-select" multiple required <?= empty($waliRestriction) ? 'disabled' : '' ?>>
+                        <select name="level_kelas" id="level_kelas" class="form-select" required <?= empty($waliRestriction) ? 'disabled' : '' ?>>
                             <option value="">-- Pilih Fase terlebih dahulu --</option>
                         </select>
                         <?php if (!empty($waliRestriction)): ?>
                             <small class="text-muted">Terkunci khusus untuk level kelas Anda (Kelas <?= esc($waliRestriction['level']) ?>) dan otomatis dapat dipakai kelas selevel lainnya.</small>
                         <?php else: ?>
-                            <small class="text-muted">Bisa pilih lebih dari satu kelas (sesuai fase yang dipilih)</small>
+                            <small class="text-muted">Pilih 1 level kelas sesuai fase (1 perencanaan berlaku untuk seluruh kelas pada 1 level tersebut)</small>
                         <?php endif; ?>
                     </div>
 
@@ -629,7 +629,7 @@ $(document).ready(function() {
         if (waliRestriction && waliRestriction.level) {
             $levelKelas.prop('disabled', false);
             $levelKelas.append(new Option('Kelas ' + waliRestriction.level, waliRestriction.level, true, true));
-            $levelKelas.val([waliRestriction.level]).trigger('change');
+            $levelKelas.val(waliRestriction.level).trigger('change');
             $levelKelas.next('.select2-container').css({ 'pointer-events': 'none', 'opacity': '0.92' });
             return;
         }
@@ -679,10 +679,13 @@ $(document).ready(function() {
                     break;
             }
             
-            // Add options to select
+            $levelKelas.append(new Option('-- Pilih Level Kelas --', '', false, false));
             options.forEach(function(opt) {
                 $levelKelas.append(new Option(opt.text, opt.value, false, false));
             });
+            if (options.length === 1) {
+                $levelKelas.val(options[0].value);
+            }
             
             // Trigger change to update Select2
             $levelKelas.trigger('change');
@@ -691,7 +694,6 @@ $(document).ready(function() {
             $levelKelas.prop('disabled', true);
             $levelKelas.append(new Option('-- Pilih Fase terlebih dahulu --', '', false, false));
             $levelKelas.trigger('change');
-        $levelKelas.trigger('change');
         }
     });
 
@@ -986,12 +988,19 @@ $(document).ready(function() {
         }
         
         // Prepare data
+        const rawLevelKelas = $('#level_kelas').val();
+        const levelKelas = Array.isArray(rawLevelKelas) ? rawLevelKelas.filter(Boolean) : (rawLevelKelas ? [String(rawLevelKelas)] : []);
+        if (levelKelas.length !== 1) {
+            alert('Pilih tepat 1 level kelas untuk perencanaan kokurikuler ini.');
+            return false;
+        }
+
         const formData = new FormData(this);
         
-        // Convert level_kelas array to comma-separated string
-        const levelKelas = $('#level_kelas').val();
+        // Normalize level_kelas to single string
         formData.delete('level_kelas[]');
-        formData.append('level_kelas', levelKelas.join(','));
+        formData.delete('level_kelas');
+        formData.append('level_kelas', levelKelas[0]);
         
         // Disable submit button
         $('#btn_submit').prop('disabled', true).html('<i class="bi bi-hourglass-split"></i> Menyimpan...');
@@ -1281,11 +1290,11 @@ $(document).ready(function() {
         // 3. Set Level Kelas (Wait 150ms for options to populate)
         setTimeout(function() {
             if (waliRestriction && waliRestriction.level) {
-                $('#level_kelas').val([waliRestriction.level]).trigger('change');
-            } else if (pkg.level_kelas && Array.isArray(pkg.level_kelas) && pkg.level_kelas.length > 0) {
-                $('#level_kelas').val(pkg.level_kelas).trigger('change');
+                $('#level_kelas').val(String(waliRestriction.level)).trigger('change');
             } else if ($('#ai_consult_level_kelas').val()) {
-                $('#level_kelas').val([$('#ai_consult_level_kelas').val()]).trigger('change');
+                $('#level_kelas').val(String($('#ai_consult_level_kelas').val())).trigger('change');
+            } else if (pkg.level_kelas && Array.isArray(pkg.level_kelas) && pkg.level_kelas.length > 0) {
+                $('#level_kelas').val(String(pkg.level_kelas[0])).trigger('change');
             }
         }, 150);
 

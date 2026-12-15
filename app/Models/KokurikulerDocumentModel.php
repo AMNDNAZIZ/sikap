@@ -346,7 +346,387 @@ class KokurikulerDocumentModel extends Model
             }
         }
 
+        // Bersihkan turunan kosong pada level yang sudah dilepas dari dokumen induk
+        $allChildren = $this->select('kokurikuler_documents.id, kokurikuler_documents.level_kelas, classes.level as class_level')
+            ->join('classes', 'classes.id = kokurikuler_documents.class_id', 'left')
+            ->where('kokurikuler_documents.parent_id', $parentDocId)
+            ->findAll();
+
+        foreach ($allChildren as $ch) {
+            $chLevel = trim((string)($ch['class_level'] ?? $ch['level_kelas'] ?? ''));
+            if ($chLevel !== '' && !in_array($chLevel, $levels, true)) {
+                $chId = (int)$ch['id'];
+                $usage = $this->getDocumentUsageCounts($chId);
+                if (!$usage['has_usage']) {
+                    $pelaksanaanModel->where('document_id', $chId)->delete();
+                    $rubrikModel->where('document_id', $chId)->delete();
+                    $this->delete($chId);
+                }
+            }
+        }
+
         return $syncedCount;
+    }
+
+    /**
+     * Hitung jumlah penggunaan aktual (penilaian, pelaksanaan terisi, laporan) pada suatu dokumen.
+     */
+    public function getDocumentUsageCounts(int $docId): array
+    {
+        $penilaianCount = $this->db->table('kokurikuler_penilaian')
+            ->where('document_id', $docId)
+            ->countAllResults();
+
+        $pelaksanaanCount = $this->db->table('kokurikuler_pelaksanaan')
+            ->where('document_id', $docId)
+            ->groupStart()
+                ->where('status !=', 'belum_dilaksanakan')
+                ->orGroupStart()
+                    ->where('catatan_pelaksanaan IS NOT NULL', null, false)
+                    ->where('catatan_pelaksanaan !=', '')
+                ->groupEnd()
+                ->orGroupStart()
+                    ->where('dokumentasi IS NOT NULL', null, false)
+                    ->where('dokumentasi !=', '')
+                ->groupEnd()
+            ->groupEnd()
+            ->countAllResults();
+
+        $laporanCount = $this->db->table('kokurikuler_laporan')
+            ->where('document_id', $docId)
+            ->countAllResults();
+
+        return [
+            'penilaian_count'   => (int)$penilaianCount,
+            'pelaksanaan_count' => (int)$pelaksanaanCount,
+            'laporan_count'     => (int)$laporanCount,
+            'has_usage'         => ($penilaianCount > 0 || $pelaksanaanCount > 0 || $laporanCount > 0),
+        ];
+    }
+
+    /**
+     * Cari dokumen perencanaan sumber (parent_id IS NULL) lain yang memiliki irisan level kelas
+     * pada tahun ajaran dan semester yang sama.
+     */
+    public function findOverlappingParentPlan(int $yearId, string $semester, array $levels, ?int $excludeDocId = null): ?array
+    {
+        $targetLevels = array_values(array_unique(array_filter(array_map('trim', $levels), static fn ($v) => $v !== '')));
+        if (empty($targetLevels)) {
+            return null;
+        }
+
+        $builder = $this->where('year_id', $yearId)
+            ->where('semester', $semester)
+            ->where('parent_id IS NULL', null, false);
+
+        if ($excludeDocId !== null && $excludeDocId > 0) {
+            $builder->where('id !=', $excludeDocId);
+        }
+
+        $candidates = $builder->orderBy('id', 'ASC')->findAll();
+        foreach ($candidates as $cand) {
+            $candLevels = self::parseLevels($cand['level_kelas'] ?? '');
+            $overlap = array_values(array_intersect($targetLevels, $candLevels));
+            if (!empty($overlap)) {
+                $cand['overlapping_levels'] = $overlap;
+                return $cand;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Rangkuman pemakaian tiap level pada dokumen induk (mencakup turunan kelas maupun penilaian langsung pada induk).
+     */
+    public function getLevelUsageSummary(int $parentDocId): array
+    {
+        $parentDoc = $this->find($parentDocId);
+        if (!$parentDoc) {
+            return [];
+        }
+
+        $levels = self::parseLevels($parentDoc['level_kelas'] ?? '');
+        $children = $this->select('kokurikuler_documents.id, kokurikuler_documents.level_kelas, kokurikuler_documents.class_id, classes.name as class_name, classes.level as class_level')
+            ->join('classes', 'classes.id = kokurikuler_documents.class_id', 'left')
+            ->where('kokurikuler_documents.parent_id', $parentDocId)
+            ->orderBy('classes.name', 'ASC')
+            ->findAll();
+
+        foreach ($children as $ch) {
+            $chLvl = trim((string)($ch['class_level'] ?? $ch['level_kelas'] ?? ''));
+            if ($chLvl !== '' && !in_array($chLvl, $levels, true)) {
+                $levels[] = $chLvl;
+            }
+        }
+
+        $summary = [];
+        foreach ($levels as $lvl) {
+            $summary[$lvl] = [
+                'level'             => $lvl,
+                'child_ids'         => [],
+                'classes'           => [],
+                'penilaian_count'   => 0,
+                'pelaksanaan_count' => 0,
+                'laporan_count'     => 0,
+                'has_usage'         => false,
+            ];
+        }
+
+        foreach ($children as $ch) {
+            $chLvl = trim((string)($ch['class_level'] ?? $ch['level_kelas'] ?? ''));
+            if ($chLvl === '' || !isset($summary[$chLvl])) {
+                continue;
+            }
+            $chId = (int)$ch['id'];
+            $usage = $this->getDocumentUsageCounts($chId);
+            $summary[$chLvl]['child_ids'][] = $chId;
+            if (!empty($ch['class_name'])) {
+                $summary[$chLvl]['classes'][] = $ch['class_name'];
+            }
+            $summary[$chLvl]['penilaian_count'] += $usage['penilaian_count'];
+            $summary[$chLvl]['pelaksanaan_count'] += $usage['pelaksanaan_count'];
+            $summary[$chLvl]['laporan_count'] += $usage['laporan_count'];
+            if ($usage['has_usage']) {
+                $summary[$chLvl]['has_usage'] = true;
+            }
+        }
+
+        // Cek juga jika ada penilaian langsung di dokumen induk (ketika class_id IS NULL)
+        $directAssessments = $this->db->table('kokurikuler_penilaian kp')
+            ->select('kp.id, c.level as class_level')
+            ->join('student_records sr', 'sr.student_id = kp.student_id AND sr.academic_year_id = ' . (int)$parentDoc['year_id'] . ' AND sr.status = "aktif"', 'left')
+            ->join('classes c', 'c.id = sr.class_id', 'left')
+            ->where('kp.document_id', $parentDocId)
+            ->get()
+            ->getResultArray();
+
+        foreach ($directAssessments as $da) {
+            $lvl = trim((string)($da['class_level'] ?? ''));
+            if ($lvl !== '' && isset($summary[$lvl])) {
+                $summary[$lvl]['penilaian_count']++;
+                $summary[$lvl]['has_usage'] = true;
+            }
+        }
+
+        return $summary;
+    }
+
+    /**
+     * Pisahkan dokumen perencanaan lintas-level (mis. "5,6" atau "7,8,9") menjadi dokumen per 1 level
+     * tanpa menghapus nilai siswa, rubrik, pelaksanaan, maupun laporan yang sudah terisi.
+     */
+    public function splitMultiLevelPlan(int $parentDocId): array
+    {
+        $parentDoc = $this->find($parentDocId);
+        if (!$parentDoc) {
+            return ['success' => false, 'message' => 'Dokumen perencanaan tidak ditemukan.'];
+        }
+        if (!empty($parentDoc['parent_id'])) {
+            return ['success' => false, 'message' => 'Hanya dokumen perencanaan utama yang dapat dipisahkan per level.'];
+        }
+
+        $levels = self::parseLevels($parentDoc['level_kelas'] ?? '');
+        usort($levels, static fn ($a, $b) => (int)$a <=> (int)$b);
+        if (count($levels) <= 1) {
+            return ['success' => false, 'message' => 'Dokumen ini sudah hanya mencakup 1 level kelas.'];
+        }
+
+        $primaryLevel = $levels[0];
+        if (!empty($parentDoc['class_id'])) {
+            $ownCls = $this->db->table('classes')->select('level')->where('id', (int)$parentDoc['class_id'])->get()->getRowArray();
+            if ($ownCls && in_array((string)$ownCls['level'], $levels, true)) {
+                $primaryLevel = (string)$ownCls['level'];
+            }
+        }
+        $otherLevels = array_values(array_diff($levels, [$primaryLevel]));
+
+        $usageSummary = $this->getLevelUsageSummary($parentDocId);
+        $rubrikModel = new KokurikulerRubrikModel();
+        $pelaksanaanModel = new KokurikulerPelaksanaanModel();
+
+        $parentRubriks = $rubrikModel->where('document_id', $parentDocId)->orderBy('urutan', 'ASC')->findAll();
+        $parentPelaksanaan = $pelaksanaanModel->where('document_id', $parentDocId)->orderBy('pertemuan_ke', 'ASC')->findAll();
+        $parentLaporan = $this->db->table('kokurikuler_laporan')->where('document_id', $parentDocId)->get()->getRowArray();
+
+        $createdPlans = [];
+        $cleanedLevels = [];
+
+        $this->db->transBegin();
+        try {
+            // 1. Persempit dokumen utama hanya ke level primer
+            $primaryFase = \App\Services\JenjangService::getFaseByLevel((int)$primaryLevel);
+            $this->update($parentDocId, [
+                'level_kelas' => $primaryLevel,
+                'fase'        => $primaryFase,
+            ]);
+
+            $now = date('Y-m-d H:i:s');
+
+            // 2. Proses tiap level lain yang dipisahkan
+            foreach ($otherLevels as $lvl) {
+                $lvlFase = \App\Services\JenjangService::getFaseByLevel((int)$lvl);
+                $lvlUsage = $usageSummary[$lvl] ?? ['child_ids' => [], 'has_usage' => false];
+                $childIds = $lvlUsage['child_ids'] ?? [];
+                $hasUsage = !empty($lvlUsage['has_usage']);
+
+                // Jika dokumen sudah selesai atau level ini sudah terpakai (ada nilai/pelaksanaan), buatkan induk mandiri baru
+                if ($hasUsage || ($parentDoc['status'] ?? '') === 'completed') {
+                    $newParentPayload = [
+                        'year_id'                 => $parentDoc['year_id'],
+                        'semester'                => $parentDoc['semester'],
+                        'fase'                    => $lvlFase,
+                        'level_kelas'             => $lvl,
+                        'class_id'                => null,
+                        'jumlah_pertemuan'        => $parentDoc['jumlah_pertemuan'],
+                        'dimensi_profil'          => $parentDoc['dimensi_profil'],
+                        'tema'                    => $parentDoc['tema'],
+                        'jenis_kokurikuler'       => $parentDoc['jenis_kokurikuler'] ?? $parentDoc['bentuk_kegiatan'] ?? null,
+                        'bentuk_kegiatan_konkret' => $parentDoc['bentuk_kegiatan_konkret'] ?? '',
+                        'kegiatan_detail'         => $parentDoc['kegiatan_detail'],
+                        'tujuan_pembelajaran'     => $parentDoc['tujuan_pembelajaran'],
+                        'praktik_pedagogis'       => $parentDoc['praktik_pedagogis'],
+                        'lingkungan_belajar'      => $parentDoc['lingkungan_belajar'],
+                        'kemitraan'               => $parentDoc['kemitraan'],
+                        'teknologi_digital'       => $parentDoc['teknologi_digital'],
+                        'kegiatan_kokurikuler'    => $parentDoc['kegiatan_kokurikuler'],
+                        'status'                  => $parentDoc['status'],
+                        'is_template'             => $parentDoc['is_template'] ?? 1,
+                        'parent_id'               => null,
+                        'used_by_teacher_id'      => null,
+                        'created_by'              => $parentDoc['created_by'],
+                    ];
+
+                    $newParentId = (int)$this->insert($newParentPayload);
+
+                    // Pindahkan pointer child dokumen kelas pada level ini ke induk baru tanpa mengubah document_id penilaiannya
+                    if (!empty($childIds)) {
+                        $this->whereIn('id', $childIds)->set([
+                            'parent_id'   => $newParentId,
+                            'fase'        => $lvlFase,
+                            'level_kelas' => $lvl,
+                        ])->update();
+                    }
+
+                    // Jika terdapat rubrik/penilaian/pelaksanaan/laporan langsung pada dokumen induk lama untuk siswa di level ini, salin/pindahkan dengan pemetaan ID rubrik
+                    $rubrikIdMap = [];
+                    if (!empty($parentRubriks)) {
+                        foreach ($parentRubriks as $pr) {
+                            $this->db->table('kokurikuler_rubrik')->insert([
+                                'document_id'    => $newParentId,
+                                'dimensi_profil' => $pr['dimensi_profil'],
+                                'sub_dimensi'    => $pr['sub_dimensi'],
+                                'aspek_dinilai'  => $pr['aspek_dinilai'],
+                                'urutan'         => $pr['urutan'],
+                                'created_at'     => $now,
+                            ]);
+                            $newRubrikId = (int)$this->db->insertID();
+                            $rubrikIdMap[(int)$pr['id']] = $newRubrikId;
+                        }
+                    }
+
+                    $directPenilaianRows = $this->db->table('kokurikuler_penilaian kp')
+                        ->select('kp.id, kp.penilaian_detail')
+                        ->join('student_records sr', 'sr.student_id = kp.student_id AND sr.academic_year_id = ' . (int)$parentDoc['year_id'] . ' AND sr.status = "aktif"', 'inner')
+                        ->join('classes c', 'c.id = sr.class_id', 'inner')
+                        ->where('kp.document_id', $parentDocId)
+                        ->where('c.level', $lvl)
+                        ->get()
+                        ->getResultArray();
+
+                    foreach ($directPenilaianRows as $dp) {
+                        $detailArr = json_decode($dp['penilaian_detail'] ?? '{}', true);
+                        if (is_array($detailArr) && !empty($rubrikIdMap)) {
+                            $remapped = [];
+                            foreach ($detailArr as $rId => $val) {
+                                $targetRId = $rubrikIdMap[(int)$rId] ?? $rId;
+                                $remapped[(string)$targetRId] = $val;
+                            }
+                            $detailJson = json_encode($remapped, JSON_UNESCAPED_UNICODE);
+                        } else {
+                            $detailJson = $dp['penilaian_detail'];
+                        }
+                        $this->db->table('kokurikuler_penilaian')
+                            ->where('id', (int)$dp['id'])
+                            ->update([
+                                'document_id'      => $newParentId,
+                                'penilaian_detail' => $detailJson,
+                            ]);
+                    }
+
+                    if (!empty($parentPelaksanaan)) {
+                        foreach ($parentPelaksanaan as $pp) {
+                            $pelaksanaanModel->insert([
+                                'document_id'             => $newParentId,
+                                'pertemuan_ke'            => $pp['pertemuan_ke'],
+                                'status'                  => $pp['status'],
+                                'tanggal_pelaksanaan'     => $pp['tanggal_pelaksanaan'],
+                                'catatan_pelaksanaan'     => $pp['catatan_pelaksanaan'],
+                                'dokumentasi'             => $pp['dokumentasi'],
+                                'alasan_tidak_terlaksana' => $pp['alasan_tidak_terlaksana'],
+                                'created_by'              => $pp['created_by'],
+                            ]);
+                        }
+                    }
+
+                    if (!empty($parentLaporan)) {
+                        $this->db->table('kokurikuler_laporan')->insert([
+                            'document_id' => $newParentId,
+                            'refleksi'    => $parentLaporan['refleksi'],
+                            'rekomendasi' => $parentLaporan['rekomendasi'],
+                            'created_by'  => $parentLaporan['created_by'],
+                            'created_at'  => $now,
+                            'updated_at'  => $now,
+                        ]);
+                    }
+
+                    // Sinkronkan kelas aktif lain di level ini jika memang tidak ada penilaian langsung di parent
+                    if (($parentDoc['status'] ?? '') === 'completed' && empty($directPenilaianRows)) {
+                        $this->syncParentPlanToClasses($newParentId);
+                    }
+
+                    $createdPlans[] = [
+                        'id'        => $newParentId,
+                        'level'     => $lvl,
+                        'has_usage' => $hasUsage,
+                    ];
+                } else {
+                    // Draft yang masih kosong pada level ini: hapus turunan kosong jika ada
+                    foreach ($childIds as $chId) {
+                        $pelaksanaanModel->where('document_id', (int)$chId)->delete();
+                        $rubrikModel->where('document_id', (int)$chId)->delete();
+                        $this->delete((int)$chId);
+                    }
+                    $cleanedLevels[] = $lvl;
+                }
+            }
+
+            if ($this->db->transStatus() === false) {
+                $this->db->transRollback();
+                return ['success' => false, 'message' => 'Gagal memisahkan dokumen perencanaan per level (transaksi dibatalkan).'];
+            }
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            log_message('error', '[Kokurikuler::splitMultiLevelPlan] ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Terjadi kesalahan saat memisahkan perencanaan: ' . $e->getMessage()];
+        }
+
+        // Pastikan turunan level primer tetap tersinkron jika dokumen completed & tidak ada penilaian langsung
+        $hasDirectParentPenilaian = $this->db->table('kokurikuler_penilaian')->where('document_id', $parentDocId)->countAllResults() > 0;
+        if (($parentDoc['status'] ?? '') === 'completed' && !$hasDirectParentPenilaian) {
+            $this->syncParentPlanToClasses($parentDocId);
+        }
+
+        return [
+            'success'        => true,
+            'primary_id'     => $parentDocId,
+            'primary_level'  => $primaryLevel,
+            'created_plans'  => $createdPlans,
+            'cleaned_levels' => $cleanedLevels,
+            'message'        => 'Perencanaan berhasil dipisahkan menjadi dokumen per level. Seluruh data penilaian, pelaksanaan, dan pelaporan yang sudah masuk tetap utuh.',
+        ];
     }
 
     /**
