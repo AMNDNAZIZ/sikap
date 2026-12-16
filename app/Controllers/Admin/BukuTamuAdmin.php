@@ -128,28 +128,29 @@ class BukuTamuAdmin extends BaseController
 
         // Data rows
         $row = 5;
+        $decode = static fn($val) => html_entity_decode((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
         foreach ($data_tamu as $i => $tamu) {
             $instansiKet = $tamu['guest_type'] === 'dinas'
-                ? ($tamu['instansi'] ?? '-')
-                : ($tamu['is_ortu_siswa'] ? 'Orang Tua Siswa' : ($tamu['instansi'] ?? '-'));
+                ? $decode($tamu['instansi'] ?? '-')
+                : ($tamu['is_ortu_siswa'] ? 'Orang Tua Siswa' : $decode($tamu['instansi'] ?? '-'));
 
             $sheet->setCellValue('A' . $row, $i + 1);
             $sheet->setCellValue('B' . $row, date('d/m/Y H:i', strtotime($tamu['created_at'])));
             $sheet->setCellValue('C' . $row, ucfirst($tamu['guest_type']));
-            $sheet->setCellValue('D' . $row, $tamu['nama']);
+            $sheet->setCellValue('D' . $row, $decode($tamu['nama']));
             
             if ($type === 'umum') {
                 $sheet->setCellValue('E' . $row, $instansiKet);
-                $sheet->setCellValue('F' . $row, $tamu['tujuan']);
-                $sheet->setCellValue('G' . $row, $tamu['bertemu_dengan'] ?? '-');
-                $sheet->setCellValue('H' . $row, $tamu['no_hp'] ?? '-');
+                $sheet->setCellValue('F' . $row, $decode($tamu['tujuan']));
+                $sheet->setCellValue('G' . $row, $decode($tamu['bertemu_dengan'] ?? '-'));
+                $sheet->setCellValue('H' . $row, $decode($tamu['no_hp'] ?? '-'));
             } else {
                 // Kolom NIP diset sebagai string agar tidak berubah ke notasi saintifik
-                $sheet->setCellValueExplicit('E' . $row, $tamu['nip'] ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('E' . $row, $decode($tamu['nip'] ?: '-'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 $sheet->setCellValue('F' . $row, $instansiKet);
-                $sheet->setCellValue('G' . $row, $tamu['tujuan']);
-                $sheet->setCellValue('H' . $row, $tamu['bertemu_dengan'] ?? '-');
-                $sheet->setCellValue('I' . $row, $tamu['no_hp'] ?? '-');
+                $sheet->setCellValue('G' . $row, $decode($tamu['tujuan']));
+                $sheet->setCellValue('H' . $row, $decode($tamu['bertemu_dengan'] ?? '-'));
+                $sheet->setCellValue('I' . $row, $decode($tamu['no_hp'] ?? '-'));
             }
             $row++;
         }

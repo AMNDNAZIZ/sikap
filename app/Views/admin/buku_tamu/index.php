@@ -158,9 +158,13 @@
             </tr>
           <?php else: ?>
             <?php foreach ($data_tamu as $i => $tamu): ?>
+              <?php
+                $decode = static fn($val) => html_entity_decode((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+                $tujuanText = $decode($tamu['tujuan'] ?? '');
+              ?>
               <tr>
                 <td><?= $i + 1 ?></td>
-                <td><?= date('d/m/Y H:i', strtotime($tamu['created_at'])) ?></td>
+                <td data-order="<?= strtotime($tamu['created_at']) ?>"><?= date('d/m/Y H:i', strtotime($tamu['created_at'])) ?></td>
                 <td>
                   <?php if ($tamu['guest_type'] === 'dinas'): ?>
                     <span class="badge bg-warning text-dark">Dinas</span>
@@ -168,25 +172,25 @@
                     <span class="badge bg-primary">Umum</span>
                   <?php endif; ?>
                 </td>
-                <td class="fw-semibold"><?= esc($tamu['nama']) ?></td>
+                <td class="fw-semibold"><?= esc($decode($tamu['nama'])) ?></td>
                 <?php if (($filter['type'] ?? '') !== 'umum'): ?>
-                <td><?= esc($tamu['nip'] ?: '-') ?></td>
+                <td><?= esc($decode($tamu['nip'] ?: '-')) ?></td>
                 <?php endif; ?>
                 <td>
                   <?php if ($tamu['guest_type'] === 'dinas'): ?>
-                    <?= esc($tamu['instansi'] ?? '-') ?>
+                    <?= esc($decode($tamu['instansi'] ?? '-')) ?>
                   <?php elseif ($tamu['is_ortu_siswa']): ?>
                     <span class="text-muted fst-italic">Orang Tua Siswa</span>
                   <?php else: ?>
-                    <?= esc($tamu['instansi'] ?? '-') ?>
+                    <?= esc($decode($tamu['instansi'] ?? '-')) ?>
                   <?php endif; ?>
                 </td>
                 <td style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
-                    title="<?= esc($tamu['tujuan']) ?>">
-                  <?= esc($tamu['tujuan']) ?>
+                    title="<?= esc($tujuanText) ?>">
+                  <?= esc($tujuanText) ?>
                 </td>
-                <td><?= esc($tamu['bertemu_dengan'] ?? '-') ?></td>
-                <td><?= esc($tamu['no_hp'] ?? '-') ?></td>
+                <td><?= esc($decode($tamu['bertemu_dengan'] ?? '-')) ?></td>
+                <td><?= esc($decode($tamu['no_hp'] ?? '-')) ?></td>
                 <td>
                   <form action="<?= base_url('admin/buku-tamu/delete/' . $tamu['id']) ?>" method="post" class="d-inline" onsubmit="return confirm('Hapus data tamu ini?')" id="form-hapus-<?= $tamu['id'] ?>">
                     <?= csrf_field() ?>
@@ -216,7 +220,7 @@
       $('#tbl-buku-tamu').DataTable({
         order: [[1, 'desc']],
         columnDefs: [
-          { orderable: false, targets: [8] }
+          { orderable: false, targets: -1 }
         ]
       });
     }

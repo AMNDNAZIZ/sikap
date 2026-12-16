@@ -638,6 +638,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->post('erapor/import-confirm', 'Erapor::importConfirm', ['filter' => 'auth:1,3']);
 
     // Leger View & Print Nilai Kelas — Admin, Kepsek, Guru
+    $routes->get('erapor/leger',                     'Erapor::legerIndex',      $auth123);
     $routes->get('erapor/leger/(:num)/(:num)',       'Erapor::legerView/$1/$2',  $auth123);
     $routes->get('erapor/leger/(:num)',              'Erapor::legerView/$1/1',   $auth123);
     $routes->get('erapor/print-leger/(:num)/(:num)', 'Erapor::printLeger/$1/$2', $auth123);
