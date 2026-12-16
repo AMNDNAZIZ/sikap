@@ -318,6 +318,10 @@
                                 <input class="form-check-input" type="checkbox" name="tampil_ttd" id="toggleTTD" value="1" checked>
                                 <label class="form-check-label" for="toggleTTD">Tampilkan Tanda Tangan Kepsek</label>
                             </div>
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" name="tampil_ttd_wali" id="toggleTTDWali" value="1">
+                                <label class="form-check-label" for="toggleTTDWali">Tampilkan Tanda Tangan Wali Kelas</label>
+                            </div>
                         </div>
                     </div>
                 </div>
