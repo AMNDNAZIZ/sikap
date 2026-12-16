@@ -18,7 +18,7 @@
         /* Tanda tangan kepala sekolah / wali kelas */
         .ttd-wrapper { margin-top: 12px; width: 220px; float: right; text-align: center; page-break-inside: avoid; font-size: 14px; }
         .ttd-wrapper .ttd-line,
-        .ttd-box .ttd-line { margin-top: 40px; border-top: 1px solid #000; width: 100%; display: block; }
+        .ttd-box .ttd-line { margin-top: 75px; border-top: 1px solid #000; width: 100%; display: block; }
         .ttd-clearfix { clear: both; }
         .ttd-table { width: 100%; border-collapse: collapse; margin-top: 12px; page-break-inside: avoid; }
         .ttd-table td { border: none; padding: 0; text-align: center; vertical-align: top; font-size: 14px; }
