@@ -78,6 +78,69 @@
         </small>
       </div>
 
+      <!-- Arsip Penanda Tangan Leger (Wali Kelas & Kepala Sekolah pada Tahun Tersebut) -->
+      <div class="mb-4 p-3 bg-light rounded border">
+        <h6 class="fw-bold mb-2">✍️ Penanda Tangan Leger pada Tahun Ajaran Ini (Opsional / Arsip Historis)</h6>
+        <small class="text-muted d-block mb-3">
+          Jika mengimpor leger tahun ajaran sebelumnya, isi Wali Kelas &amp; Kepala Sekolah yang menjabat pada tahun tersebut agar saat cetak leger tanda tangannya sesuai.
+        </small>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Wali Kelas saat itu</label>
+            <select name="wali_teacher_id" id="wali_teacher_id" class="form-select form-select-sm mb-2">
+              <option value="0">-- Gunakan Wali Kelas Saat Ini / Pilih Guru --</option>
+              <?php foreach (($teachers ?? []) as $t): ?>
+                <option value="<?= $t['id'] ?>" data-name="<?= esc($t['name'], 'attr') ?>" data-nip="<?= esc($t['nip'] ?? '', 'attr') ?>">
+                  <?= esc($t['name']) ?><?= !empty($t['nip']) ? ' (NIP: ' . esc($t['nip']) . ')' : '' ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="wali_manual" value="1" id="chkWaliManual">
+              <label class="form-check-label small" for="chkWaliManual">
+                Input Manual (Jika guru sudah pensiun / mutasi)
+              </label>
+            </div>
+            <div id="wali-manual-fields" class="row g-2" style="display:none;">
+              <div class="col-7">
+                <input type="text" name="wali_name" id="wali_name_input" class="form-control form-control-sm" placeholder="Nama Wali Kelas">
+              </div>
+              <div class="col-5">
+                <input type="text" name="wali_nip" id="wali_nip_input" class="form-control form-control-sm" placeholder="NIP (opsional)">
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Kepala Sekolah saat itu</label>
+            <div class="row g-2">
+              <div class="col-7">
+                <input type="text" name="principal_name" class="form-control form-control-sm" value="<?= esc($defaultPrincipalName ?? '', 'attr') ?>" placeholder="Nama Kepala Sekolah">
+              </div>
+              <div class="col-5">
+                <input type="text" name="principal_nip" class="form-control form-control-sm" value="<?= esc($defaultPrincipalNip ?? '', 'attr') ?>" placeholder="NIP Kepala Sekolah">
+              </div>
+            </div>
+            <small class="text-muted d-block mt-1">Default mengikuti Kepsek saat ini; ubah jika pada tahun tersebut Kepseknya berbeda.</small>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        (function() {
+          var chk = document.getElementById('chkWaliManual');
+          var box = document.getElementById('wali-manual-fields');
+          var sel = document.getElementById('wali_teacher_id');
+          if (chk && box && sel) {
+            chk.addEventListener('change', function() {
+              box.style.display = this.checked ? '' : 'none';
+              sel.disabled = this.checked;
+            });
+          }
+        })();
+      </script>
+
       <div class="d-flex justify-content-end gap-2">
         <a href="<?= site_url('admin/erapor') ?>" class="btn btn-secondary">Batal</a>
         <button type="submit" class="btn btn-primary">

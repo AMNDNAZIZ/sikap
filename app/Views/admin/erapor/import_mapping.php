@@ -51,8 +51,38 @@
   <input type="hidden" name="students_json" value="<?= esc($studentsJson) ?>">
   <input type="hidden" name="year_id" value="<?= esc($yearId) ?>">
   <input type="hidden" name="semester" value="<?= esc($semester) ?>">
-  <input type="hidden" name="class_id" value="<?= esc($classId) ?>">
   <input type="hidden" name="import_absence" value="<?= $importAbsence ? 1 : 0 ?>">
+  <input type="hidden" name="ekskul_headers_json" value="<?= esc($ekskulHeadersJson ?? '[]', 'attr') ?>">
+  <input type="hidden" name="wali_teacher_id" value="<?= esc($waliTeacherId ?? 0) ?>">
+  <input type="hidden" name="wali_name" value="<?= esc($waliName ?? '', 'attr') ?>">
+  <input type="hidden" name="wali_nip" value="<?= esc($waliNip ?? '', 'attr') ?>">
+  <input type="hidden" name="principal_name" value="<?= esc($principalName ?? '', 'attr') ?>">
+  <input type="hidden" name="principal_nip" value="<?= esc($principalNip ?? '', 'attr') ?>">
+
+  <!-- Konfirmasi Kelas Tujuan -->
+  <div class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+      <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+          <label class="form-label fw-bold mb-0 small">Kelas Tujuan di Sistem:</label>
+        </div>
+        <div class="col-md-5">
+          <select name="class_id" class="form-select form-select-sm" required>
+            <?php foreach (($allClasses ?? []) as $ac): ?>
+              <option value="<?= $ac['id'] ?>" <?= (int)$ac['id'] === (int)$classId ? 'selected' : '' ?>>
+                <?= esc($ac['name']) ?><?= (int)($ac['is_active'] ?? 1) === 0 ? ' (Arsip)' : '' ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="col-md-3 text-md-end">
+          <?php if (!empty($ekskulHeaders)): ?>
+            <span class="badge bg-info text-dark">🏆 <?= count($ekskulHeaders) ?> Ekskul Terdeteksi</span>
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div class="card shadow-sm mb-4">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
