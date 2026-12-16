@@ -22,7 +22,7 @@
         .ttd-clearfix { clear: both; }
         .ttd-table { width: 100%; border-collapse: collapse; margin-top: 12px; page-break-inside: avoid; }
         .ttd-table td { border: none; padding: 0; text-align: center; vertical-align: top; font-size: 14px; }
-        .ttd-box { width: 220px; margin: 0 auto; text-align: center; }
+        .ttd-box { width: 240px; margin: 0 auto; text-align: center; }
 
         /* Pemisah antar kelas */
         .kelas-section { margin-bottom: 0; }
@@ -155,6 +155,18 @@ foreach ($siswaPerKelas as $kelasIdx => $kelasData):
                 <div class="ttd-box">
                     Mengetahui,<br>
                     Kepala <?= esc($sekolah['name'] ?? 'Sekolah') ?>
+                </div>
+            </td>
+            <td style="width:50%;">
+                <div class="ttd-box">
+                    <?= esc($sekolah['city_regency'] ?? 'Kota') ?>, <?= esc($tanggalPdf) ?><br>
+                    Wali Kelas <?= esc($namaKelas) ?>
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td style="width:50%;">
+                <div class="ttd-box">
                     <span class="ttd-line"></span>
                     <strong><?= esc($sekolah['headmaster'] ?? '______________________') ?></strong><br>
                     NIP <?= esc($sekolah['principal_nip'] ?? '-') ?>
@@ -162,8 +174,6 @@ foreach ($siswaPerKelas as $kelasIdx => $kelasData):
             </td>
             <td style="width:50%;">
                 <div class="ttd-box">
-                    <?= esc($sekolah['city_regency'] ?? 'Kota') ?>, <?= esc($tanggalPdf) ?><br>
-                    Wali Kelas <?= esc($namaKelas) ?>
                     <span class="ttd-line"></span>
                     <strong><?= esc(!empty($waliName) ? $waliName : '______________________') ?></strong><br>
                     NIP <?= esc(!empty($waliNip) ? $waliNip : '-') ?>
