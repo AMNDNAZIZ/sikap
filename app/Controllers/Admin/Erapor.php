@@ -2253,7 +2253,10 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         $pdfGenerator = new \App\Libraries\PdfGenerator();
         $safeClassName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $class['name']);
-        $filename = "Leger_Nilai_{$safeClassName}_Sem{$semester}.pdf";
+        $safeYearName  = preg_replace('/[^A-Za-z0-9_\-]/', '-', $year['year'] ?? '');
+        $semLabelFile  = ucfirst($semesterLabel);
+        $yearSuffix    = $safeYearName !== '' ? "_{$safeYearName}" : '';
+        $filename      = "Leger_Nilai_{$safeClassName}_Semester_{$semLabelFile}{$yearSuffix}.pdf";
 
         $pdfGenerator->stream(
             'admin/erapor/pdf_leger_template',
