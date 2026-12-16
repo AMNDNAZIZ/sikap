@@ -15,10 +15,14 @@
         td.center { text-align: center; }
         td.ttd     { height: 28px; min-width: 70px; }
 
-        /* Tanda tangan kepala sekolah — pojok kanan bawah */
+        /* Tanda tangan kepala sekolah / wali kelas */
         .ttd-wrapper { margin-top: 12px; width: 220px; float: right; text-align: center; page-break-inside: avoid; font-size: 14px; }
-        .ttd-wrapper .ttd-line { margin-top: 40px; border-top: 1px solid #000; width: 100%; display: block; }
+        .ttd-wrapper .ttd-line,
+        .ttd-box .ttd-line { margin-top: 40px; border-top: 1px solid #000; width: 100%; display: block; }
         .ttd-clearfix { clear: both; }
+        .ttd-table { width: 100%; border-collapse: collapse; margin-top: 12px; page-break-inside: avoid; }
+        .ttd-table td { border: none; padding: 0; text-align: center; vertical-align: top; font-size: 14px; }
+        .ttd-box { width: 220px; margin: 0 auto; text-align: center; }
 
         /* Pemisah antar kelas */
         .kelas-section { margin-bottom: 0; }
@@ -50,6 +54,8 @@ $totalKelas = count($siswaPerKelas);
 
 foreach ($siswaPerKelas as $kelasIdx => $kelasData):
     $namaKelas = $kelasData['namaKelas'];
+    $waliName  = $kelasData['waliName'] ?? '';
+    $waliNip   = $kelasData['waliNip'] ?? '';
     $siswa     = $kelasData['siswa'];
     $isLast    = ($kelasIdx === $totalKelas - 1);
 ?>
@@ -137,14 +143,50 @@ foreach ($siswaPerKelas as $kelasIdx => $kelasData):
         </tbody>
     </table>
 
-    <!-- Tanda Tangan — pojok kanan bawah -->
-    <?php if (!empty($tampilTtd)): ?>
+    <!-- Tanda Tangan -->
+    <?php
+    $showKepsek = !empty($tampilTtd);
+    $showWali   = !empty($tampilTtdWali);
+    ?>
+    <?php if ($showKepsek && $showWali): ?>
+    <table class="ttd-table">
+        <tr>
+            <td style="width:50%;">
+                <div class="ttd-box">
+                    Mengetahui,<br>
+                    Kepala <?= esc($sekolah['name'] ?? 'Sekolah') ?>
+                    <span class="ttd-line"></span>
+                    <strong><?= esc($sekolah['headmaster'] ?? '______________________') ?></strong><br>
+                    NIP <?= esc($sekolah['principal_nip'] ?? '-') ?>
+                </div>
+            </td>
+            <td style="width:50%;">
+                <div class="ttd-box">
+                    <?= esc($sekolah['city_regency'] ?? 'Kota') ?>, <?= esc($tanggalPdf) ?><br>
+                    Wali Kelas <?= esc($namaKelas) ?>
+                    <span class="ttd-line"></span>
+                    <strong><?= esc(!empty($waliName) ? $waliName : '______________________') ?></strong><br>
+                    NIP <?= esc(!empty($waliNip) ? $waliNip : '-') ?>
+                </div>
+            </td>
+        </tr>
+    </table>
+    <?php elseif ($showKepsek): ?>
     <div class="ttd-wrapper">
         <?= esc($sekolah['city_regency'] ?? 'Kota') ?>, <?= esc($tanggalPdf) ?><br>
         Kepala <?= esc($sekolah['name'] ?? 'Sekolah') ?>
         <span class="ttd-line"></span>
         <strong><?= esc($sekolah['headmaster'] ?? '______________________') ?></strong><br>
         NIP <?= esc($sekolah['principal_nip'] ?? '-') ?>
+    </div>
+    <div class="ttd-clearfix"></div>
+    <?php elseif ($showWali): ?>
+    <div class="ttd-wrapper">
+        <?= esc($sekolah['city_regency'] ?? 'Kota') ?>, <?= esc($tanggalPdf) ?><br>
+        Wali Kelas <?= esc($namaKelas) ?>
+        <span class="ttd-line"></span>
+        <strong><?= esc(!empty($waliName) ? $waliName : '______________________') ?></strong><br>
+        NIP <?= esc(!empty($waliNip) ? $waliNip : '-') ?>
     </div>
     <div class="ttd-clearfix"></div>
     <?php endif; ?>

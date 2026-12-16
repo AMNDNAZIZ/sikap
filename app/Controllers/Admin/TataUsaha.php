@@ -39,9 +39,10 @@ class TataUsaha extends BaseController
         $kolom        = $this->request->getPost('kolom') ?? [];
         $kertas       = $this->request->getPost('kertas') ?? 'A4';
         $useKop       = (bool) $this->request->getPost('kop_surat');
-        $namaKegiatan = trim($this->request->getPost('nama_kegiatan') ?? '');
-        $tampilTtd    = $this->request->getPost('tampil_ttd') == '1';
-        $tanggalRaw   = $this->request->getPost('tanggal');
+        $namaKegiatan  = trim($this->request->getPost('nama_kegiatan') ?? '');
+        $tampilTtd     = $this->request->getPost('tampil_ttd') == '1';
+        $tampilTtdWali = $this->request->getPost('tampil_ttd_wali') == '1';
+        $tanggalRaw    = $this->request->getPost('tanggal');
         // Format tanggal Bahasa Indonesia untuk PDF (misal: 24 Juni 2026)
         if (!empty($tanggalRaw)) {
             $bulanId = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -68,7 +69,12 @@ class TataUsaha extends BaseController
         // ── Kelompokkan siswa per kelas
         if ($kelasId) {
             // Satu kelas saja
-            $kelas = $this->classModel->where('id', $kelasId)->where('is_active', 1)->first();
+            $kelas = $this->classModel
+                ->select('classes.*, teachers.name as wali_name, teachers.nip as wali_nip')
+                ->join('teachers', 'teachers.id = classes.teacher_id', 'left')
+                ->where('classes.id', $kelasId)
+                ->where('classes.is_active', 1)
+                ->first();
             if (!$kelas) {
                 return redirect()->back()->with('error', 'Kelas tidak ditemukan atau tidak aktif.');
             }
@@ -76,16 +82,31 @@ class TataUsaha extends BaseController
             $siswaKelas = $this->studentModel->getByClass($kelasId);
 
             $siswaPerKelas = [
-                ['namaKelas' => $namaKelas, 'siswa' => $siswaKelas],
+                [
+                    'namaKelas' => $namaKelas,
+                    'waliName'  => $kelas['wali_name'] ?? '',
+                    'waliNip'   => $kelas['wali_nip'] ?? '',
+                    'siswa'     => $siswaKelas,
+                ],
             ];
         } else {
             // Semua kelas — kelompokkan dari student_records (hanya kelas aktif)
-            $semuaKelas = $this->classModel->where('is_active', 1)->orderBy('name', 'ASC')->findAll();
+            $semuaKelas = $this->classModel
+                ->select('classes.*, teachers.name as wali_name, teachers.nip as wali_nip')
+                ->join('teachers', 'teachers.id = classes.teacher_id', 'left')
+                ->where('classes.is_active', 1)
+                ->orderBy('classes.name', 'ASC')
+                ->findAll();
             $siswaPerKelas = [];
             foreach ($semuaKelas as $kls) {
                 $s = $this->studentModel->getByClass($kls['id']);
                 if (!empty($s)) {
-                    $siswaPerKelas[] = ['namaKelas' => $kls['name'], 'siswa' => $s];
+                    $siswaPerKelas[] = [
+                        'namaKelas' => $kls['name'],
+                        'waliName'  => $kls['wali_name'] ?? '',
+                        'waliNip'   => $kls['wali_nip'] ?? '',
+                        'siswa'     => $s,
+                    ];
                 }
             }
         }
@@ -108,6 +129,7 @@ class TataUsaha extends BaseController
             'namaKegiatan'  => $namaKegiatan,
             'kop_base64'    => $kopBase64,
             'tampilTtd'     => $tampilTtd,
+            'tampilTtdWali' => $tampilTtdWali,
             'tanggalPdf'    => $tanggalPdf,
         ];
 
