@@ -662,6 +662,36 @@ class Students extends BaseController
             }
             unset($s);
 
+            $allClasses = $this->classModel->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll();
+            $activeClasses = array_values(array_filter($allClasses, fn($c) => (int)($c['is_active'] ?? 0) === 1));
+            $classMap = [];
+            foreach ($allClasses as $c) {
+                $cleanName = strtolower(trim($c['name']));
+                $classMap[$cleanName] = $c['id'];
+                $withoutKelas = str_replace('kelas ', '', $cleanName);
+                if ($withoutKelas !== $cleanName) {
+                    $classMap[$withoutKelas] = $c['id'];
+                }
+            }
+
+            $unmatchedRombels = [];
+            foreach ($parsedStudents as $ps) {
+                $r = trim((string)($ps['rombel'] ?? ''));
+                if ($r === '' || $r === '-') {
+                    continue;
+                }
+                $cleanR = strtolower($r);
+                $matched = $classMap[$cleanR] ?? ($classMap[str_replace('kelas ', '', $cleanR)] ?? null);
+                if (!$matched && !in_array($r, $unmatchedRombels, true)) {
+                    $unmatchedRombels[] = $r;
+                }
+            }
+            sort($unmatchedRombels);
+
+            $years      = $this->yearModel->orderBy('year', 'DESC')->findAll();
+            $activeYear = $this->yearModel->where('is_active', 1)->first();
+            $targetYearId = (int)($this->request->getPost('target_year_id') ?: ($activeYear['id'] ?? 0));
+
             $data = [
                 'title'                   => 'Pratinjau Impor Data Siswa',
                 'import_type'             => $importType,
@@ -672,7 +702,12 @@ class Students extends BaseController
                 'duplicate_in_file_count' => $duplicateInFileCount,
                 'new_student_users_count' => $newStudentUsersCount,
                 'new_parent_users_count'  => $newParentUsersCount,
-                'classes'                 => $this->classModel->where('is_active', 1)->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll(),
+                'classes'                 => $activeClasses,
+                'all_classes'             => $allClasses,
+                'unmatched_rombels'       => $unmatchedRombels,
+                'years'                   => $years,
+                'active_year_id'          => (int)($activeYear['id'] ?? 0),
+                'target_year_id'          => $targetYearId,
             ];
 
             return view('admin/students/preview_import', $data);
@@ -702,6 +737,11 @@ class Students extends BaseController
         $syncMode = $this->request->getPost('sync_mode') ?: 'merge';
         $fallbackClassId = $this->request->getPost('class_id');
         $studentsJson = $this->request->getPost('students_json');
+        $rombelMapping = (array)($this->request->getPost('rombel_mapping') ?: []);
+        $archiveDefaultStatus = $this->request->getPost('archive_default_status') ?: 'lulus';
+        if (!in_array($archiveDefaultStatus, ['lulus', 'arsip', 'naik'], true)) {
+            $archiveDefaultStatus = 'lulus';
+        }
 
         $studentsArray = $studentsJson ? json_decode($studentsJson, true) : null;
 
@@ -709,8 +749,13 @@ class Students extends BaseController
             return redirect()->to('/admin/students')->with('error', 'Tidak ada data siswa yang dipilih untuk diimpor.');
         }
 
-        // Peta Kelas untuk Plotting Rombel
-        $allClasses = $this->classModel->where('is_active', 1)->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll();
+        $activeYear = $this->yearModel->where('is_active', 1)->first();
+        $targetYearId = (int)($this->request->getPost('target_year_id') ?: ($activeYear['id'] ?? 0));
+        $targetYear = $targetYearId ? $this->yearModel->find($targetYearId) : $activeYear;
+        $isArchiveMode = $targetYear && ((int)($targetYear['is_active'] ?? 0) !== 1);
+
+        // Peta Kelas untuk Plotting Rombel (sertakan kelas arsip non-aktif juga)
+        $allClasses = $this->classModel->orderBy('level', 'ASC')->orderBy('name', 'ASC')->findAll();
         $classMap = [];
         foreach ($allClasses as $c) {
             $cleanName = strtolower(trim($c['name']));
@@ -721,7 +766,39 @@ class Students extends BaseController
             }
         }
 
-        $activeYear = $this->yearModel->where('is_active', 1)->first();
+        // Proses pemetaan rombel yang belum terdaftar di sistem (auto_archive atau map manual)
+        foreach ($rombelMapping as $rawRombel => $mappedVal) {
+            $rawRombel = trim((string)$rawRombel);
+            if ($rawRombel === '') continue;
+            $cleanR = strtolower($rawRombel);
+
+            if ($mappedVal === 'auto_archive') {
+                if (!isset($classMap[$cleanR])) {
+                    $guessedLevel = 1;
+                    if (preg_match('/(\d+)/', $rawRombel, $m)) {
+                        $guessedLevel = max(1, min(12, (int)$m[1]));
+                    }
+                    $this->classModel->insert([
+                        'name'        => $rawRombel,
+                        'level'       => $guessedLevel,
+                        'teacher_id'  => null,
+                        'description' => 'Kelas Arsip Historis (Dibuat otomatis saat import)',
+                        'is_active'   => 0,
+                    ]);
+                    $newClassId = (int)$this->classModel->getInsertID();
+                    if ($newClassId > 0) {
+                        $classMap[$cleanR] = $newClassId;
+                        $withoutK = str_replace('kelas ', '', $cleanR);
+                        if ($withoutK !== $cleanR) {
+                            $classMap[$withoutK] = $newClassId;
+                        }
+                    }
+                }
+            } elseif (is_numeric($mappedVal) && (int)$mappedVal > 0) {
+                $classMap[$cleanR] = (int)$mappedVal;
+            }
+        }
+
         helper('security');
 
         // Pre-fetch seluruh siswa existing ke memory agar verifikasi anti-duplikat bersifat live di transaksi
@@ -750,10 +827,10 @@ class Students extends BaseController
             }
         }
 
-        // Pre-fetch student records untuk tahun ajaran aktif
+        // Pre-fetch student records untuk tahun ajaran target (bukan selalu tahun aktif!)
         $existingRecordsMap = [];
-        if ($activeYear) {
-            $records = $this->recordModel->where('academic_year_id', $activeYear['id'])->findAll();
+        if ($targetYearId) {
+            $records = $this->recordModel->where('academic_year_id', $targetYearId)->findAll();
             foreach ($records as $r) {
                 $existingRecordsMap[$r['student_id']] = $r;
             }
@@ -896,6 +973,10 @@ class Students extends BaseController
 
             if (!$studentId) continue;
 
+            $studentUserAction = 'none';
+            $parentUserAction = 'none';
+
+            if (!$isArchiveMode) {
             // ── 2. PENGECEKAN & PEMBUATAN AKUN SISWA (role_id = 5) ───────────
             $usernameBase = !empty($nis) ? $nis : (!empty($nisn) ? $nisn : (!empty($nik) ? $nik : 'siswa_' . rand(1000, 9999)));
             $cleanStudentUsername = strtolower(preg_replace('/[^a-zA-Z0-9_]/', '', $usernameBase));
@@ -1020,13 +1101,19 @@ class Students extends BaseController
                 $parentUserAction = 'created';
             }
 
+            } // end if (!$isArchiveMode)
+
             // Catat log detail
             $logBadges = [];
-            if ($studentUserAction === 'created') {
-                $logBadges[] = "Akun Siswa Dibuat";
-            }
-            if ($parentUserAction === 'created') {
-                $logBadges[] = "Akun Ortu Dibuat";
+            if ($isArchiveMode) {
+                $logBadges[] = $isNewStudent ? "Arsip Alumni ($archiveDefaultStatus)" : "Arsip Riwayat Tahun Lama";
+            } else {
+                if ($studentUserAction === 'created') {
+                    $logBadges[] = "Akun Siswa Dibuat";
+                }
+                if ($parentUserAction === 'created') {
+                    $logBadges[] = "Akun Ortu Dibuat";
+                }
             }
             $logBadgeStr = !empty($logBadges) ? ' (' . implode(', ', $logBadges) . ')' : '';
 
@@ -1038,9 +1125,9 @@ class Students extends BaseController
             }
 
             // ── 4. PLOTTING KELAS / ROMBEL ──────────────────────────────────
-            if ($syncMode !== 'skip') {
+            if ($syncMode !== 'skip' || $isArchiveMode) {
                 $targetClassId = null;
-                if (!empty($rombel)) {
+                if (!empty($rombel) && $rombel !== '-') {
                     $cleanRombel = strtolower(trim($rombel));
                     $targetClassId = $classMap[$cleanRombel] ?? ($classMap[str_replace('kelas ', '', $cleanRombel)] ?? null);
                 }
@@ -1048,30 +1135,38 @@ class Students extends BaseController
                     $targetClassId = $fallbackClassId;
                 }
 
-                if ($targetClassId && $activeYear) {
+                $recordStatus = $isArchiveMode
+                    ? ($isNewStudent ? $archiveDefaultStatus : 'naik')
+                    : 'aktif';
+
+                if ($targetClassId && $targetYearId) {
                     if (isset($existingRecordsMap[$studentId])) {
                         $existingRecord = $existingRecordsMap[$studentId];
                         if ($syncMode === 'merge') {
                             if (empty($existingRecord['class_id'])) {
                                 $this->recordModel->update($existingRecord['id'], [
                                     'class_id' => $targetClassId,
-                                    'status'   => 'aktif'
+                                    'status'   => $recordStatus,
                                 ]);
                             }
-                        } elseif ($existingRecord['class_id'] != $targetClassId || $existingRecord['status'] !== 'aktif') {
+                        } elseif ($existingRecord['class_id'] != $targetClassId || $existingRecord['status'] !== $recordStatus) {
                             $this->recordModel->update($existingRecord['id'], [
                                 'class_id' => $targetClassId,
-                                'status'   => 'aktif'
+                                'status'   => $recordStatus,
                             ]);
                         }
                     } else {
                         $this->recordModel->insert([
                             'student_id'       => $studentId,
                             'class_id'         => $targetClassId,
-                            'academic_year_id' => $activeYear['id'],
-                            'status'           => 'aktif'
+                            'academic_year_id' => $targetYearId,
+                            'status'           => $recordStatus,
                         ]);
-                        $existingRecordsMap[$studentId] = ['id' => $this->recordModel->getInsertID(), 'class_id' => $targetClassId, 'status' => 'aktif'];
+                        $existingRecordsMap[$studentId] = [
+                            'id'       => $this->recordModel->getInsertID(),
+                            'class_id' => $targetClassId,
+                            'status'   => $recordStatus,
+                        ];
                     }
                 }
             }

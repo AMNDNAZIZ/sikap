@@ -85,6 +85,37 @@
   <input type="hidden" name="import_absence" value="<?= $importAbsence ? 1 : 0 ?>">
   <input type="hidden" name="overwrite_scores" value="<?= $overwriteScores ? 1 : 0 ?>">
   <input type="hidden" name="overwrite_absence" value="<?= $overwriteAbsence ? 1 : 0 ?>">
+  <input type="hidden" name="ekskul_headers_json" value="<?= esc($ekskulHeadersJson ?? '[]', 'attr') ?>">
+  <input type="hidden" name="wali_teacher_id" value="<?= esc($waliTeacherId ?? 0) ?>">
+  <input type="hidden" name="wali_name" value="<?= esc($waliName ?? '', 'attr') ?>">
+  <input type="hidden" name="wali_nip" value="<?= esc($waliNip ?? '', 'attr') ?>">
+  <input type="hidden" name="principal_name" value="<?= esc($principalName ?? '', 'attr') ?>">
+  <input type="hidden" name="principal_nip" value="<?= esc($principalNip ?? '', 'attr') ?>">
+
+  <?php if (($notFoundCount > 0 && ($roleId ?? 0) === 1) || !empty($ekskulHeaders)): ?>
+    <div class="card border-info mb-3 shadow-sm">
+      <div class="card-body py-2">
+        <?php if ($notFoundCount > 0 && ($roleId ?? 0) === 1): ?>
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" name="auto_create_alumni" value="1" id="chkAutoAlumni" checked>
+            <label class="form-check-label fw-semibold" for="chkAutoAlumni">
+              🎓 Daftarkan otomatis <?= $notFoundCount ?> siswa yang tidak ditemukan sebagai <strong>Siswa Alumni (Lulus)</strong>
+            </label>
+            <small class="text-muted d-block">Berguna untuk leger tahun lama agar nilai siswa yang sudah lulus tetap tersimpan untuk Buku Induk.</small>
+          </div>
+        <?php endif; ?>
+        <?php if (!empty($ekskulHeaders)): ?>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="import_ekskul" value="1" id="chkImportEkskul" checked>
+            <label class="form-check-label fw-semibold" for="chkImportEkskul">
+              🏆 Import Nilai Ekstrakurikuler (<?= esc(implode(', ', $ekskulHeaders)) ?>)
+            </label>
+            <small class="text-muted d-block">Predikat (SB/B/C/K) akan disimpan ke data ekstrakurikuler siswa untuk kelengkapan Buku Induk.</small>
+          </div>
+        <?php endif; ?>
+      </div>
+    </div>
+  <?php endif; ?>
 
   <?php foreach ($mapping as $colIdx => $subId): ?>
     <input type="hidden" name="mapping[<?= $colIdx ?>]" value="<?= esc($subId) ?>">

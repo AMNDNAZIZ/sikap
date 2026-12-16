@@ -76,9 +76,37 @@
   <!-- Control & Settings Card -->
   <div class="card mb-3 shadow-sm">
     <div class="card-header bg-light">
-      <h6 class="mb-0 fw-bold"><i class="fas fa-sliders-h me-1"></i> Pengaturan Sinkronisasi &amp; Kelas</h6>
+      <h6 class="mb-0 fw-bold"><i class="fas fa-sliders-h me-1"></i> Pengaturan Sinkronisasi, Tahun Ajaran &amp; Kelas</h6>
     </div>
     <div class="card-body">
+      <div class="row g-3 align-items-start mb-3">
+        <div class="col-md-6">
+          <label class="form-label fw-bold">Tahun Ajaran Target:</label>
+          <select name="target_year_id" id="target_year_id" class="form-select" required>
+            <?php foreach (($years ?? []) as $y): ?>
+              <?php $isAct = (int)($y['is_active'] ?? 0) === 1; ?>
+              <option value="<?= $y['id'] ?>" data-active="<?= $isAct ? '1' : '0' ?>" <?= (int)$y['id'] === (int)($target_year_id ?? $active_year_id ?? 0) ? 'selected' : '' ?>>
+                <?= esc($y['year']) ?> <?= $isAct ? '(Aktif Sekarang)' : '(Arsip / Tahun Lama)' ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+          <small class="text-muted">Pilih <strong>Tahun Lama</strong> jika sedang mengimpor data Dapodik sebelum sistem digunakan.</small>
+        </div>
+        <div class="col-md-6" id="archive-status-wrap" style="display:none;">
+          <label class="form-label fw-bold">Status Siswa Baru (Alumni) pada Tahun Arsip:</label>
+          <select name="archive_default_status" class="form-select">
+            <option value="lulus" selected>🎓 Lulus / Alumni (Untuk siswa kelas akhir / sudah tamat)</option>
+            <option value="arsip">📁 Arsip Historis (Riwayat kelas sebelumnya)</option>
+          </select>
+          <small class="text-muted">Siswa yang sudah ada di tahun aktif <strong>tidak akan berubah</strong> kelas aktifnya.</small>
+        </div>
+      </div>
+
+      <div id="archive-mode-alert" class="alert alert-warning py-2 small mb-3" style="display:none;">
+        <i class="fas fa-shield-alt me-1"></i>
+        <strong>Mode Arsip Tahun Lama Aktif:</strong> Data siswa dan kelas di tahun berjalan saat ini <strong>aman &amp; tidak akan tertimpa</strong>. Akun login siswa/orang tua baru juga tidak akan dibuat untuk siswa alumni.
+      </div>
+
       <div class="row g-3 align-items-center">
         <div class="col-md-6">
           <label class="form-label fw-bold">Jika Data Siswa Sudah Ada di ESPATA:</label>
@@ -93,17 +121,60 @@
           <label class="form-label fw-bold">Kelas Cadangan (Fallback Class):</label>
           <select name="class_id" class="form-select">
             <option value="">-- Otomatis Sesuai Rombel Dapodik --</option>
-            <?php foreach ($classes as $c): ?>
+            <?php foreach (($all_classes ?? $classes) as $c): ?>
               <option value="<?= $c['id'] ?>">
-                <?= esc($c['name']) ?>
+                <?= esc($c['name']) ?><?= (int)($c['is_active'] ?? 1) === 0 ? ' (Arsip)' : '' ?>
               </option>
             <?php endforeach; ?>
           </select>
-          <small class="text-muted">Digunakan jika kolom Rombel di Excel kosong atau tidak cocok dengan nama kelas di ESPATA</small>
+          <small class="text-muted">Digunakan jika kolom Rombel di Excel kosong atau tidak dipetakan</small>
         </div>
       </div>
+
+      <?php if (!empty($unmatched_rombels)): ?>
+        <hr class="my-3">
+        <div class="alert alert-info py-2 small mb-2">
+          <i class="fas fa-sitemap me-1"></i>
+          <strong>Pemetaan Rombel Belum Terdaftar:</strong> Ditemukan <?= count($unmatched_rombels) ?> nama rombel di Excel yang belum ada di daftar kelas ESPATA. Anda dapat membuatnya otomatis sebagai <strong>Kelas Arsip (Non-Aktif)</strong> agar tidak mengganggu kelas aktif sekarang.
+        </div>
+        <div class="row g-2">
+          <?php foreach ($unmatched_rombels as $ur): ?>
+            <div class="col-md-4">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light fw-semibold"><?= esc($ur) ?></span>
+                <select name="rombel_mapping[<?= esc($ur, 'attr') ?>]" class="form-select">
+                  <option value="auto_archive" selected>➕ Buat Otomatis sebagai Kelas Arsip</option>
+                  <option value="">-- Gunakan Kelas Cadangan / Kosongkan --</option>
+                  <?php foreach (($all_classes ?? $classes) as $c): ?>
+                    <option value="<?= $c['id'] ?>">Petakan ke: <?= esc($c['name']) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
     </div>
   </div>
+
+  <script>
+    (function() {
+      var yearSel = document.getElementById('target_year_id');
+      var archiveWrap = document.getElementById('archive-status-wrap');
+      var archiveAlert = document.getElementById('archive-mode-alert');
+      function syncArchiveUi() {
+        if (!yearSel) return;
+        var opt = yearSel.options[yearSel.selectedIndex];
+        var isArchive = opt && opt.getAttribute('data-active') === '0';
+        if (archiveWrap) archiveWrap.style.display = isArchive ? '' : 'none';
+        if (archiveAlert) archiveAlert.style.display = isArchive ? '' : 'none';
+      }
+      if (yearSel) {
+        yearSel.addEventListener('change', syncArchiveUi);
+        syncArchiveUi();
+      }
+    })();
+  </script>
 
   <!-- Table Card -->
   <div class="card shadow-sm mb-3">

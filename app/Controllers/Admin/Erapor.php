@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\AcademicYearModel;
+use App\Models\LegerArchiveModel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 /**
@@ -1334,11 +1335,21 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         $yearId     = $this->request->getGet('year_id') ?? ($activeYear['id'] ?? null);
         $semester   = $this->request->getGet('semester') ?? 'ganjil';
 
+        $teachers = $this->db->table('teachers')
+            ->select('id, name, nip')
+            ->orderBy('name', 'ASC')
+            ->get()->getResultArray();
+
+        $defaultSig = $this->_buildLegerSignatureData([]);
+
         return view('admin/erapor/import_form', [
-            'title'    => 'Import Leger Nilai Erapor',
-            'years'    => $years,
-            'yearId'   => $yearId,
-            'semester' => $semester,
+            'title'                => 'Import Leger Nilai Erapor',
+            'years'                => $years,
+            'yearId'               => $yearId,
+            'semester'             => $semester,
+            'teachers'             => $teachers,
+            'defaultPrincipalName' => $defaultSig['principal']['name'] ?? '',
+            'defaultPrincipalNip'  => $defaultSig['principal']['nip'] ?? '',
         ]);
     }
 
@@ -1375,6 +1386,23 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         }
         $semester      = $this->request->getPost('semester');
         $importAbsence = (bool) $this->request->getPost('import_absence');
+
+        // Metadata penanda tangan historis (opsional dari form)
+        $waliTeacherId = (int) $this->request->getPost('wali_teacher_id');
+        $waliManual    = (bool) $this->request->getPost('wali_manual');
+        $waliName      = trim((string) $this->request->getPost('wali_name'));
+        $waliNip       = trim((string) $this->request->getPost('wali_nip'));
+        if (!$waliManual && $waliTeacherId > 0) {
+            $tRow = $this->db->table('teachers')->select('name, nip')->where('id', $waliTeacherId)->get()->getRowArray();
+            if ($tRow) {
+                $waliName = $tRow['name'] ?? $waliName;
+                $waliNip  = $tRow['nip'] ?? $waliNip;
+            }
+        } elseif ($waliManual) {
+            $waliTeacherId = 0;
+        }
+        $principalName = trim((string) $this->request->getPost('principal_name'));
+        $principalNip  = trim((string) $this->request->getPost('principal_nip'));
 
         try {
             $spreadsheet = IOFactory::load($file->getTempName());
@@ -1461,6 +1489,19 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             return redirect()->back()->with('error', 'Tidak dapat menemukan kolom mata pelajaran pada file leger.');
         }
 
+        // Ekstrakurikuler columns detection (Row 4 setelah kolom Alpa)
+        $ekskulHeaders = [];
+        if ($canImportAbsence && isset($rows[4])) {
+            $startEkskulCol = $alpaColIdx + 1;
+            foreach ($rows[4] as $cIdx => $cellVal) {
+                if ($cIdx < $startEkskulCol) continue;
+                $hEkskul = trim((string) $cellVal);
+                if (!empty($hEkskul)) {
+                    $ekskulHeaders[$cIdx] = $hEkskul;
+                }
+            }
+        }
+
         // Fetch DB subjects
         $subjects = $this->db->table('subjects')->orderBy('name', 'ASC')->get()->getResultArray();
 
@@ -1470,7 +1511,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             $suggestedMapping[$cIdx] = $this->suggestSubjectId($hName, $subjects);
         }
 
-        // Fetch DB students in detected class for this academic year
+        // Fetch DB students in detected class for this academic year (sertakan status historis)
         $dbStudents = [];
         if ($classId) {
             $dbStudents = $this->db->table('student_records sr')
@@ -1478,7 +1519,6 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 ->join('students s', 's.id = sr.student_id')
                 ->where('sr.class_id', $classId)
                 ->where('sr.academic_year_id', $yearId)
-                ->where('sr.status', 'aktif')
                 ->orderBy('s.name', 'ASC')
                 ->get()->getResultArray();
 
@@ -1582,6 +1622,14 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             $permitted = ($canImportAbsence && isset($row[$izinColIdx])) ? (int) $row[$izinColIdx] : 0;
             $absent = ($canImportAbsence && isset($row[$alpaColIdx])) ? (int) $row[$alpaColIdx] : 0;
 
+            $ekskulValues = [];
+            foreach ($ekskulHeaders as $cIdx => $eName) {
+                $rawEkskul = isset($row[$cIdx]) ? trim((string)$row[$cIdx]) : '';
+                if ($rawEkskul !== '' && $rawEkskul !== '-') {
+                    $ekskulValues[$cIdx] = $rawEkskul;
+                }
+            }
+
             $parsedStudents[] = [
                 'file_nis'        => $fileNis,
                 'nis'             => $fileNis,
@@ -1591,6 +1639,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 'db_student_id'   => $dbStudentId,
                 'db_student_name' => $dbStudentName,
                 'scores'          => $scores,
+                'ekskul'          => $ekskulValues,
                 'sick'            => max(0, $sick),
                 'permitted'       => max(0, $permitted),
                 'absent'          => max(0, $absent),
@@ -1599,21 +1648,30 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         $yearRow = $this->db->table('academic_years')->where('id', $yearId)->get()->getRowArray();
         $selectedYearText = $yearRow['year'] ?? '';
+        $allClasses = $this->db->table('classes')->orderBy('level', 'ASC')->orderBy('name', 'ASC')->get()->getResultArray();
 
         return view('admin/erapor/import_mapping', [
-            'title'            => 'Mapping Mata Pelajaran — Import Leger',
-            'subjectHeaders'   => $subjectHeaders,
-            'suggestedMapping' => $suggestedMapping,
-            'subjects'         => $subjects,
-            'detectedClass'    => $detectedClass,
-            'selectedYearText' => $selectedYearText,
-            'parsedStudents'   => $parsedStudents,
-            'studentsJson'     => json_encode($parsedStudents),
-            'canImportAbsence' => $canImportAbsence,
-            'yearId'           => $yearId,
-            'semester'         => $semester,
-            'classId'          => $classId,
-            'importAbsence'    => $importAbsence,
+            'title'             => 'Mapping Mata Pelajaran — Import Leger',
+            'subjectHeaders'    => $subjectHeaders,
+            'ekskulHeaders'     => $ekskulHeaders,
+            'ekskulHeadersJson' => json_encode($ekskulHeaders),
+            'suggestedMapping'  => $suggestedMapping,
+            'subjects'          => $subjects,
+            'allClasses'        => $allClasses,
+            'detectedClass'     => $detectedClass,
+            'selectedYearText'  => $selectedYearText,
+            'parsedStudents'    => $parsedStudents,
+            'studentsJson'      => json_encode($parsedStudents),
+            'canImportAbsence'  => $canImportAbsence,
+            'yearId'            => $yearId,
+            'semester'          => $semester,
+            'classId'           => $classId,
+            'importAbsence'     => $importAbsence,
+            'waliTeacherId'     => $waliTeacherId,
+            'waliName'          => $waliName,
+            'waliNip'           => $waliNip,
+            'principalName'     => $principalName,
+            'principalNip'      => $principalNip,
         ]);
     }
 
@@ -1684,14 +1742,21 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             return redirect()->to('admin/erapor')->with('error', 'Akses ditolak.');
         }
 
-        $studentsJson     = $this->request->getPost('students_json');
-        $mapping          = (array) $this->request->getPost('mapping');
-        $yearId           = (int) $this->request->getPost('year_id');
-        $semester         = $this->request->getPost('semester');
-        $classId          = (int) $this->request->getPost('class_id');
-        $importAbsence    = (bool) $this->request->getPost('import_absence');
-        $overwriteScores  = (bool) $this->request->getPost('overwrite_scores');
-        $overwriteAbsence = (bool) $this->request->getPost('overwrite_absence');
+        $studentsJson      = $this->request->getPost('students_json');
+        $mapping           = (array) $this->request->getPost('mapping');
+        $yearId            = (int) $this->request->getPost('year_id');
+        $semester          = $this->request->getPost('semester');
+        $classId           = (int) $this->request->getPost('class_id');
+        $importAbsence     = (bool) $this->request->getPost('import_absence');
+        $overwriteScores   = (bool) $this->request->getPost('overwrite_scores');
+        $overwriteAbsence  = (bool) $this->request->getPost('overwrite_absence');
+        $ekskulHeadersJson = (string) $this->request->getPost('ekskul_headers_json');
+        $ekskulHeaders     = json_decode($ekskulHeadersJson, true) ?: [];
+        $waliTeacherId     = (int) $this->request->getPost('wali_teacher_id');
+        $waliName          = trim((string) $this->request->getPost('wali_name'));
+        $waliNip           = trim((string) $this->request->getPost('wali_nip'));
+        $principalName     = trim((string) $this->request->getPost('principal_name'));
+        $principalNip      = trim((string) $this->request->getPost('principal_nip'));
 
         if (empty($studentsJson) || empty($mapping) || !$yearId) {
             return redirect()->to('admin/erapor/import')->with('error', 'Data form import tidak lengkap.');
@@ -1772,6 +1837,8 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             'mapping'                    => $mapping,
             'activeMapping'              => $activeMapping,
             'subjectNames'               => $subjectNames,
+            'ekskulHeaders'              => $ekskulHeaders,
+            'ekskulHeadersJson'          => $ekskulHeadersJson,
             'yearId'                     => $yearId,
             'semester'                   => $semester,
             'classId'                    => $classId,
@@ -1784,6 +1851,12 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             'matchedCount'               => $matchedCount,
             'notFoundCount'              => $notFoundCount,
             'skippedSubjectNamesTeacher' => $skippedSubjectNamesTeacher,
+            'roleId'                     => $roleId,
+            'waliTeacherId'              => $waliTeacherId,
+            'waliName'                   => $waliName,
+            'waliNip'                    => $waliNip,
+            'principalName'              => $principalName,
+            'principalNip'               => $principalNip,
         ]);
     }
 
@@ -1799,14 +1872,22 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             return redirect()->to('admin/erapor')->with('error', 'Akses ditolak.');
         }
 
-        $studentsJson     = $this->request->getPost('students_json');
-        $mapping          = (array) $this->request->getPost('mapping');
-        $yearId           = (int) $this->request->getPost('year_id');
-        $semester         = $this->request->getPost('semester');
-        $classId          = (int) $this->request->getPost('class_id');
-        $importAbsence    = (bool) $this->request->getPost('import_absence');
-        $overwriteScores  = (bool) $this->request->getPost('overwrite_scores');
-        $overwriteAbsence = (bool) $this->request->getPost('overwrite_absence');
+        $studentsJson      = $this->request->getPost('students_json');
+        $mapping           = (array) $this->request->getPost('mapping');
+        $yearId            = (int) $this->request->getPost('year_id');
+        $semester          = $this->request->getPost('semester');
+        $classId           = (int) $this->request->getPost('class_id');
+        $importAbsence     = (bool) $this->request->getPost('import_absence');
+        $overwriteScores   = (bool) $this->request->getPost('overwrite_scores');
+        $overwriteAbsence  = (bool) $this->request->getPost('overwrite_absence');
+        $autoCreateAlumni  = (bool) $this->request->getPost('auto_create_alumni') && ($roleId === 1);
+        $importEkskul      = (bool) $this->request->getPost('import_ekskul');
+        $ekskulHeaders     = json_decode((string) $this->request->getPost('ekskul_headers_json'), true) ?: [];
+        $waliTeacherId     = (int) $this->request->getPost('wali_teacher_id');
+        $waliName          = trim((string) $this->request->getPost('wali_name'));
+        $waliNip           = trim((string) $this->request->getPost('wali_nip'));
+        $principalName     = trim((string) $this->request->getPost('principal_name'));
+        $principalNip      = trim((string) $this->request->getPost('principal_nip'));
 
         if (empty($studentsJson) || empty($mapping) || !$yearId) {
             return redirect()->to('admin/erapor/import')->with('error', 'Data konfirmasi import tidak lengkap.');
@@ -1845,20 +1926,96 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         $scoresSkipped  = 0;
         $absenceSaved   = 0;
         $absenceSkipped = 0;
+        $ekskulSaved    = 0;
+        $alumniCreated  = 0;
         $scoreErrors    = [];
         $warnings       = [];
+
+        $activeYear    = $this->yearModel->getActiveYear();
+        $isArchiveYear = ($activeYear && (int) $activeYear['id'] !== $yearId);
+
+        // Siapkan peta ekskul_master jika ada kolom ekskul
+        $ekskulIdByCol = [];
+        if ($importEkskul && !empty($ekskulHeaders)) {
+            $existingEkskul = $this->db->table('ekskul_master')->get()->getResultArray();
+            $ekskulMap = [];
+            foreach ($existingEkskul as $ek) {
+                $ekskulMap[strtolower(trim($ek['name']))] = (int) $ek['id'];
+            }
+            foreach ($ekskulHeaders as $cIdx => $eName) {
+                $cleanEName = trim((string) $eName);
+                if ($cleanEName === '') continue;
+                $lowerE = strtolower($cleanEName);
+                if (isset($ekskulMap[$lowerE])) {
+                    $ekskulIdByCol[$cIdx] = $ekskulMap[$lowerE];
+                } else {
+                    $kode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $cleanEName), 0, 12)) ?: 'EKS';
+                    $this->db->table('ekskul_master')->insert([
+                        'kode'        => $kode,
+                        'name'        => $cleanEName,
+                        'description' => 'Dibuat otomatis dari import leger',
+                        'category'    => 'pilihan',
+                        'is_active'   => 1,
+                        'created_at'  => date('Y-m-d H:i:s'),
+                        'updated_at'  => date('Y-m-d H:i:s'),
+                    ]);
+                    $newEkId = (int) $this->db->insertID();
+                    if ($newEkId > 0) {
+                        $ekskulMap[$lowerE] = $newEkId;
+                        $ekskulIdByCol[$cIdx] = $newEkId;
+                    }
+                }
+            }
+        }
 
         $this->db->transStart();
 
         foreach ($parsedStudents as $st) {
             if ($st['match_status'] === 'not_found' || empty($st['db_student_id'])) {
-                $warnings[] = "Siswa '{$st['file_name']}' tidak ditemukan di database — data dilewati.";
-                $scoresSkipped += count($activeMapping);
-                if ($importAbsence) $absenceSkipped++;
-                continue;
+                if ($autoCreateAlumni && !empty(trim((string) ($st['file_name'] ?? '')))) {
+                    $this->db->table('students')->insert([
+                        'name'       => trim((string) $st['file_name']),
+                        'nisn'       => trim((string) ($st['nisn'] ?? '')),
+                        'nis'        => trim((string) ($st['nis'] ?? '')),
+                        'created_at' => date('Y-m-d H:i:s'),
+                        'updated_at' => date('Y-m-d H:i:s'),
+                    ]);
+                    $studentId = (int) $this->db->insertID();
+                    if ($studentId > 0) {
+                        $alumniCreated++;
+                    } else {
+                        $warnings[] = "Siswa '{$st['file_name']}' gagal dibuat sebagai alumni — dilewati.";
+                        $scoresSkipped += count($activeMapping);
+                        if ($importAbsence) $absenceSkipped++;
+                        continue;
+                    }
+                } else {
+                    $warnings[] = "Siswa '{$st['file_name']}' tidak ditemukan di database — data dilewati.";
+                    $scoresSkipped += count($activeMapping);
+                    if ($importAbsence) $absenceSkipped++;
+                    continue;
+                }
+            } else {
+                $studentId = (int) $st['db_student_id'];
             }
 
-            $studentId = (int) $st['db_student_id'];
+            // Pastikan siswa punya student_records di tahun ajaran target
+            if ($classId > 0 && $yearId > 0) {
+                $hasRecord = $this->db->table('student_records')
+                    ->where('student_id', $studentId)
+                    ->where('academic_year_id', $yearId)
+                    ->get()->getRowArray();
+                if (!$hasRecord) {
+                    $this->db->table('student_records')->insert([
+                        'student_id'       => $studentId,
+                        'class_id'         => $classId,
+                        'academic_year_id' => $yearId,
+                        'status'           => ($st['match_status'] === 'not_found') ? 'lulus' : ($isArchiveYear ? 'arsip' : 'aktif'),
+                        'created_at'       => date('Y-m-d H:i:s'),
+                        'updated_at'       => date('Y-m-d H:i:s'),
+                    ]);
+                }
+            }
 
             foreach ($activeMapping as $cIdx => $subId) {
                 $subId = (int) $subId;
@@ -1959,6 +2116,74 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                     $absenceSaved++;
                 }
             }
+
+            // Simpan Ekstrakurikuler ke ekskul_scores
+            if ($importEkskul && !empty($ekskulIdByCol) && !empty($st['ekskul'])) {
+                foreach ($st['ekskul'] as $cIdx => $rawPred) {
+                    $ekId = $ekskulIdByCol[$cIdx] ?? 0;
+                    if (!$ekId) continue;
+                    $predUpper = strtoupper(trim((string) $rawPred));
+                    $predMap = [
+                        'SB'          => 'Sangat Baik',
+                        'SANGAT BAIK' => 'Sangat Baik',
+                        'A'           => 'Sangat Baik',
+                        'B'           => 'Baik',
+                        'BAIK'        => 'Baik',
+                        'C'           => 'Cukup',
+                        'CUKUP'       => 'Cukup',
+                        'K'           => 'Kurang',
+                        'KURANG'      => 'Kurang',
+                    ];
+                    $predicate = $predMap[$predUpper] ?? null;
+                    if (!$predicate) continue;
+
+                    $existingEkScore = $this->db->table('ekskul_scores')
+                        ->where('ekskul_id', $ekId)
+                        ->where('student_id', $studentId)
+                        ->where('academic_year_id', $yearId)
+                        ->where('semester', $semesterLabel)
+                        ->get()->getRowArray();
+
+                    if ($existingEkScore) {
+                        if ($overwriteScores) {
+                            $this->db->table('ekskul_scores')
+                                ->where('id', $existingEkScore['id'])
+                                ->update([
+                                    'predicate'  => $predicate,
+                                    'updated_at' => date('Y-m-d H:i:s'),
+                                ]);
+                            $ekskulSaved++;
+                        }
+                    } else {
+                        $this->db->table('ekskul_scores')->insert([
+                            'ekskul_id'        => $ekId,
+                            'student_id'       => $studentId,
+                            'academic_year_id' => $yearId,
+                            'semester'         => $semesterLabel,
+                            'predicate'        => $predicate,
+                            'created_at'       => date('Y-m-d H:i:s'),
+                            'updated_at'       => date('Y-m-d H:i:s'),
+                        ]);
+                        $ekskulSaved++;
+                    }
+                }
+            }
+        }
+
+        // Simpan arsip penanda tangan leger (Wali Kelas & Kepala Sekolah tahun tersebut)
+        if ($classId > 0 && $yearId > 0 && ($waliTeacherId > 0 || $waliName !== '' || $principalName !== '')) {
+            $archiveModel = new LegerArchiveModel();
+            $archiveModel->upsertArchive([
+                'academic_year_id' => $yearId,
+                'semester'         => $semesterLabel,
+                'class_id'         => $classId,
+                'wali_teacher_id'  => $waliTeacherId > 0 ? $waliTeacherId : null,
+                'wali_name'        => $waliName !== '' ? $waliName : null,
+                'wali_nip'         => $waliNip !== '' ? $waliNip : null,
+                'principal_name'   => $principalName !== '' ? $principalName : null,
+                'principal_nip'    => $principalNip !== '' ? $principalNip : null,
+                'created_by'       => (int) ($user['id'] ?? 0) ?: null,
+            ]);
         }
 
         $this->db->transComplete();
@@ -1981,6 +2206,8 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 'scores_skipped'  => $scoresSkipped,
                 'absence_saved'   => $absenceSaved,
                 'absence_skipped' => $absenceSkipped,
+                'ekskul_saved'    => $ekskulSaved,
+                'alumni_created'  => $alumniCreated,
                 'score_errors'    => $scoreErrors,
                 'warnings'        => array_unique($warnings),
             ],
@@ -2004,33 +2231,135 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         if (empty($yearId) || !is_numeric($yearId)) {
             $yearId = $activeYear['id'] ?? ($years[0]['id'] ?? null);
         }
-        $yearId = (int) $yearId;
+        $yearId        = (int) $yearId;
+        $isArchiveYear = ($activeYear && (int) $activeYear['id'] !== $yearId);
 
+        // Ambil daftar kelas: tahun aktif pakai is_active=1; tahun arsip sertakan kelas arsip yang punya student_records / leger_archives pada tahun tersebut
         $builder = $this->db->table('classes c')
-            ->select('c.id, c.name, c.level, c.teacher_id, t.name AS wali_name')
+            ->select('c.id, c.name, c.level, c.teacher_id, c.is_active, t.name AS wali_name')
             ->join('teachers t', 't.id = c.teacher_id', 'left')
-            ->where('c.is_active', 1)
             ->orderBy('c.level', 'ASC')
             ->orderBy('c.name', 'ASC');
+
+        if ($isArchiveYear) {
+            $builder->groupStart()
+                ->where('c.is_active', 1)
+                ->orWhere("EXISTS (SELECT 1 FROM student_records sr WHERE sr.class_id = c.id AND sr.academic_year_id = {$yearId})", null, false)
+                ->orWhere("EXISTS (SELECT 1 FROM leger_archives la WHERE la.class_id = c.id AND la.academic_year_id = {$yearId})", null, false)
+            ->groupEnd();
+        } else {
+            $builder->where('c.is_active', 1);
+        }
 
         if ($roleId === 3) {
             if (!$teacherId) {
                 return redirect()->to('/dashboard')->with('error', 'Data guru tidak ditemukan.');
             }
-            $builder->where('c.teacher_id', $teacherId);
+            if ($isArchiveYear) {
+                $builder->groupStart()
+                    ->where('c.teacher_id', $teacherId)
+                    ->orWhere("EXISTS (SELECT 1 FROM leger_archives la WHERE la.class_id = c.id AND la.academic_year_id = {$yearId} AND la.wali_teacher_id = {$teacherId})", null, false)
+                ->groupEnd();
+            } else {
+                $builder->where('c.teacher_id', $teacherId);
+            }
         } elseif (!in_array($roleId, [1, 2], true)) {
             return redirect()->to('/dashboard')->with('error', 'Akses ditolak.');
         }
 
         $classes = $builder->get()->getResultArray();
 
+        // Gabungkan info Wali Kelas & Kepala Sekolah dari leger_archives untuk tahun terpilih
+        $archivesByClass = [];
+        if ($yearId > 0 && $this->db->tableExists('leger_archives')) {
+            $archRows = $this->db->table('leger_archives')
+                ->where('academic_year_id', $yearId)
+                ->get()->getResultArray();
+            foreach ($archRows as $ar) {
+                $semKey = $ar['semester'] ?? 'ganjil';
+                $archivesByClass[(int)$ar['class_id']][$semKey] = $ar;
+            }
+        }
+
+        foreach ($classes as &$cls) {
+            $cid = (int) $cls['id'];
+            $arch = $archivesByClass[$cid]['ganjil'] ?? $archivesByClass[$cid]['genap'] ?? null;
+            if ($arch && !empty($arch['wali_name'])) {
+                $cls['wali_name']         = $arch['wali_name'];
+                $cls['is_archive_signer'] = true;
+            } else {
+                $cls['is_archive_signer'] = false;
+            }
+            $cls['archive_ganjil'] = $archivesByClass[$cid]['ganjil'] ?? null;
+            $cls['archive_genap']  = $archivesByClass[$cid]['genap'] ?? null;
+        }
+        unset($cls);
+
+        $teachers = $this->db->table('teachers')->select('id, name, nip')->orderBy('name', 'ASC')->get()->getResultArray();
+        $defaultSig = $this->_buildLegerSignatureData([]);
+
         return view('admin/erapor/leger_index', [
-            'title'   => 'Leger Rapor',
-            'classes' => $classes,
-            'years'   => $years,
-            'yearId'  => $yearId,
-            'roleId'  => $roleId,
+            'title'                => 'Leger Rapor',
+            'classes'              => $classes,
+            'years'                => $years,
+            'yearId'               => $yearId,
+            'roleId'               => $roleId,
+            'isArchiveYear'        => $isArchiveYear,
+            'teachers'             => $teachers,
+            'defaultPrincipalName' => $defaultSig['principal']['name'] ?? '',
+            'defaultPrincipalNip'  => $defaultSig['principal']['nip'] ?? '',
         ]);
+    }
+
+    // =========================================================
+    // SAVE LEGER ARCHIVE — Simpan/Edit Penanda Tangan Leger Historis
+    // =========================================================
+    public function saveLegerArchive()
+    {
+        $user   = $this->currentUser();
+        $roleId = (int) ($user['role_id'] ?? 0);
+        if ($roleId !== 1) {
+            return redirect()->back()->with('error', 'Hanya Admin yang dapat mengubah arsip penanda tangan leger.');
+        }
+
+        $yearId        = (int) $this->request->getPost('academic_year_id');
+        $classId       = (int) $this->request->getPost('class_id');
+        $semester      = (string) $this->request->getPost('semester');
+        $waliTeacherId = (int) $this->request->getPost('wali_teacher_id');
+        $waliManual    = (bool) $this->request->getPost('wali_manual');
+        $waliName      = trim((string) $this->request->getPost('wali_name'));
+        $waliNip       = trim((string) $this->request->getPost('wali_nip'));
+        $principalName = trim((string) $this->request->getPost('principal_name'));
+        $principalNip  = trim((string) $this->request->getPost('principal_nip'));
+
+        if (!$yearId || !$classId) {
+            return redirect()->back()->with('error', 'Tahun ajaran dan kelas wajib dipilih.');
+        }
+
+        if (!$waliManual && $waliTeacherId > 0) {
+            $tRow = $this->db->table('teachers')->select('name, nip')->where('id', $waliTeacherId)->get()->getRowArray();
+            if ($tRow) {
+                $waliName = $tRow['name'] ?? $waliName;
+                $waliNip  = $tRow['nip'] ?? $waliNip;
+            }
+        } elseif ($waliManual) {
+            $waliTeacherId = 0;
+        }
+
+        $archiveModel = new LegerArchiveModel();
+        $archiveModel->upsertArchive([
+            'academic_year_id' => $yearId,
+            'semester'         => $semester,
+            'class_id'         => $classId,
+            'wali_teacher_id'  => $waliTeacherId > 0 ? $waliTeacherId : null,
+            'wali_name'        => $waliName !== '' ? $waliName : null,
+            'wali_nip'         => $waliNip !== '' ? $waliNip : null,
+            'principal_name'   => $principalName !== '' ? $principalName : null,
+            'principal_nip'    => $principalNip !== '' ? $principalNip : null,
+            'created_by'       => (int) ($user['id'] ?? 0) ?: null,
+        ]);
+
+        return redirect()->to("admin/erapor/leger?year_id={$yearId}")->with('success', 'Arsip penanda tangan leger berhasil disimpan.');
     }
 
     // =========================================================
@@ -2055,18 +2384,21 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             return redirect()->back()->with('error', 'Kelas atau tahun ajaran tidak ditemukan.');
         }
 
-        // Fetch students in class for specified academic year (active only)
-        $students = $this->db->table('student_records sr')
+        $isArchiveYear = ($activeYear && (int) $activeYear['id'] !== $yearId);
+
+        // Fetch students in class for specified academic year (tahun arsip menyertakan lulus/naik/arsip)
+        $stBuilder = $this->db->table('student_records sr')
             ->select('s.id, s.name, s.nisn, s.nis, s.religion')
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.class_id', $classId)
-            ->where('sr.academic_year_id', $yearId)
-            ->where('sr.status', 'aktif')
-            ->orderBy('s.name', 'ASC')
-            ->get()->getResultArray();
+            ->where('sr.academic_year_id', $yearId);
+        if (!$isArchiveYear) {
+            $stBuilder->where('sr.status', 'aktif');
+        }
+        $students = $stBuilder->orderBy('s.name', 'ASC')->get()->getResultArray();
 
         // Only if truly no records at all for this class (no year filter fallback, active only)
-        if (empty($students)) {
+        if (empty($students) && !$isArchiveYear) {
             $students = $this->db->table('student_records sr')
                 ->select('s.id, s.name, s.nisn, s.nis, s.religion')
                 ->join('students s', 's.id = sr.student_id')
@@ -2153,7 +2485,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             array_map('intval', $studentIds)
         );
 
-        $sigData = $this->_buildLegerSignatureData($class);
+        $sigData = $this->_buildLegerSignatureData($class, $yearId, $semesterLabel);
 
         return view('admin/erapor/leger_view', [
             'title'            => 'Leger Nilai & Rekap Absen — ' . $class['name'],
@@ -2198,16 +2530,19 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             return 'Data kelas atau tahun ajaran tidak ditemukan.';
         }
 
-        $students = $this->db->table('student_records sr')
+        $isArchiveYear = ($activeYear && (int) $activeYear['id'] !== $yearId);
+
+        $stPrintBuilder = $this->db->table('student_records sr')
             ->select('s.id, s.name, s.nisn, s.nis, s.religion')
             ->join('students s', 's.id = sr.student_id')
             ->where('sr.class_id', $classId)
-            ->where('sr.academic_year_id', $yearId)
-            ->where('sr.status', 'aktif')
-            ->orderBy('s.name', 'ASC')
-            ->get()->getResultArray();
+            ->where('sr.academic_year_id', $yearId);
+        if (!$isArchiveYear) {
+            $stPrintBuilder->where('sr.status', 'aktif');
+        }
+        $students = $stPrintBuilder->orderBy('s.name', 'ASC')->get()->getResultArray();
 
-        if (empty($students)) {
+        if (empty($students) && !$isArchiveYear) {
             $students = $this->db->table('student_records sr')
                 ->select('s.id, s.name, s.nisn, s.nis, s.religion')
                 ->join('students s', 's.id = sr.student_id')
@@ -2293,7 +2628,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
             array_map('intval', $studentIds)
         );
 
-        $sigData = $this->_buildLegerSignatureData($class);
+        $sigData = $this->_buildLegerSignatureData($class, $yearId, $semesterLabel);
         $school  = $sigData['school'];
 
         $logoBase64 = $this->_imageToBase64($school['logo'] ?? '');
@@ -2456,7 +2791,7 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
     /**
      * Susun profil sekolah serta nama, NIP, dan gambar tanda tangan Kepala Sekolah & Wali Kelas untuk Leger.
      */
-    private function _buildLegerSignatureData(array $class): array
+    private function _buildLegerSignatureData(array $class, int $yearId = 0, string $semesterLabel = 'ganjil'): array
     {
         $settingsModel = new \App\Models\SettingsModel();
         $schoolModel   = new \App\Models\SchoolModel();
@@ -2504,6 +2839,38 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 ->get()->getRowArray();
         }
         $waliSigBase64 = $waliKelas ? $this->_imageToBase64($waliKelas['signature'] ?? '') : '';
+
+        // Override dengan Arsip Leger jika tersedia untuk tahun ajaran + semester + kelas ini
+        if ($yearId > 0 && !empty($class['id']) && $this->db->tableExists('leger_archives')) {
+            $archiveModel = new LegerArchiveModel();
+            $arch = $archiveModel->getArchive($yearId, $semesterLabel, (int) $class['id']);
+            if ($arch) {
+                if (!empty($arch['principal_name'])) {
+                    if (strcasecmp(trim($arch['principal_name']), trim($pName)) !== 0) {
+                        $principalSigBase64 = ''; // Kepsek berbeda dengan pejabat sekarang -> kosongkan ttd digital agar tidak keliru
+                    }
+                    $pName = trim($arch['principal_name']);
+                    $pNip  = trim((string) ($arch['principal_nip'] ?? ''));
+                }
+
+                if (!empty($arch['wali_teacher_id'])) {
+                    $archWali = $this->db->table('teachers')
+                        ->select('name, nip, signature')
+                        ->where('id', $arch['wali_teacher_id'])
+                        ->get()->getRowArray();
+                    if ($archWali) {
+                        $waliKelas     = $archWali;
+                        $waliSigBase64 = $this->_imageToBase64($archWali['signature'] ?? '');
+                    }
+                } elseif (!empty($arch['wali_name'])) {
+                    $waliKelas = [
+                        'name' => trim($arch['wali_name']),
+                        'nip'  => trim((string) ($arch['wali_nip'] ?? '')),
+                    ];
+                    $waliSigBase64 = ''; // Input manual (guru pensiun/mutasi) -> kosongkan ttd digital
+                }
+            }
+        }
 
         return [
             'school'    => $school,
