@@ -148,7 +148,7 @@
       <div class="collapse <?= $inPenilaian ? 'show' : '' ?>" id="penilaianMenu">
         <ul class="nav flex-column ms-3">
           <li><a class="nav-link <?= url_is('admin/assessments*') ? 'active' : '' ?>" href="<?= base_url('admin/assessments') ?>"><i class="bi bi-pencil-square me-1"></i> <span class="label">Input Nilai Siswa</span></a></li>
-          <li><a class="nav-link <?= url_is('admin/erapor*') ? 'active' : '' ?>" href="<?= base_url('admin/erapor') ?>"><i class="bi bi-clipboard-data me-1"></i> <span class="label">Nilai Erapor</span></a></li>
+          <li><a class="nav-link <?= (url_is('admin/erapor*') && !url_is('admin/erapor/leger*') && !url_is('admin/erapor/print-leger*')) ? 'active' : '' ?>" href="<?= base_url('admin/erapor') ?>"><i class="bi bi-clipboard-data me-1"></i> <span class="label">Nilai Erapor</span></a></li>
           <li><a class="nav-link <?= url_is('admin/grades*') && !url_is('admin/grades/rekap*') ? 'active' : '' ?>" href="<?= base_url('admin/grades') ?>"><i class="bi bi-file-earmark-bar-graph me-1"></i> <span class="label">Rekap Rapor</span></a></li>
           <?php
             $guruClassId = $guruUser['class_id'] ?? null;
@@ -157,6 +157,7 @@
           <li><a class="nav-link <?= url_is('admin/grades/rekap*') ? 'active' : '' ?>" href="<?= base_url('admin/grades/rekap' . ($guruClassId ? '?class_id=' . $guruClassId : '')) ?>"><i class="bi bi-table me-1"></i> <span class="label">Rekap Nilai Kelas</span></a></li>
           <?php endif; ?>
           <?php if ($guruIsWali): ?>
+          <li><a class="nav-link <?= (url_is('admin/erapor/leger*') || url_is('admin/erapor/print-leger*')) ? 'active' : '' ?>" href="<?= base_url('admin/erapor/leger') ?>"><i class="bi bi-file-earmark-spreadsheet me-1"></i> <span class="label">Leger Rapor</span></a></li>
           <li><a class="nav-link <?= (url_is('admin/rapor*') && !url_is('admin/rapor-semester*')) ? 'active' : '' ?>" href="<?= base_url('admin/rapor') ?>"><i class="bi bi-printer me-1"></i> <span class="label">Rapor PTS (Tengah Sem.)</span></a></li>
           <li><a class="nav-link <?= url_is('admin/rapor-semester*') ? 'active' : '' ?>" href="<?= base_url('admin/rapor-semester') ?>"><i class="bi bi-file-earmark-ruled-fill me-1"></i> <span class="label">Rapor Semester (Akhir)</span></a></li>
           <?php endif; ?>

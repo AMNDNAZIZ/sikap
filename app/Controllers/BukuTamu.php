@@ -64,13 +64,13 @@ class BukuTamu extends BaseController
 
         $data = [
             'guest_type'     => 'umum',
-            'nama'           => esc($this->request->getPost('nama')),
-            'no_hp'          => esc($this->request->getPost('no_hp')),
+            'nama'           => trim((string) $this->request->getPost('nama')),
+            'no_hp'          => trim((string) $this->request->getPost('no_hp')),
             'is_ortu_siswa'  => $isOrtu,
-            'instansi'       => $isOrtu ? null : esc($this->request->getPost('instansi')),
-            'alamat'         => esc($this->request->getPost('alamat')),
-            'tujuan'         => esc($this->request->getPost('tujuan')),
-            'bertemu_dengan' => esc($this->request->getPost('bertemu_dengan')),
+            'instansi'       => $isOrtu ? null : trim((string) $this->request->getPost('instansi')),
+            'alamat'         => trim((string) $this->request->getPost('alamat')),
+            'tujuan'         => trim((string) $this->request->getPost('tujuan')),
+            'bertemu_dengan' => trim((string) $this->request->getPost('bertemu_dengan')),
             'ip_address'     => $ipAddress,
             // created_at diset otomatis oleh model (useTimestamps = true)
         ];
@@ -114,12 +114,12 @@ class BukuTamu extends BaseController
 
         $data = [
             'guest_type'     => 'dinas',
-            'nama'           => esc($this->request->getPost('nama')),
-            'nip'            => esc($this->request->getPost('nip')),
-            'instansi'       => esc($this->request->getPost('instansi')),
-            'no_hp'          => esc($this->request->getPost('no_hp')),
-            'tujuan'         => esc($this->request->getPost('tujuan')),
-            'bertemu_dengan' => esc($this->request->getPost('bertemu_dengan')),
+            'nama'           => trim((string) $this->request->getPost('nama')),
+            'nip'            => trim((string) $this->request->getPost('nip')),
+            'instansi'       => trim((string) $this->request->getPost('instansi')),
+            'no_hp'          => trim((string) $this->request->getPost('no_hp')),
+            'tujuan'         => trim((string) $this->request->getPost('tujuan')),
+            'bertemu_dengan' => trim((string) $this->request->getPost('bertemu_dengan')),
             'ip_address'     => $ipAddress,
             // created_at diset otomatis oleh model (useTimestamps = true)
         ];

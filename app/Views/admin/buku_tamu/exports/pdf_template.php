@@ -57,6 +57,7 @@
         </tr>
       <?php else: ?>
         <?php foreach ($data_tamu as $i => $tamu): ?>
+          <?php $decode = static fn($val) => html_entity_decode((string) ($val ?? ''), ENT_QUOTES, 'UTF-8'); ?>
           <tr>
             <td><?= $i + 1 ?></td>
             <td><?= date('d/m/Y H:i', strtotime($tamu['created_at'])) ?></td>
@@ -67,20 +68,20 @@
                 <span class="badge-umum">Umum</span>
               <?php endif; ?>
             </td>
-            <td class="text-left"><?= esc($tamu['nama']) ?></td>
+            <td class="text-left"><?= esc($decode($tamu['nama'])) ?></td>
             <?php if ($filter_type !== 'umum'): ?>
-              <td><?= esc($tamu['nip'] ?: '-') ?></td>
+              <td><?= esc($decode($tamu['nip'] ?: '-')) ?></td>
             <?php endif; ?>
             <td class="text-left">
               <?php if ($tamu['is_ortu_siswa']): ?>
                 <em>Orang Tua Siswa</em>
               <?php else: ?>
-                <?= esc($tamu['instansi'] ?? '-') ?>
+                <?= esc($decode($tamu['instansi'] ?? '-')) ?>
               <?php endif; ?>
             </td>
-            <td class="text-left"><?= esc($tamu['tujuan']) ?></td>
-            <td><?= esc($tamu['bertemu_dengan'] ?? '-') ?></td>
-            <td><?= esc($tamu['no_hp'] ?? '-') ?></td>
+            <td class="text-left"><?= esc($decode($tamu['tujuan'])) ?></td>
+            <td><?= esc($decode($tamu['bertemu_dengan'] ?? '-')) ?></td>
+            <td><?= esc($decode($tamu['no_hp'] ?? '-')) ?></td>
           </tr>
         <?php endforeach; ?>
       <?php endif; ?>

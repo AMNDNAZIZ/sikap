@@ -56,10 +56,12 @@ class Erapor extends BaseController
         $years      = $this->db->table('academic_years')->orderBy('year', 'DESC')->get()->getResultArray();
 
         if ($roleId == 1 || $roleId == 2) {
-            // Admin / Kepsek: tampilkan daftar guru
+            // Admin / Kepsek: tampilkan daftar guru (hanya role Guru & aktif)
             $teachers = $this->db->table('teachers t')
                 ->select('t.id, t.name, u.username')
-                ->join('users u', 'u.id = t.user_id', 'left')
+                ->join('users u', 'u.id = t.user_id', 'inner')
+                ->where('u.role_id', 3)
+                ->where('t.is_active', 1)
                 ->orderBy('t.name', 'ASC')
                 ->get()->getResultArray();
 
@@ -1987,6 +1989,51 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
     }
 
     // =========================================================
+    // LEGER INDEX — Daftar Kelas untuk Leger Rapor (Sidebar)
+    // =========================================================
+    public function legerIndex()
+    {
+        $user      = $this->currentUser();
+        $roleId    = (int) ($user['role_id'] ?? 0);
+        $teacherId = $this->getTeacherId();
+
+        $activeYear = $this->yearModel->getActiveYear();
+        $years      = $this->db->table('academic_years')->orderBy('year', 'DESC')->get()->getResultArray();
+
+        $yearId = $this->request->getGet('year_id');
+        if (empty($yearId) || !is_numeric($yearId)) {
+            $yearId = $activeYear['id'] ?? ($years[0]['id'] ?? null);
+        }
+        $yearId = (int) $yearId;
+
+        $builder = $this->db->table('classes c')
+            ->select('c.id, c.name, c.level, c.teacher_id, t.name AS wali_name')
+            ->join('teachers t', 't.id = c.teacher_id', 'left')
+            ->where('c.is_active', 1)
+            ->orderBy('c.level', 'ASC')
+            ->orderBy('c.name', 'ASC');
+
+        if ($roleId === 3) {
+            if (!$teacherId) {
+                return redirect()->to('/dashboard')->with('error', 'Data guru tidak ditemukan.');
+            }
+            $builder->where('c.teacher_id', $teacherId);
+        } elseif (!in_array($roleId, [1, 2], true)) {
+            return redirect()->to('/dashboard')->with('error', 'Akses ditolak.');
+        }
+
+        $classes = $builder->get()->getResultArray();
+
+        return view('admin/erapor/leger_index', [
+            'title'   => 'Leger Rapor',
+            'classes' => $classes,
+            'years'   => $years,
+            'yearId'  => $yearId,
+            'roleId'  => $roleId,
+        ]);
+    }
+
+    // =========================================================
     // LEGER VIEW — Tampilan Leger Nilai & Rekap Absen Per Kelas
     // =========================================================
     public function legerView($classId, $semester = 1)
@@ -2253,7 +2300,10 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
 
         $pdfGenerator = new \App\Libraries\PdfGenerator();
         $safeClassName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $class['name']);
-        $filename = "Leger_Nilai_{$safeClassName}_Sem{$semester}.pdf";
+        $safeYearName  = preg_replace('/[^A-Za-z0-9_\-]/', '-', $year['year'] ?? '');
+        $semLabelFile  = ucfirst($semesterLabel);
+        $yearSuffix    = $safeYearName !== '' ? "_{$safeYearName}" : '';
+        $filename      = "Leger_Nilai_{$safeClassName}_Semester_{$semLabelFile}{$yearSuffix}.pdf";
 
         $pdfGenerator->stream(
             'admin/erapor/pdf_leger_template',
