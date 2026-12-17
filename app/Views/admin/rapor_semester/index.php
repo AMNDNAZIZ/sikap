@@ -67,6 +67,8 @@
       $myCls   = $classes[0];
       $myCid   = (int) $myCls['id'];
       $mySt    = $classStats[$myCid] ?? ['students' => 0, 'subjects' => 0, 'notes' => 0, 'has_koku' => false];
+      $myPub   = $publicationsMap[$myCid] ?? null;
+      $myIsPub = !empty($myPub['is_published']);
       $myFase  = ($myCls['level'] <= 2 ? 'Fase A' : ($myCls['level'] <= 4 ? 'Fase B' : ($myCls['level'] <= 6 ? 'Fase C' : ($myCls['level'] <= 8 ? 'Fase D' : ($myCls['level'] == 9 ? 'Fase E' : 'Fase F')))));
     ?>
       <!-- Banner Cepat Khusus Akun Wali Kelas -->
@@ -89,10 +91,23 @@
                   <i class="bi <?= ($mySt['notes'] >= $mySt['students'] && $mySt['students'] > 0) ? 'bi-check-circle-fill text-success' : 'bi-pencil-square text-secondary' ?> me-1"></i>
                   Catatan Wali Kelas: <strong><?= $mySt['notes'] ?> / <?= $mySt['students'] ?> Siswa</strong>
                 </span>
+                <span>
+                  <i class="bi <?= $myIsPub ? 'bi-broadcast text-success' : 'bi-lock text-secondary' ?> me-1"></i>
+                  Publikasi Siswa: <span class="badge <?= $myIsPub ? 'bg-success' : 'bg-secondary' ?>"><?= $myIsPub ? 'Sudah Diterbitkan' : 'Belum Diterbitkan' ?></span>
+                </span>
               </div>
             </div>
             <div class="col-lg-6">
               <div class="d-flex flex-column flex-sm-row flex-lg-wrap justify-content-lg-end gap-2">
+                <button type="button"
+                        class="btn <?= $myIsPub ? 'btn-outline-danger bg-white' : 'btn-warning text-dark fw-semibold' ?> d-inline-flex align-items-center justify-content-center gap-1 shadow-sm btn-toggle-publish"
+                        data-class-id="<?= $myCls['id'] ?>"
+                        data-class-name="<?= esc($myCls['name']) ?>"
+                        data-semester="<?= esc($selectedSemester) ?>"
+                        data-next-publish="<?= $myIsPub ? '0' : '1' ?>">
+                  <i class="bi <?= $myIsPub ? 'bi-arrow-counterclockwise' : 'bi-send-check-fill' ?>"></i>
+                  <?= $myIsPub ? 'Tarik Publikasi eRapor' : 'Terbitkan eRapor ke Siswa' ?>
+                </button>
                 <a href="<?= site_url("admin/rapor-semester/kelas/{$myCls['id']}?semester={$selectedSemester}") ?>"
                    class="btn btn-primary d-inline-flex align-items-center justify-content-center gap-1 shadow-sm">
                   <i class="bi bi-folder2-open"></i> Kelola Catatan & Kenaikan
@@ -133,9 +148,11 @@
             </thead>
             <tbody>
               <?php $no = 1; foreach ($classes as $cls):
-                $cid   = (int) $cls['id'];
-                $st    = $classStats[$cid] ?? ['students' => 0, 'subjects' => 0, 'notes' => 0, 'has_koku' => false];
-                $faseL = ($cls['level'] <= 2 ? 'Fase A' : ($cls['level'] <= 4 ? 'Fase B' : ($cls['level'] <= 6 ? 'Fase C' : ($cls['level'] <= 8 ? 'Fase D' : ($cls['level'] == 9 ? 'Fase E' : 'Fase F')))));
+                $cid    = (int) $cls['id'];
+                $st     = $classStats[$cid] ?? ['students' => 0, 'subjects' => 0, 'notes' => 0, 'has_koku' => false];
+                $pubRow = $publicationsMap[$cid] ?? null;
+                $isPub  = !empty($pubRow['is_published']);
+                $faseL  = ($cls['level'] <= 2 ? 'Fase A' : ($cls['level'] <= 4 ? 'Fase B' : ($cls['level'] <= 6 ? 'Fase C' : ($cls['level'] <= 8 ? 'Fase D' : ($cls['level'] == 9 ? 'Fase E' : 'Fase F')))));
               ?>
                 <tr>
                   <td class="text-center"><?= $no++ ?></td>
@@ -154,11 +171,28 @@
                   <td>
                     <div class="small">
                       <span class="me-2"><i class="bi <?= $st['has_koku'] ? 'bi-check-circle-fill text-success' : 'bi-exclamation-circle text-warning' ?>"></i> Kokurikuler: <?= $st['has_koku'] ? 'Tersedia' : 'Belum Ada' ?></span>
-                      <span><i class="bi <?= ($st['notes'] >= $st['students'] && $st['students'] > 0) ? 'bi-check-circle-fill text-success' : 'bi-pencil-square text-secondary' ?>"></i> Catatan Wali: <?= $st['notes'] ?>/<?= $st['students'] ?></span>
+                      <span class="me-2"><i class="bi <?= ($st['notes'] >= $st['students'] && $st['students'] > 0) ? 'bi-check-circle-fill text-success' : 'bi-pencil-square text-secondary' ?>"></i> Catatan Wali: <?= $st['notes'] ?>/<?= $st['students'] ?></span>
+                      <div class="mt-1">
+                        <span class="badge <?= $isPub ? 'bg-success' : 'bg-light text-muted border' ?>">
+                          <i class="bi <?= $isPub ? 'bi-broadcast me-1' : 'bi-lock me-1' ?>"></i>
+                          <?= $isPub ? 'eRapor Diterbitkan ke Siswa' : 'Belum Diterbitkan' ?>
+                        </span>
+                      </div>
                     </div>
                   </td>
                   <td class="text-center">
-                    <div class="d-flex justify-content-center gap-1">
+                    <div class="d-flex justify-content-center gap-1 flex-wrap">
+                      <?php if (($roleId ?? 0) !== 2): ?>
+                        <button type="button"
+                                class="btn btn-sm <?= $isPub ? 'btn-outline-danger' : 'btn-outline-warning text-dark fw-semibold' ?> text-nowrap btn-toggle-publish"
+                                data-class-id="<?= $cls['id'] ?>"
+                                data-class-name="<?= esc($cls['name']) ?>"
+                                data-semester="<?= esc($selectedSemester) ?>"
+                                data-next-publish="<?= $isPub ? '0' : '1' ?>"
+                                title="<?= $isPub ? 'Tarik publikasi eRapor dari halaman siswa' : 'Terbitkan eRapor agar siswa bisa melihat & mengunduh' ?>">
+                          <?= $isPub ? '↩️ Tarik Terbit' : '🚀 Terbitkan' ?>
+                        </button>
+                      <?php endif; ?>
                       <a href="<?= site_url("admin/rapor-semester/kelas/{$cls['id']}?semester={$selectedSemester}") ?>"
                          class="btn btn-sm btn-primary text-nowrap" title="Kelola Catatan & Kenaikan">
                         📂 Kelola Kelas
@@ -335,6 +369,45 @@
 <?= $this->section('scripts') ?>
 <script>
 $(function() {
+  $(document).on('click', '.btn-toggle-publish', function() {
+    var btn = $(this);
+    var classId = btn.data('class-id');
+    var className = btn.data('class-name');
+    var semester = btn.data('semester');
+    var nextPublish = btn.data('next-publish');
+    var msg = nextPublish == 1
+      ? 'Terbitkan eRapor Semester ' + semester + ' untuk kelas ' + className + '?\n\nSetelah diterbitkan, seluruh siswa dan orang tua di kelas ini dapat melihat serta mengunduh PDF eRapor resmi mereka di halaman Nilai.'
+      : 'Tarik kembali publikasi eRapor Semester ' + semester + ' untuk kelas ' + className + '?\n\nSiswa dan orang tua sementara tidak dapat melihat/mengunduh eRapor resmi sampai Anda menerbitkannya lagi.';
+    if (!confirm(msg)) return;
+
+    var oldHtml = btn.html();
+    btn.prop('disabled', true).text('Memproses...');
+    $.ajax({
+      url: "<?= site_url('admin/rapor-semester/toggle-publish') ?>",
+      type: 'POST',
+      dataType: 'json',
+      data: {
+        class_id: classId,
+        semester: semester,
+        publish: nextPublish,
+        '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+      },
+      success: function(res) {
+        if (res.status === 'success') {
+          alert(res.message);
+          location.reload();
+        } else {
+          alert(res.message || 'Gagal memperbarui status penerbitan.');
+          btn.prop('disabled', false).html(oldHtml);
+        }
+      },
+      error: function() {
+        alert('Terjadi kesalahan koneksi.');
+        btn.prop('disabled', false).html(oldHtml);
+      }
+    });
+  });
+
   $('#form-config').on('submit', function(e) {
     e.preventDefault();
     var btn = $('#btn-save-config').prop('disabled', true).text('Menyimpan...');

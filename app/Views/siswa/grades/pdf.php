@@ -19,6 +19,27 @@
     table.grades td.left {
       text-align: left;
     }
+    table.grades td.cell-no-assessment {
+      background: #fff3cd;
+      color: #664d03;
+    }
+    table.grades td.cell-missing-score {
+      background: #f8d7da;
+      color: #842029;
+      font-weight: bold;
+    }
+    .legend-bar {
+      margin: 6px 0 8px;
+      font-size: 10.5px;
+    }
+    .legend-box {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border: 1px solid #666;
+      vertical-align: middle;
+      margin-right: 3px;
+    }
   </style>
 </head>
 <body>
@@ -49,6 +70,11 @@
     <td>: <?= esc($activeYear['year']) ?></td>
   </tr>
 </table>
+
+<div class="legend-bar">
+  <span style="margin-right:14px;"><span class="legend-box" style="background:#fff3cd;"></span> Tidak ada penilaian</span>
+  <span><span class="legend-box" style="background:#f8d7da;"></span> Belum ada nilai</span>
+</div>
 
 <table class="grades">
   <thead>
@@ -94,9 +120,13 @@
 
         <!-- FORMATIF -->
         <?php for ($i = 0; $i < $fCount; $i++): ?>
-          <?php $fItem = $row['formatif'][$i] ?? null; ?>
-          <td>
-            <?= ($fItem !== null && $fItem['score'] !== null && $fItem['score'] !== '') ? (is_numeric($fItem['score']) ? ((float)$fItem['score'] == (int)$fItem['score'] ? (int)$fItem['score'] : number_format((float)$fItem['score'], 1, ',', '.')) : esc($fItem['score'])) : '-' ?>
+          <?php
+            $fItem = $row['formatif'][$i] ?? null;
+            $hasF = ($fItem !== null && $fItem['score'] !== null && $fItem['score'] !== '');
+            $fCls = $hasF ? '' : ($fItem !== null ? 'cell-missing-score' : 'cell-no-assessment');
+          ?>
+          <td class="<?= $fCls ?>">
+            <?= $hasF ? (is_numeric($fItem['score']) ? ((float)$fItem['score'] == (int)$fItem['score'] ? (int)$fItem['score'] : number_format((float)$fItem['score'], 1, ',', '.')) : esc($fItem['score'])) : '-' ?>
           </td>
         <?php endfor; ?>
 
@@ -107,9 +137,13 @@
 
         <!-- SUMATIF -->
         <?php for ($i = 0; $i < $sCount; $i++): ?>
-          <?php $sItem = $row['sumatif'][$i] ?? null; ?>
-          <td>
-            <?= ($sItem !== null && $sItem['score'] !== null && $sItem['score'] !== '') ? (is_numeric($sItem['score']) ? ((float)$sItem['score'] == (int)$sItem['score'] ? (int)$sItem['score'] : number_format((float)$sItem['score'], 1, ',', '.')) : esc($sItem['score'])) : '-' ?>
+          <?php
+            $sItem = $row['sumatif'][$i] ?? null;
+            $hasS = ($sItem !== null && $sItem['score'] !== null && $sItem['score'] !== '');
+            $sCls = $hasS ? '' : ($sItem !== null ? 'cell-missing-score' : 'cell-no-assessment');
+          ?>
+          <td class="<?= $sCls ?>">
+            <?= $hasS ? (is_numeric($sItem['score']) ? ((float)$sItem['score'] == (int)$sItem['score'] ? (int)$sItem['score'] : number_format((float)$sItem['score'], 1, ',', '.')) : esc($sItem['score'])) : '-' ?>
           </td>
         <?php endfor; ?>
 
@@ -118,7 +152,7 @@
           <td><?= $row['avg_sumatif'] !== null ? number_format((float)$row['avg_sumatif'], 2, ',', '.') : '-' ?></td>
         <?php endif; ?>
 
-        <!-- NILAI AKHIR — erapor jika sudah diisi guru, fallback ke nilai sistem -->
+        <!-- NILAI AKHIR SISTEM -->
         <td style="text-align:center; font-weight:bold;">
           <?php if ($row['nilai_akhir'] !== null): ?>
             <?= number_format((float)$row['nilai_akhir'], 2, ',', '.') ?>

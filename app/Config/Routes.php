@@ -588,6 +588,7 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
     $routes->post('rapor-semester/save-ekskul-bulk', 'RaporSemester::saveEkskulBulk', $auth123);
     $routes->post('rapor-semester/delete-ekskul', 'RaporSemester::deleteEkskul', $auth123);
     $routes->post('rapor-semester/save-config', 'RaporSemester::saveConfig', $auth123);
+    $routes->post('rapor-semester/toggle-publish', 'RaporSemester::togglePublish', $auth123);
     $routes->post('rapor-semester/upload-signature', 'RaporSemester::uploadSignature', $auth123);
     $routes->post('rapor-semester/upload-regional-logo', 'RaporSemester::uploadRegionalLogo', $auth123);
     $routes->get('rapor-semester/print/(:num)/(:num)', 'RaporSemester::cetakKelas/$1/$2', $auth123);
@@ -1035,6 +1036,8 @@ $routes->group('siswa', ['namespace' => 'App\Controllers\Siswa', 'filter' => 'au
     $routes->get('grades/(:num)', 'Grades::index/$1');
     $routes->get('grades', 'Grades::index');
     $routes->get('grades/pdf/(:num)', 'Grades::pdf/$1');
+    $routes->get('grades/rapor/(:num)', 'Grades::rapor/$1');
+    $routes->get('grades/rapor-pdf/(:num)', 'Grades::raporPdf/$1');
     $routes->get('attendance', 'AttendanceController::index');
     $routes->get('schedules', 'Schedules::index');
     $routes->get('agendas', 'Agendas::index');

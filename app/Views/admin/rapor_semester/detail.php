@@ -58,6 +58,39 @@
     </div>
   </div>
 
+  <!-- Status Penerbitan eRapor ke Siswa -->
+  <?php $isPublished = !empty($publication['is_published']); ?>
+  <div class="card shadow-sm border-0 mb-3 <?= $isPublished ? 'border-start border-4 border-success bg-success-subtle' : 'border-start border-4 border-warning bg-warning-subtle' ?>">
+    <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <div class="fw-bold <?= $isPublished ? 'text-success-emphasis' : 'text-dark' ?>">
+          <i class="bi <?= $isPublished ? 'bi-broadcast me-1 text-success' : 'bi-lock-fill me-1 text-warning' ?>"></i>
+          Status eRapor Semester <?= esc($semester) ?>:
+          <span class="badge <?= $isPublished ? 'bg-success' : 'bg-secondary' ?> ms-1">
+            <?= $isPublished ? 'Sudah Diterbitkan ke Siswa' : 'Belum Diterbitkan (Draft)' ?>
+          </span>
+        </div>
+        <div class="small text-muted mt-1">
+          <?php if ($isPublished): ?>
+            Siswa dan orang tua kelas <?= esc($class['name']) ?> kini dapat melihat dan mengunduh PDF eRapor resmi Semester <?= esc($semester) ?> melalui menu Nilai Saya.
+            <?= !empty($publication['published_at']) ? ' (Diterbitkan: ' . esc(date('d/m/Y H:i', strtotime($publication['published_at']))) . ')' : '' ?>
+          <?php else: ?>
+            Apabila seluruh nilai eRapor mapel, kokurikuler, ekskul, absensi, dan catatan wali kelas sudah selesai, terbitkan eRapor agar siswa dapat melihat dan mengunduhnya.
+          <?php endif; ?>
+        </div>
+      </div>
+      <?php if (empty($isReadOnly)): ?>
+        <button type="button"
+                id="btn-toggle-publish-detail"
+                class="btn btn-sm <?= $isPublished ? 'btn-outline-danger bg-white' : 'btn-success fw-semibold shadow-sm' ?>"
+                data-next-publish="<?= $isPublished ? '0' : '1' ?>">
+          <i class="bi <?= $isPublished ? 'bi-arrow-counterclockwise me-1' : 'bi-send-check-fill me-1' ?>"></i>
+          <?= $isPublished ? 'Tarik Publikasi eRapor' : 'Terbitkan eRapor ke Siswa' ?>
+        </button>
+      <?php endif; ?>
+    </div>
+  </div>
+
   <!-- Info Kokurikuler Kelas -->
   <div class="card shadow-sm border-0 mb-4 bg-light">
     <div class="card-body py-2">
@@ -1465,6 +1498,44 @@ $(function() {
       },
       complete: function() {
         btn.prop('disabled', false).text('⬆ Upload TTD Wali Kelas');
+      }
+    });
+  });
+
+  // Terbitkan / Tarik Publikasi eRapor ke Siswa
+  $('#btn-toggle-publish-detail').on('click', function() {
+    var btn = $(this);
+    var nextPublish = btn.data('next-publish');
+    var msg = nextPublish == 1
+      ? 'Terbitkan eRapor Semester <?= esc($semester) ?> kelas <?= esc($class['name']) ?> ke siswa dan orang tua?\n\nPastikan seluruh nilai eRapor, deskripsi, kokurikuler, ekskul, dan catatan wali kelas sudah lengkap.'
+      : 'Tarik kembali publikasi eRapor Semester <?= esc($semester) ?>?\n\nSiswa dan orang tua tidak akan bisa melihat/mengunduh eRapor resmi selama statusnya masih Draft.';
+    if (!confirm(msg)) return;
+
+    var oldHtml = btn.html();
+    btn.prop('disabled', true).text('Memproses...');
+
+    $.ajax({
+      url: "<?= site_url('admin/rapor-semester/toggle-publish') ?>",
+      type: 'POST',
+      dataType: 'json',
+      data: {
+        class_id: <?= (int) $class['id'] ?>,
+        semester: '<?= esc($semester) ?>',
+        publish: nextPublish,
+        '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+      },
+      success: function(res) {
+        if (res.status === 'success') {
+          alert(res.message);
+          location.reload();
+        } else {
+          alert(res.message || 'Gagal memperbarui status penerbitan.');
+          btn.prop('disabled', false).html(oldHtml);
+        }
+      },
+      error: function() {
+        alert('Terjadi kesalahan koneksi.');
+        btn.prop('disabled', false).html(oldHtml);
       }
     });
   });

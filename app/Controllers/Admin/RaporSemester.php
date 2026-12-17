@@ -8,6 +8,8 @@ use App\Models\SchoolModel;
 use App\Models\SettingsModel;
 use App\Models\RaporNoteModel;
 use App\Models\RaporConfigModel;
+use App\Models\RaporPublicationModel;
+use App\Services\RaporSemesterService;
 
 /**
  * Controller Rapor Semester (Laporan Hasil Belajar Akhir Semester)
@@ -29,15 +31,19 @@ class RaporSemester extends BaseController
     protected $settingsModel;
     protected $noteModel;
     protected $configModel;
+    protected $publicationModel;
+    protected $raporService;
 
     public function __construct()
     {
-        $this->db            = \Config\Database::connect();
-        $this->yearModel     = new AcademicYearModel();
-        $this->schoolModel   = new SchoolModel();
-        $this->settingsModel = new SettingsModel();
-        $this->noteModel     = new RaporNoteModel();
-        $this->configModel   = new RaporConfigModel();
+        $this->db               = \Config\Database::connect();
+        $this->yearModel        = new AcademicYearModel();
+        $this->schoolModel      = new SchoolModel();
+        $this->settingsModel    = new SettingsModel();
+        $this->noteModel        = new RaporNoteModel();
+        $this->configModel      = new RaporConfigModel();
+        $this->publicationModel = new RaporPublicationModel();
+        $this->raporService     = new RaporSemesterService();
     }
 
     /**
@@ -239,6 +245,7 @@ class RaporSemester extends BaseController
 
         $config = $this->configModel->getConfig($activeYearId, $selectedSemester);
         $school = $this->schoolModel->getProfile();
+        $publicationsMap = $this->publicationModel->getClassPublicationsMap((int) $activeYearId, $selectedSemester);
 
         return view('admin/rapor_semester/index', [
             'title'            => 'Rapor Semester (Kurikulum Merdeka)',
@@ -249,6 +256,7 @@ class RaporSemester extends BaseController
             'config'           => $config,
             'school'           => $school,
             'roleId'           => $roleId,
+            'publicationsMap'  => $publicationsMap,
         ]);
     }
 
@@ -324,6 +332,7 @@ class RaporSemester extends BaseController
         $ekskulMembersByStudent = $this->getStudentEkskulMembersMap($studentIds, (int) $activeYearId);
 
         $roleId = (int) (session()->get('user')['role_id'] ?? 0);
+        $publication = $this->publicationModel->getPublication((int) $activeYearId, $semester, $classId);
 
         return view('admin/rapor_semester/detail', [
             'title'                  => 'Kelola Rapor Semester – ' . $class['name'],
@@ -340,6 +349,50 @@ class RaporSemester extends BaseController
             'ekskulScoresByStudent'  => $ekskulScoresByStudent,
             'ekskulMembersByStudent' => $ekskulMembersByStudent,
             'isReadOnly'             => ($roleId === 2),
+            'publication'            => $publication,
+        ]);
+    }
+
+    /**
+     * Terbitkan atau tarik kembali eRapor Semester untuk siswa & orang tua kelas terkait (AJAX)
+     */
+    public function togglePublish()
+    {
+        $user   = session()->get('user') ?? [];
+        $roleId = (int) ($user['role_id'] ?? 0);
+        if ($roleId === 2 || !in_array($roleId, [1, 3], true)) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => 'Akses ditolak.']);
+        }
+
+        $classId  = (int) $this->request->getPost('class_id');
+        $semester = (string) $this->request->getPost('semester');
+        $publish  = ((string) $this->request->getPost('publish')) === '1';
+
+        if (!$classId || !in_array($semester, ['1', '2'], true)) {
+            return $this->response->setJSON(['status' => 'error', 'message' => 'Parameter kelas atau semester tidak valid.']);
+        }
+
+        if (!$this->canAccessClass($classId)) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => 'Anda tidak memiliki hak akses ke kelas ini.']);
+        }
+
+        $activeYear = $this->yearModel->getActiveYear();
+        $yearId     = (int) ($activeYear['id'] ?? 0);
+        if ($yearId <= 0) {
+            return $this->response->setJSON(['status' => 'error', 'message' => 'Tahun ajaran aktif tidak ditemukan.']);
+        }
+
+        $ok = $this->publicationModel->setPublicationStatus($yearId, $semester, $classId, $publish, (int) ($user['id'] ?? 0));
+        if (!$ok) {
+            return $this->response->setJSON(['status' => 'error', 'message' => 'Gagal memperbarui status penerbitan eRapor.']);
+        }
+
+        return $this->response->setJSON([
+            'status'       => 'success',
+            'is_published' => $publish,
+            'message'      => $publish
+                ? "eRapor Semester {$semester} resmi diterbitkan ke halaman siswa dan orang tua."
+                : "Publikasi eRapor Semester {$semester} ditarik kembali menjadi Draft (disembunyikan dari siswa).",
         ]);
     }
 
@@ -977,334 +1030,12 @@ class RaporSemester extends BaseController
             return redirect()->to('admin/academic-years')->with('error', 'Belum ada tahun ajaran aktif.');
         }
 
-        $class = $this->db->table('classes c')
-            ->select('c.*, t.name as wali_name, t.nip as wali_nip, t.signature as wali_signature')
-            ->join('teachers t', 't.id = c.teacher_id', 'left')
-            ->where('c.id', $classId)
-            ->get()->getRowArray();
-        if (!$class) {
+        $payload = $this->raporService->buildPrintPayload($classId, $semester, $activeYear, $singleStudentId);
+        if (!$payload) {
             return redirect()->to('admin/rapor-semester')->with('error', 'Kelas tidak ditemukan.');
         }
 
-        $school     = $this->schoolModel->getProfile();
-        $classLevel = (int) ($class['level'] ?? 0);
-        $fase       = $this->levelToFase($classLevel);
-
-        // Ambil konfigurasi titimangsa, layout tanda tangan, dan watermark
-        $config = $this->configModel->getConfig($activeYearId, $semester);
-        $titimangsaDate = !empty($config['report_date']) ? date('d F Y', strtotime($config['report_date'])) : date('d F Y');
-        $titimangsaCity = !empty($config['place_city']) ? $config['place_city'] : ($school['city_regency'] ?? 'Kota/Kab.');
-        $ttdLayout      = $config['ttd_layout'] ?? '1_baris';
-        $showSignature  = $config !== null ? !empty($config['show_signature']) : true;
-        $showWatermark  = !empty($config['show_watermark']);
-
-        // Base64 Logo, Identitas & TTD Kepala Sekolah, serta TTD Wali Kelas
-        $logoBase64         = $this->imageToBase64($school['logo'] ?? '');
-        $principalInfo      = $this->resolvePrincipalIdentityAndSig($school);
-        $school['headmaster']    = $principalInfo['name'];
-        $school['principal_nip'] = $principalInfo['nip'];
-        $principalSigBase64 = $principalInfo['sig_base64'];
-        $waliSigBase64      = $this->imageToBase64($class['wali_signature'] ?? '');
-
-        // Kumpulkan mapel aktif non-BK
-        $bkKeywords = ['%Bimbingan%', '%Konseling%'];
-
-        $subjectsRegular = $this->db->table('subjects s')
-            ->select('s.id, s.name, s.subject_group, s.sort_order, s.religion')
-            ->distinct()
-            ->join('teaching_assignments ta', 'ta.subject_id = s.id AND ta.class_id = ' . $classId . ' AND ta.academic_year_id = ' . (int) $activeYearId, 'inner')
-            ->where('s.is_active', 1)
-            ->where("(s.religion IS NULL OR s.religion = '')")
-            ->groupStart()
-                ->where('s.name NOT LIKE', $bkKeywords[0])
-                ->where('s.name NOT LIKE', $bkKeywords[1])
-            ->groupEnd()
-            ->orderBy('s.sort_order', 'ASC')
-            ->orderBy('s.name', 'ASC')
-            ->get()->getResultArray();
-
-        $subjectsAgama = $this->db->table('subjects s')
-            ->select('s.id, s.name, s.subject_group, s.sort_order, s.religion')
-            ->where('s.is_active', 1)
-            ->where("s.religion IS NOT NULL")
-            ->where("s.religion !=", '')
-            ->groupStart()
-                ->where('s.name NOT LIKE', $bkKeywords[0])
-                ->where('s.name NOT LIKE', $bkKeywords[1])
-            ->groupEnd()
-            ->orderBy('s.sort_order', 'ASC')
-            ->orderBy('s.name', 'ASC')
-            ->get()->getResultArray();
-
-        $subjectMap = [];
-        foreach (array_merge($subjectsAgama, $subjectsRegular) as $s) {
-            $subjectMap[$s['id']] = $s;
-        }
-
-        if (empty($subjectMap)) {
-            $all = $this->db->table('subjects')
-                ->select('id, name, subject_group, sort_order, religion')
-                ->where('is_active', 1)
-                ->groupStart()
-                    ->where('name NOT LIKE', $bkKeywords[0])
-                    ->where('name NOT LIKE', $bkKeywords[1])
-                ->groupEnd()
-                ->orderBy('sort_order', 'ASC')
-                ->orderBy('name', 'ASC')
-                ->get()->getResultArray();
-            foreach ($all as $s) $subjectMap[$s['id']] = $s;
-        }
-
-        uasort($subjectMap, function ($a, $b) {
-            $diff = (int)$a['sort_order'] - (int)$b['sort_order'];
-            return $diff !== 0 ? $diff : strcmp($a['name'], $b['name']);
-        });
-        $subjects = array_values($subjectMap);
-
-        // Siswa yang akan dicetak
-        $stuBuilder = $this->db->table('student_records sr')
-            ->select('s.id, s.name, s.nisn, s.nis, s.religion')
-            ->join('students s', 's.id = sr.student_id', 'inner')
-            ->where('sr.class_id', $classId)
-            ->where('sr.academic_year_id', $activeYearId)
-            ->where('sr.status', 'aktif');
-
-        if ($singleStudentId) {
-            $stuBuilder->where('s.id', $singleStudentId);
-        }
-
-        $students = $stuBuilder->orderBy('s.name', 'ASC')->get()->getResultArray();
-
-        // Dokumen Kokurikuler (dukung class_id spesifik maupun level_kelas tunggal/multi-level)
-        $allYearSemKoku = $this->db->table('kokurikuler_documents')
-            ->where('year_id', $activeYearId)
-            ->where('semester', $semester)
-            ->where('status', 'completed')
-            ->get()->getResultArray();
-
-        $classLevelStr     = trim((string) ($class['level'] ?? ''));
-        $classSpecificKoku = [];
-        $levelWideKoku     = [];
-        foreach ($allYearSemKoku as $kDoc) {
-            if (!empty($kDoc['class_id'])) {
-                if ((int) $kDoc['class_id'] === $classId) {
-                    $classSpecificKoku[] = $kDoc;
-                }
-            } elseif ($classLevelStr !== '' && !empty($kDoc['level_kelas'])) {
-                $levels = array_map('trim', explode(',', (string) $kDoc['level_kelas']));
-                if (in_array($classLevelStr, $levels, true)) {
-                    $levelWideKoku[] = $kDoc;
-                }
-            }
-        }
-
-        $studentIds = array_map('intval', array_column($students, 'id'));
-
-        if (!empty($classSpecificKoku)) {
-            $kokuDocs = $classSpecificKoku;
-            // Sertakan dokumen level jika memang memiliki penilaian langsung untuk siswa kelas ini
-            if (!empty($levelWideKoku) && !empty($studentIds)) {
-                $levelWideIds = array_map('intval', array_column($levelWideKoku, 'id'));
-                $assessedLevelIds = array_unique(array_map('intval', array_column(
-                    $this->db->table('kokurikuler_penilaian')
-                        ->distinct()->select('document_id')
-                        ->whereIn('document_id', $levelWideIds)
-                        ->whereIn('student_id', $studentIds)
-                        ->get()->getResultArray(),
-                    'document_id'
-                )));
-                foreach ($levelWideKoku as $lDoc) {
-                    if (in_array((int) $lDoc['id'], $assessedLevelIds, true)) {
-                        $kokuDocs[] = $lDoc;
-                    }
-                }
-            }
-        } elseif (!empty($levelWideKoku)) {
-            $kokuDocs = $levelWideKoku;
-        } else {
-            $kokuDocs = $this->db->table('kokurikuler_documents')
-                ->where('year_id', $activeYearId)
-                ->where('semester', $semester)
-                ->groupStart()
-                    ->where('class_id', $classId)
-                    ->orWhere('level_kelas', $classLevelStr)
-                ->groupEnd()
-                ->get()->getResultArray();
-        }
-
-        // Pre-fetch rubrik & penilaian kokurikuler sekaligus (hindari N+1 query)
-        $kokuDocIds       = array_map('intval', array_column($kokuDocs, 'id'));
-        $kokuRubrikMap    = [];
-        $kokuPenilaianMap = [];
-        if (!empty($kokuDocIds)) {
-            $rubrikRows = $this->db->table('kokurikuler_rubrik')
-                ->whereIn('document_id', $kokuDocIds)
-                ->orderBy('dimensi_profil', 'ASC')
-                ->get()->getResultArray();
-            foreach ($rubrikRows as $rRow) {
-                $kokuRubrikMap[(int) $rRow['document_id']][] = $rRow;
-            }
-
-            if (!empty($studentIds)) {
-                $penRows = $this->db->table('kokurikuler_penilaian')
-                    ->whereIn('document_id', $kokuDocIds)
-                    ->whereIn('student_id', $studentIds)
-                    ->get()->getResultArray();
-                foreach ($penRows as $pRow) {
-                    $kokuPenilaianMap[(int) $pRow['document_id']][(int) $pRow['student_id']] = $pRow;
-                }
-            }
-        }
-
-        $notesMap      = $this->noteModel->getNotesByClass($classId, $activeYearId, $semester);
-        $semesterLabel = $semester === '1' ? 'ganjil' : 'genap';
-        $semValues     = ($semester === '2') ? ['2', 'genap'] : ['1', 'ganjil'];
-
-        // Pre-fetch seluruh nilai eRapor siswa pada kelas, tahun ajaran, dan semester terkait
-        $gradesMap = [];
-        if (!empty($studentIds)) {
-            $gradeRows = $this->db->table('grades')
-                ->select('student_id, subject_id, erapor_score, report_score, competency_desc')
-                ->whereIn('student_id', $studentIds)
-                ->where('year_id', $activeYearId)
-                ->where('semester', $semesterLabel)
-                ->get()->getResultArray();
-            foreach ($gradeRows as $gRow) {
-                $gradesMap[(int) $gRow['student_id']][(int) $gRow['subject_id']] = $gRow;
-            }
-        }
-
-        $reportData = [];
-        foreach ($students as $stu) {
-            $sid = (int) $stu['id'];
-
-            // 1. INTRAKURIKULER — Murni bersumber dari nilai eRapor (tabel grades) tanpa nilai dumi
-            $rows = [];
-            foreach ($subjects as $subj) {
-                $subjectId = (int) $subj['id'];
-
-                if (!student_matches_religion($stu['religion'] ?? null, subject_target_religion($subj))) {
-                    continue;
-                }
-
-                $gradeRow   = $gradesMap[$sid][$subjectId] ?? null;
-                $nilaiAkhir = null;
-                $deskripsi  = 'Deskripsi belum diproses.';
-
-                if ($gradeRow) {
-                    $rawScore = ($gradeRow['erapor_score'] !== null && $gradeRow['erapor_score'] !== '')
-                        ? $gradeRow['erapor_score']
-                        : (($gradeRow['report_score'] !== null && $gradeRow['report_score'] !== '') ? $gradeRow['report_score'] : null);
-
-                    if ($rawScore !== null) {
-                        $nilaiAkhir = round((float) $rawScore, 0);
-                        $descText   = trim((string) ($gradeRow['competency_desc'] ?? ''));
-                        $deskripsi  = $descText !== '' ? $descText : 'Deskripsi belum diproses.';
-                    }
-                }
-
-                $rows[] = [
-                    'subject_name'  => $subj['name'],
-                    'subject_group' => $subj['subject_group'] ?? 'A',
-                    'nilai'         => $nilaiAkhir,
-                    'deskripsi'     => $deskripsi,
-                ];
-            }
-
-            // 2. KOKURIKULER (Terintegrasi penuh sesuai rubrik & penilaian di /admin/kokurikuler/pelaporan, tanpa narasi dumi)
-            $kokurikulerList = [];
-            foreach ($kokuDocs as $kDoc) {
-                $docId     = (int) $kDoc['id'];
-                $penilaian = $kokuPenilaianMap[$docId][$sid] ?? null;
-                $rubrik    = $kokuRubrikMap[$docId] ?? [];
-                $detail    = [];
-                if ($penilaian && !empty($penilaian['penilaian_detail'])) {
-                    $detail = json_decode($penilaian['penilaian_detail'], true) ?: [];
-                }
-                $catatanKoku = trim((string) ($penilaian['catatan_tambahan'] ?? ''));
-
-                if (!empty($detail) || $catatanKoku !== '') {
-                    $narasiKoku = \App\Models\KokurikulerPenilaianModel::buildStudentDescription(
-                        $stu,
-                        $kDoc,
-                        $rubrik,
-                        $detail,
-                        $penilaian['catatan_tambahan'] ?? null
-                    );
-                } else {
-                    $narasiKoku = '';
-                }
-
-                $kokurikulerList[] = [
-                    'tema'      => $kDoc['tema'],
-                    'kegiatan'  => $kDoc['bentuk_kegiatan_konkret'] ?: $kDoc['tema'],
-                    'deskripsi' => $narasiKoku,
-                ];
-            }
-
-            // 3. EKSTRAKURIKULER
-            $ekskul = $this->db->table('ekskul_scores es')
-                ->select('em.name as ekskul_name, es.predicate, es.description')
-                ->join('ekskul_master em', 'em.id = es.ekskul_id')
-                ->where('es.student_id', $sid)
-                ->where('es.academic_year_id', $activeYearId)
-                ->whereIn('es.semester', $semValues)
-                ->get()->getResultArray();
-
-            // 4. PRESENSI
-            $att = [
-                'sakit' => $this->db->table('attendances')
-                    ->where('student_id', $sid)
-                    ->where('class_id', $classId)
-                    ->where('status', 'S')
-                    ->countAllResults(),
-                'izin'  => $this->db->table('attendances')
-                    ->where('student_id', $sid)
-                    ->where('class_id', $classId)
-                    ->where('status', 'I')
-                    ->countAllResults(),
-                'alpa'  => $this->db->table('attendances')
-                    ->where('student_id', $sid)
-                    ->where('class_id', $classId)
-                    ->where('status', 'A')
-                    ->countAllResults(),
-            ];
-
-            // 5. CATATAN WALI KELAS & KENAIKAN KELAS
-            $noteData = $notesMap[$sid] ?? null;
-            $waliNote = $noteData['teacher_note'] ?? 'Tingkatkan terus semangat belajar dan pertahankan prestasi yang telah dicapai.';
-            $promStatus = $noteData['promotion_status'] ?? 'naik';
-            $promClass  = $noteData['promotion_class_name'] ?? '';
-
-            $reportData[] = [
-                'student'                => $stu,
-                'rows'                   => $rows,
-                'kokurikuler'            => $kokurikulerList,
-                'ekskul'                 => $ekskul,
-                'attendance'             => $att,
-                'wali_note'              => $waliNote,
-                'prom_status'            => $promStatus,
-                'prom_class'             => $promClass,
-                'wali_signature_base64'  => $waliSigBase64,
-            ];
-        }
-
-        return view('admin/rapor_semester/print', [
-            'class'              => $class,
-            'school'             => $school,
-            'semester'           => $semester,
-            'activeYear'         => $activeYear,
-            'reportData'         => $reportData,
-            'fase'               => $fase,
-            'titimangsaDate'     => $titimangsaDate,
-            'titimangsaCity'     => $titimangsaCity,
-            'ttdLayout'          => $ttdLayout,
-            'showSignature'      => $showSignature,
-            'showWatermark'      => $showWatermark,
-            'logoBase64'         => $logoBase64,
-            'principalSigBase64' => $principalSigBase64,
-            'isSingle'           => $singleStudentId !== null,
-        ]);
+        return view('admin/rapor_semester/print', $payload);
     }
 
     // =========================================================

@@ -431,12 +431,20 @@ $renderFooter = function ($stu, $class, $pageNum) {
     }
   </style>
 </head>
-<body onload="<?= $isSingle ? 'window.print()' : '' ?>">
+<?php $isStudentViewer = ($viewerMode ?? '') === 'siswa'; ?>
+<body onload="<?= ($isSingle && !$isStudentViewer) ? 'window.print()' : '' ?>">
 
   <!-- Toolbar untuk browser sebelum print -->
   <div class="no-print">
+    <?php if ($isStudentViewer && !empty($pdfDownloadUrl)): ?>
+      <a href="<?= esc($pdfDownloadUrl) ?>" class="btn-print" style="text-decoration:none;background:#198754;border-color:#198754;">⬇️ Download PDF eRapor</a>
+    <?php endif; ?>
     <button onclick="window.print()" class="btn-print">🖨️ Cetak Dokumen Nilai Rapor</button>
-    <button onclick="window.close()" class="btn-close-window">❌ Tutup</button>
+    <?php if ($isStudentViewer): ?>
+      <a href="<?= site_url('siswa/grades') ?>" class="btn-close-window" style="text-decoration:none;">⬅️ Kembali</a>
+    <?php else: ?>
+      <button onclick="window.close()" class="btn-close-window">❌ Tutup</button>
+    <?php endif; ?>
     <span style="color:#555;font-size:9.5pt;margin-left:10px;">
       Rapor Semester – Kelas <?= esc($class['name'] ?? '-') ?> –
       Semester <?= esc($semester) ?> –

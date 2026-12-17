@@ -3,6 +3,8 @@
 namespace App\Controllers\Siswa;
 
 use App\Controllers\BaseController;
+use App\Models\RaporPublicationModel;
+use App\Services\RaporSemesterService;
 use CodeIgniter\Database\BaseConnection;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -16,36 +18,51 @@ class Grades extends BaseController
         $this->db = db_connect();
     }
 
+    private function resolveSessionStudentId(array $user): int
+    {
+        return (int) ($user['student_id'] ?? $user['related_id'] ?? 0);
+    }
+
     /** ============================================================
      *  VIEW INDEX
      *  ============================================================*/
     public function index()
     {
         $user = session()->get('user');
-        if (!$user || !in_array((int) ($user['role_id'] ?? 0), [4, 5])) {
+        if (!$user || !in_array((int) ($user['role_id'] ?? 0), [4, 5], true)) {
             return redirect()->to('/login')->with('error', 'Akses ditolak.');
         }
 
-        $data = $this->buildGradesData($user['student_id']);
+        $studentId = $this->resolveSessionStudentId($user);
+        if ($studentId <= 0) {
+            return redirect()->to('/login')->with('error', 'Data siswa tidak ditemukan pada sesi.');
+        }
+
+        $data = $this->buildGradesData($studentId);
         return view('siswa/grades/index', $data);
     }
 
 
     /** ============================================================
-     *  PDF EXPORT
+     *  PDF EXPORT (DAFTAR NILAI FORMATIF/SUMATIF/ACUAN)
      *  ============================================================*/
     public function pdf($studentId = null)
     {
         $user = session()->get('user');
-        if (!$user || !in_array((int) ($user['role_id'] ?? 0), [4, 5])) {
+        if (!$user || !in_array((int) ($user['role_id'] ?? 0), [4, 5], true)) {
             return redirect()->to('/login')->with('error', 'Akses ditolak.');
         }
 
-        $semester = $this->request->getGet('semester');
+        $sessionStudentId = $this->resolveSessionStudentId($user);
+        if ($sessionStudentId <= 0) {
+            return redirect()->to('/login')->with('error', 'Data siswa tidak ditemukan pada sesi.');
+        }
 
-        $data = $this->buildGradesData($user['student_id']);
+        $semester = (int) $this->request->getGet('semester');
 
-        if (!in_array($semester, $data['semesters'])) {
+        $data = $this->buildGradesData($sessionStudentId);
+
+        if (!in_array($semester, $data['semesters'], true)) {
             return redirect()->back()->with('error', 'Semester tidak valid.');
         }
 
@@ -66,6 +83,102 @@ class Grades extends BaseController
             @ob_end_clean();
         }
         $dompdf->stream($filename, ["Attachment" => true]);
+        exit;
+    }
+
+    /** ============================================================
+     *  LIHAT / DOWNLOAD ERAPOR RESMI (HANYA JIKA SUDAH DITERBITKAN WALI KELAS)
+     *  ============================================================*/
+    private function resolvePublishedRaporPayload(int $semester): array|\CodeIgniter\HTTP\RedirectResponse
+    {
+        $user = session()->get('user');
+        if (!$user || !in_array((int) ($user['role_id'] ?? 0), [4, 5], true)) {
+            return redirect()->to('/login')->with('error', 'Akses ditolak.');
+        }
+
+        $semStr = (string) $semester;
+        if (!in_array($semStr, ['1', '2'], true)) {
+            return redirect()->to('siswa/grades')->with('error', 'Semester tidak valid.');
+        }
+
+        $studentId = $this->resolveSessionStudentId($user);
+        if ($studentId <= 0) {
+            return redirect()->to('/login')->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $activeYear = $this->db->table('academic_years')->where('is_active', 1)->get()->getRowArray();
+        if (!$activeYear) {
+            return redirect()->to('siswa/grades')->with('error', 'Tahun ajaran aktif tidak ditemukan.');
+        }
+        $yearId = (int) $activeYear['id'];
+
+        $record = $this->db->table('student_records')
+            ->where('student_id', $studentId)
+            ->where('academic_year_id', $yearId)
+            ->where('status', 'aktif')
+            ->orderBy('id', 'DESC')
+            ->get()->getRowArray();
+
+        if (!$record) {
+            $record = $this->db->table('student_records')
+                ->where('student_id', $studentId)
+                ->orderBy('id', 'DESC')
+                ->get()->getRowArray();
+        }
+
+        $classId = (int) ($record['class_id'] ?? 0);
+        if ($classId <= 0) {
+            return redirect()->to('siswa/grades')->with('error', 'Data kelas siswa tidak ditemukan.');
+        }
+
+        $pubModel = new RaporPublicationModel();
+        if (!$pubModel->isPublished($yearId, $semStr, $classId)) {
+            return redirect()->to('siswa/grades')->with('error', "eRapor Semester {$semStr} belum diterbitkan oleh Wali Kelas.");
+        }
+
+        $payload = (new RaporSemesterService())->buildPrintPayload($classId, $semStr, $activeYear, $studentId);
+        if (!$payload || empty($payload['reportData'])) {
+            return redirect()->to('siswa/grades')->with('error', 'Data eRapor siswa tidak ditemukan.');
+        }
+
+        return $payload;
+    }
+
+    public function rapor($semester)
+    {
+        $payload = $this->resolvePublishedRaporPayload((int) $semester);
+        if ($payload instanceof \CodeIgniter\HTTP\RedirectResponse) {
+            return $payload;
+        }
+
+        $payload['viewerMode']     = 'siswa';
+        $payload['pdfDownloadUrl'] = site_url('siswa/grades/rapor-pdf/' . (int) $semester);
+
+        return view('admin/rapor_semester/print', $payload);
+    }
+
+    public function raporPdf($semester)
+    {
+        $payload = $this->resolvePublishedRaporPayload((int) $semester);
+        if ($payload instanceof \CodeIgniter\HTTP\RedirectResponse) {
+            return $payload;
+        }
+
+        $html = view('siswa/grades/rapor_pdf', $payload);
+
+        $options = new Options();
+        $options->set('isRemoteEnabled', true);
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        $stuName = preg_replace('/[^a-zA-Z0-9_\-]/', '_', (string) ($payload['reportData'][0]['student']['name'] ?? 'Siswa'));
+        $filename = "eRapor_Semester_{$payload['semester']}_{$stuName}.pdf";
+        if (ob_get_length()) {
+            @ob_end_clean();
+        }
+        $dompdf->stream($filename, ['Attachment' => true]);
         exit;
     }
 
@@ -134,26 +247,7 @@ class Grades extends BaseController
             $maxFormatif[$semester] = 0;
             $maxSumatif[$semester]  = 0;
 
-            // 1. Ambil semua asesmen formatif yang AKTUAL ADA di database untuk kelas & tahun ajaran & semester ini
-            // (a) Melalui subject_materials
-            $smBuilder = $this->db->table('material_scores ms')
-                ->select('sm.subject_id, ms.material_id, ms.type, sm.title, sm.sort_order')
-                ->distinct()
-                ->join('subject_materials sm', 'sm.id = ms.material_id')
-                ->where('sm.year_id', $activeYear['id'])
-                ->where('sm.semester', $semester)
-                ->where('ms.score IS NOT NULL', null, false);
-
-            if ($classId > 0) {
-                $smBuilder->join('student_records sr', 'sr.student_id = ms.student_id AND sr.academic_year_id = ' . (int)$activeYear['id'])
-                          ->where('sr.class_id', $classId);
-            }
-            $smAssessments = $smBuilder->orderBy('sm.subject_id', 'ASC')
-                ->orderBy('sm.sort_order', 'ASC')
-                ->orderBy('sm.id', 'ASC')
-                ->get()->getResultArray();
-
-            // (b) Melalui alur_tujuan_pembelajaran (ATP)
+            // 1. Ambil semua asesmen formatif berbasis ATP (alur_tujuan_pembelajaran) yang AKTUAL ADA untuk kelas, tahun ajaran, & semester ini
             $atpBuilder = $this->db->table('material_scores ms')
                 ->select('atp.subject_id, ms.material_id, ms.type, atp.lingkup_materi as title, atp.urutan as sort_order')
                 ->distinct()
@@ -162,20 +256,17 @@ class Grades extends BaseController
                 ->where('ms.score IS NOT NULL', null, false);
 
             if ($classId > 0) {
-                $atpBuilder->join('student_records sr', 'sr.student_id = ms.student_id AND sr.academic_year_id = ' . (int)$activeYear['id'])
+                $atpBuilder->join('student_records sr', 'sr.student_id = ms.student_id AND sr.academic_year_id = ' . (int)$activeYear['id'] . " AND sr.status = 'aktif'")
                            ->where('sr.class_id', $classId);
             }
             $atpAssessments = $atpBuilder->orderBy('atp.subject_id', 'ASC')
-                ->orderBy('atp.urutan', 'ASC')
+                ->orderBy('COALESCE(atp.urutan, 999999)', 'ASC', false)
                 ->orderBy('atp.id', 'ASC')
+                ->orderBy('ms.type', 'ASC')
                 ->get()->getResultArray();
 
-            // Gabungkan asesmen yang ada per mata pelajaran
+            // Kelompokkan asesmen secara berurutan mulai dari awal per mata pelajaran
             $assessmentsBySub = [];
-            foreach ($smAssessments as $a) {
-                $key = $a['material_id'] . ':' . $a['type'];
-                $assessmentsBySub[$a['subject_id']][$key] = $a;
-            }
             foreach ($atpAssessments as $a) {
                 $key = $a['material_id'] . ':' . $a['type'];
                 if (!isset($assessmentsBySub[$a['subject_id']][$key])) {
@@ -183,54 +274,34 @@ class Grades extends BaseController
                 }
             }
 
-            // 2. Ambil seluruh skor formatif milik siswa ini
-            $studentFormatifScores = $this->db->table('material_scores')
-                ->where('student_id', $student['id'])
-                ->where('score IS NOT NULL', null, false)
+            // 2. Ambil seluruh skor formatif milik siswa ini (berbasis ATP)
+            $studentFormatifScores = $this->db->table('material_scores ms')
+                ->select('ms.*, atp.subject_id as atp_subject_id, atp.lingkup_materi as atp_title, atp.urutan as atp_urutan')
+                ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id', 'inner')
+                ->where('ms.student_id', $student['id'])
+                ->where('atp.semester', $semester)
+                ->where('ms.score IS NOT NULL', null, false)
+                ->orderBy('COALESCE(atp.urutan, 999999)', 'ASC', false)
+                ->orderBy('atp.id', 'ASC')
+                ->orderBy('ms.type', 'ASC')
                 ->get()->getResultArray();
 
             $scoresMap = [];
             foreach ($studentFormatifScores as $sc) {
-                $scoresMap[(int)$sc['material_id']][$sc['type']] = $sc;
-
-                // Pastikan jika ada asesmen milik siswa ini yang belum masuk daftar kelas, tetap masuk
                 $mid   = (int)$sc['material_id'];
                 $mType = $sc['type'];
-                $key   = $mid . ':' . $mType;
+                $scoresMap[$mid][$mType] = $sc;
 
-                $smRow = $this->db->table('subject_materials')
-                    ->where('id', $mid)
-                    ->where('year_id', $activeYear['id'])
-                    ->where('semester', $semester)
-                    ->get()->getRowArray();
-                if ($smRow) {
-                    $subId = $smRow['subject_id'];
-                    if (!isset($assessmentsBySub[$subId][$key])) {
-                        $assessmentsBySub[$subId][$key] = [
-                            'subject_id'  => $subId,
-                            'material_id' => $mid,
-                            'type'        => $mType,
-                            'title'       => $smRow['title'] ?: 'Materi',
-                            'sort_order'  => $smRow['sort_order'],
-                        ];
-                    }
-                } else {
-                    $atpRow = $this->db->table('alur_tujuan_pembelajaran')
-                        ->where('id', $mid)
-                        ->where('semester', $semester)
-                        ->get()->getRowArray();
-                    if ($atpRow) {
-                        $subId = $atpRow['subject_id'];
-                        if (!isset($assessmentsBySub[$subId][$key])) {
-                            $assessmentsBySub[$subId][$key] = [
-                                'subject_id'  => $subId,
-                                'material_id' => $mid,
-                                'type'        => $mType,
-                                'title'       => $atpRow['lingkup_materi'] ?: 'Materi',
-                                'sort_order'  => $atpRow['urutan'],
-                            ];
-                        }
-                    }
+                $subId = $sc['atp_subject_id'];
+                $key   = $mid . ':' . $mType;
+                if (!isset($assessmentsBySub[$subId][$key])) {
+                    $assessmentsBySub[$subId][$key] = [
+                        'subject_id'  => $subId,
+                        'material_id' => $mid,
+                        'type'        => $mType,
+                        'title'       => $sc['atp_title'] ?: 'Materi',
+                        'sort_order'  => $sc['atp_urutan'],
+                    ];
                 }
             }
 
@@ -372,8 +443,7 @@ class Grades extends BaseController
                     'sumatif'      => $sList,
                     'avg_formatif' => $avgFormatif,
                     'avg_sumatif'  => $avgSumatif,
-                    'nilai_akhir'  => $erapor ?? $nilaiSistem,
-                    'erapor'       => $erapor,
+                    'nilai_akhir'  => $nilaiSistem,
                     'nilai_sistem' => $nilaiSistem,
                 ];
 
@@ -383,14 +453,18 @@ class Grades extends BaseController
             }
         }
 
+        $pubModel     = new RaporPublicationModel();
+        $publications = $pubModel->getStudentPublicationsMap((int) $activeYear['id'], $classId);
+
         return [
-            'student'     => $student,
-            'activeYear'  => $activeYear,
-            'semesters'   => $semesters,
-            'grades'      => $grades,
-            'maxFormatif' => $maxFormatif,
-            'maxSumatif'  => $maxSumatif,
-            'hasFinal'    => $hasFinal,
+            'student'      => $student,
+            'activeYear'   => $activeYear,
+            'semesters'    => $semesters,
+            'grades'       => $grades,
+            'maxFormatif'  => $maxFormatif,
+            'maxSumatif'   => $maxSumatif,
+            'hasFinal'     => $hasFinal,
+            'publications' => $publications,
         ];
     }
 
