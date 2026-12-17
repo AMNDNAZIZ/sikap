@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title><?= lang('Errors.pageNotFound') ?></title>
+    <?php if (defined('APPPATH') && is_file(APPPATH . 'Views/partials/favicon.php')) include APPPATH . 'Views/partials/favicon.php'; ?>
 
     <style>
         div.logo {

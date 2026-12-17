@@ -11,7 +11,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
   <title><?= esc($title ?? 'Informasi Pembayaran') ?> - <?= esc($schoolNameDisplay) ?></title>
 
-  <link rel="icon" type="image/png" href="<?= esc($logoUrl) ?>">
+  <?= $this->include('partials/favicon') ?>
   <meta name="theme-color" content="#059669">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">

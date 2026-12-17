@@ -6,7 +6,7 @@
   <title><?= esc($title) ?> — <?= esc($school['name'] ?? 'ESPATA') ?></title>
   
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="<?= !empty($school['logo']) ? base_url('uploads/logo/' . $school['logo']) : base_url('uploads/logo/espata.png') ?>">
+  <?= $this->include('partials/favicon') ?>
 
   <!-- CSS Libraries -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">

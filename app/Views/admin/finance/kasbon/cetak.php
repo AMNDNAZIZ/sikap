@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Bukti Pembayaran Kasbon</title>
+  <?= $this->include('partials/favicon') ?>
   <style>
     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 13px; color: #333; margin: 0; padding: 20px; }
     .kuitansi-box { width: 520px; margin: auto; padding: 20px; border: 2px dashed #666; border-radius: 6px; }

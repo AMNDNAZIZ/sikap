@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Bukti Pembayaran Harian - <?= esc($student['name']) ?></title>
+  <?= $this->include('partials/favicon') ?>
   <style>
     body { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 12px; margin: 20px; color: #111; line-height: 1.3; }
     .kuitansi-box { max-width: 650px; margin: 0 auto; border: 1.5px solid #222; padding: 18px 22px; border-radius: 8px; }

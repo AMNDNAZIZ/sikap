@@ -5,7 +5,7 @@
   <meta name="<?= csrf_token() ?>" content="<?= csrf_hash() ?>">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title><?= esc($title) ?> - <?= esc($school['name'] ?? 'ESPATA') ?></title>
-  <link rel="icon" type="image/png" href="<?= base_url('uploads/logo/' . ($school['logo'] ?? '')) ?>">
+  <?= $this->include('partials/favicon') ?>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
   <style>

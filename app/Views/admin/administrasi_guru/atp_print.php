@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Cetak ATP - <?= esc($subject['name']) ?></title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         @page {
             size: landscape;

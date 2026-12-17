@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Laporan Supervisi Keterlaksanaan Pembelajaran') ?></title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         @page {
             size: A4 portrait;

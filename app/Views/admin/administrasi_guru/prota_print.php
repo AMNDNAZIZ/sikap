@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Cetak Prota - <?= esc($subject['name']) ?></title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         body { font-family: 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.1; color: #000; margin: 0; padding: 20px; }
         p { margin: 0; padding: 0; }

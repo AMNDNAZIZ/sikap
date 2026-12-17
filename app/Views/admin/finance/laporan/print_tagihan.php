@@ -3,6 +3,7 @@
 <html>
 <head>
   <title><?= $title ?></title>
+  <?= $this->include('partials/favicon') ?>
   <style>
     body { font-family: Arial; font-size: 12px; }
     table { width: 100%; border-collapse: collapse; }

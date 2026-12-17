@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Cetak Prosem - <?= esc($subject['name']) ?> - Semester <?= $semester ?></title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         body { font-family: Arial, Helvetica, sans-serif; font-size: 8.5pt; line-height: 1.1; color: #000; margin: 0; padding: 15px; }
         p { margin: 0; padding: 0; }

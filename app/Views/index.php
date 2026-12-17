@@ -21,7 +21,7 @@
   <meta property="og:image" content="<?= !empty($school['logo']) ? base_url('uploads/logo/' . $school['logo']) : base_url('uploads/logo/espata.png') ?>">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="<?= !empty($school['logo']) ? base_url('uploads/logo/' . $school['logo']) : base_url('uploads/logo/espata.png') ?>">
+  <?= $this->include('partials/favicon') ?>
 
   <!-- Google Fonts: Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">

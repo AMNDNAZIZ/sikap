@@ -16,9 +16,9 @@
   <meta name="google" content="notranslate">
   <meta http-equiv="content-language" content="id">
 
-  <!-- PWA Manifest -->
+  <!-- PWA Manifest & Favicon -->
   <link rel="manifest" href="<?= base_url('manifest.json') ?>">
-  <link rel="apple-touch-icon" href="<?= base_url('assets/images/logo-192.png') ?>">
+  <?= $this->include('partials/favicon') ?>
 
   <title><?= $title ?? 'Mode CBT' ?> - <?= defined('APP_NAME') ? APP_NAME : 'CBT Siswa' ?></title>
 

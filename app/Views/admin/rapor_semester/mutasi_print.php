@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Lembar Mutasi Siswa – <?= esc($class['name'] ?? '') ?></title>
+  <?= $this->include('partials/favicon') ?>
   <style>
     @page { 
       size: A4 portrait; 

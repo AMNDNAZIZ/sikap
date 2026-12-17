@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title><?= esc($title) ?></title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: Arial, sans-serif; font-size: 10pt; color: #000; }

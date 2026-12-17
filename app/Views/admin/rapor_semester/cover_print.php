@@ -33,6 +33,7 @@ $principalSigBase64 = $principalSigBase64 ?? '';
 <head>
   <meta charset="UTF-8">
   <title>Kelengkapan Rapor – <?= esc($class['name'] ?? '') ?></title>
+  <?= $this->include('partials/favicon') ?>
   <style>
     @page { 
       size: A4 portrait; 

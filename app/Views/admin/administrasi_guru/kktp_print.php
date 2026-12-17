@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>KKTP - <?= esc($subject['name']) ?></title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         @page { size: landscape; margin: 1.5cm; }
         body { font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; color: #000; }

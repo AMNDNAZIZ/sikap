@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rekap Absensi Pembina Ekskul - Bulan <?= esc($monthName) ?> <?= $year ?></title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         body {
             font-family: Arial, Helvetica, sans-serif;

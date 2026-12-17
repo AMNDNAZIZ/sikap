@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Rapor PTS – <?= esc($class['name'] ?? '') ?> – Semester <?= esc($semester) ?></title>
+  <?= $this->include('partials/favicon') ?>
   <style>
     @page { size: portrait; margin: 1.5cm 1.5cm; }
     * { box-sizing: border-box; }

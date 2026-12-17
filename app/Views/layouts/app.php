@@ -6,7 +6,7 @@
   <meta name="<?= csrf_token() ?>" content="<?= csrf_hash() ?>">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title><?= $title ?? 'Dashboard' ?> - <?= esc($school['name'] ?? 'ESPATA') ?></title>
-  <link rel="icon" type="image/png" href="<?= base_url('uploads/logo/' . ($school['logo'] ?? '')) ?>">
+  <?= $this->include('partials/favicon') ?>
 
   <!-- PWA Meta Tags -->
   <meta name="theme-color" content="#0d6efd">
@@ -15,7 +15,6 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="ESPATA">
   <link rel="manifest" href="<?= base_url('manifest.json') ?>">
-  <link rel="apple-touch-icon" href="<?= base_url('assets/images/apple-touch-icon.png') ?>">
   <meta name="ping-url" content="<?= base_url('auth/ping-session') ?>">
   <meta name="login-url" content="<?= base_url('login') ?>">
 

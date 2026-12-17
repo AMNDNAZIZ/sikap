@@ -85,6 +85,7 @@ $renderFooter = function ($stu, $class, $pageNum) {
 <head>
   <meta charset="UTF-8">
   <title>Rapor Semester – <?= esc($class['name'] ?? '') ?> – Semester <?= esc($semester) ?></title>
+  <?= $this->include('partials/favicon') ?>
   <style>
     @page { 
       size: A4 portrait; 

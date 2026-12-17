@@ -7,6 +7,7 @@
     <title>Offline -
         <?= esc($school['name'] ?? 'ESPATA') ?>
     </title>
+    <?= $this->include('partials/favicon') ?>
     <style>
         * {
             margin: 0;

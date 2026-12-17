@@ -17,7 +17,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="ESPATA">
   <link rel="manifest" href="<?= base_url('manifest.json') ?>">
-  <link rel="apple-touch-icon" href="<?= base_url('assets/images/apple-touch-icon.png') ?>">
+  <?= $this->include('partials/favicon') ?>
 
 
   <link rel="stylesheet" href="<?= base_url('public/assets/css/style.css') ?>" />
