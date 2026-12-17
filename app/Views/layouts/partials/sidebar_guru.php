@@ -187,21 +187,21 @@
       </div>
     </li>
 
-    <!-- ══ P5 & EKSKUL ══ -->
+    <!-- ══ & EKSKUL ══ -->
     <li class="sidebar-category-header">
-      <span class="label">P5 &amp; Ekstrakurikuler</span>
+      <span class="label"> &amp; Ekstrakurikuler</span>
     </li>
 
-    <!-- Kokurikuler (P5) -->
+    <!-- Kokurikuler -->
     <li class="nav-item">
       <a class="nav-link d-flex align-items-center" data-bs-toggle="collapse" href="#kokurikulerMenu"
-        role="button" aria-expanded="<?= $inKokuri ? 'true' : 'false' ?>" title="Kokurikuler (P5)">
-        <i class="bi bi-palette-fill"></i> <span class="label">Kokurikuler (P5)</span>
+        role="button" aria-expanded="<?= $inKokuri ? 'true' : 'false' ?>" title="Kokurikuler">
+        <i class="bi bi-palette-fill"></i> <span class="label">Kokurikuler</span>
         <i class="bi bi-chevron-down chevron label ms-auto"></i>
       </a>
       <div class="collapse <?= $inKokuri ? 'show' : '' ?>" id="kokurikulerMenu">
         <ul class="nav flex-column ms-3">
-          <li><a class="nav-link <?= url_is('admin/kokurikuler') && !url_is('admin/kokurikuler/pelaksanaan*') && !url_is('admin/kokurikuler/penilaian*') && !url_is('admin/kokurikuler/pelaporan*') ? 'active' : '' ?>" href="<?= base_url('admin/kokurikuler') ?>"><i class="bi bi-clipboard-check me-1"></i> <span class="label">Perencanaan P5</span></a></li>
+          <li><a class="nav-link <?= url_is('admin/kokurikuler') && !url_is('admin/kokurikuler/pelaksanaan*') && !url_is('admin/kokurikuler/penilaian*') && !url_is('admin/kokurikuler/pelaporan*') ? 'active' : '' ?>" href="<?= base_url('admin/kokurikuler') ?>"><i class="bi bi-clipboard-check me-1"></i> <span class="label">Perencanaan</span></a></li>
           <li><a class="nav-link <?= url_is('admin/kokurikuler/pelaksanaan*') ? 'active' : '' ?>" href="<?= base_url('admin/kokurikuler/pelaksanaan') ?>"><i class="bi bi-play-circle me-1"></i> <span class="label">Pelaksanaan</span></a></li>
           <li><a class="nav-link <?= url_is('admin/kokurikuler/penilaian*') ? 'active' : '' ?>" href="<?= base_url('admin/kokurikuler/penilaian') ?>"><i class="bi bi-bar-chart-steps me-1"></i> <span class="label">Penilaian / Asesmen</span></a></li>
           <li><a class="nav-link <?= url_is('admin/kokurikuler/pelaporan*') ? 'active' : '' ?>" href="<?= base_url('admin/kokurikuler/pelaporan') ?>"><i class="bi bi-file-earmark-text me-1"></i> <span class="label">Pelaporan</span></a></li>

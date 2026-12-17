@@ -188,27 +188,52 @@ class Grades extends BaseController
      *  ============================================================*/
     private function buildGradesData($studentId)
     {
-        /** --- Ambil data siswa --- */
-        $student = $this->db->table('students s')
-            ->select('s.*, c.id as class_id, c.name as class_name, c.level as class_level, sr.academic_year_id')
-            ->join('student_records sr', 'sr.student_id = s.id', 'left')
-            ->join('classes c', 'c.id = sr.class_id', 'left')
-            ->where('s.id', $studentId)
-            ->orderBy('sr.id', 'DESC')
-            ->get()
-            ->getRowArray();
-
-        if (!$student) {
-            throw new \RuntimeException('Data siswa tidak ditemukan.');
+        if (!function_exists('get_subject_level_class_scope')) {
+            helper('authorization');
         }
-
-        $classId = (int) ($student['class_id'] ?? 0);
 
         /** --- Tahun ajaran aktif --- */
         $activeYear = $this->db->table('academic_years')->where('is_active', 1)->get()->getRowArray();
         if (!$activeYear) {
             throw new \RuntimeException('Tahun ajaran aktif tidak ditemukan.');
         }
+
+        $activeYearId  = (int) $activeYear['id'];
+        $yearStartDate = trim((string) ($activeYear['start_date'] ?? ''));
+        $yearStartDT   = $yearStartDate !== '' ? ($yearStartDate . ' 00:00:00') : '';
+
+        /** --- Ambil data siswa (prioritaskan record aktif pada tahun ajaran aktif) --- */
+        $student = $this->db->table('students s')
+            ->select('s.*, c.id as class_id, c.name as class_name, c.level as class_level, sr.academic_year_id')
+            ->join('student_records sr', 'sr.student_id = s.id AND sr.academic_year_id = ' . $activeYearId . " AND sr.status = 'aktif'", 'left')
+            ->join('classes c', 'c.id = sr.class_id', 'left')
+            ->where('s.id', $studentId)
+            ->orderBy('sr.id', 'DESC')
+            ->get()
+            ->getRowArray();
+
+        if ($student && empty($student['class_id'])) {
+            $fallbackRec = $this->db->table('student_records sr')
+                ->select('sr.class_id, sr.academic_year_id, c.name as class_name, c.level as class_level')
+                ->join('classes c', 'c.id = sr.class_id', 'left')
+                ->where('sr.student_id', $studentId)
+                ->orderBy('sr.id', 'DESC')
+                ->get()
+                ->getRowArray();
+            if ($fallbackRec) {
+                $student['class_id']         = $fallbackRec['class_id'];
+                $student['class_name']       = $fallbackRec['class_name'];
+                $student['class_level']      = $fallbackRec['class_level'];
+                $student['academic_year_id'] = $fallbackRec['academic_year_id'];
+            }
+        }
+
+        if (!$student) {
+            throw new \RuntimeException('Data siswa tidak ditemukan.');
+        }
+
+        $classId    = (int) ($student['class_id'] ?? 0);
+        $classLevel = (int) ($student['class_level'] ?? 0);
 
         /** --- Mata pelajaran siswa --- */
         $subjectsRaw = $this->db->table('teaching_assignments ta')
@@ -247,16 +272,47 @@ class Grades extends BaseController
             $maxFormatif[$semester] = 0;
             $maxSumatif[$semester]  = 0;
 
-            // 1. Ambil semua asesmen formatif berbasis ATP (alur_tujuan_pembelajaran) yang AKTUAL ADA untuk kelas, tahun ajaran, & semester ini
+            // Tentukan cakupan class_id ATP yang valid per mata pelajaran (mendukung single-guru se-level & multi-guru)
+            $allowedAtpClassIdsBySub = [];
+            foreach ($subjects as $sub) {
+                $sid = (int) $sub['subject_id'];
+                if ($classLevel > 0 && function_exists('get_subject_level_class_scope')) {
+                    $scope = get_subject_level_class_scope($sid, $classLevel, $classId, $activeYearId);
+                    if (!empty($scope['is_multi_guru']) && !empty($scope['class_ids'])) {
+                        $hasOwnAtp = $this->db->table('alur_tujuan_pembelajaran')
+                            ->where('subject_id', $sid)
+                            ->whereIn('class_id', $scope['class_ids'])
+                            ->where('semester', $semester)
+                            ->countAllResults() > 0;
+                        $allowedAtpClassIdsBySub[$sid] = $hasOwnAtp
+                            ? array_map('intval', $scope['class_ids'])
+                            : array_map('intval', $scope['all_level_class_ids'] ?? []);
+                    } else {
+                        $allowedAtpClassIdsBySub[$sid] = array_map('intval', $scope['all_level_class_ids'] ?? []);
+                    }
+                }
+            }
+
+            // 1. Ambil semua asesmen formatif berbasis ATP (alur_tujuan_pembelajaran) yang AKTUAL ADA untuk kelas, level, & tahun ajaran aktif ini
             $atpBuilder = $this->db->table('material_scores ms')
-                ->select('atp.subject_id, ms.material_id, ms.type, atp.lingkup_materi as title, atp.urutan as sort_order')
+                ->select('atp.subject_id, atp.class_id as atp_class_id, c_atp.level as atp_level, ms.material_id, ms.type, atp.lingkup_materi as title, atp.urutan as sort_order')
                 ->distinct()
                 ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id')
+                ->join('classes c_atp', 'c_atp.id = atp.class_id', 'left')
                 ->where('atp.semester', $semester)
                 ->where('ms.score IS NOT NULL', null, false);
 
+            if ($classLevel > 0) {
+                $atpBuilder->where('c_atp.level', $classLevel);
+            }
+
+            if ($yearStartDT !== '') {
+                $escStart = $this->db->escape($yearStartDT);
+                $atpBuilder->where("((ms.created_at IS NOT NULL AND ms.created_at >= {$escStart}) OR (ms.created_at IS NULL AND ms.updated_at >= {$escStart}))", null, false);
+            }
+
             if ($classId > 0) {
-                $atpBuilder->join('student_records sr', 'sr.student_id = ms.student_id AND sr.academic_year_id = ' . (int)$activeYear['id'] . " AND sr.status = 'aktif'")
+                $atpBuilder->join('student_records sr', 'sr.student_id = ms.student_id AND sr.academic_year_id = ' . $activeYearId . " AND sr.status = 'aktif'")
                            ->where('sr.class_id', $classId);
             }
             $atpAssessments = $atpBuilder->orderBy('atp.subject_id', 'ASC')
@@ -265,22 +321,41 @@ class Grades extends BaseController
                 ->orderBy('ms.type', 'ASC')
                 ->get()->getResultArray();
 
-            // Kelompokkan asesmen secara berurutan mulai dari awal per mata pelajaran
+            // Kelompokkan asesmen secara berurutan mulai dari awal per mata pelajaran (sesuai scope kelas/level)
             $assessmentsBySub = [];
             foreach ($atpAssessments as $a) {
+                $subId    = (int) $a['subject_id'];
+                $atpClsId = (int) ($a['atp_class_id'] ?? 0);
+                if (isset($allowedAtpClassIdsBySub[$subId]) && !empty($allowedAtpClassIdsBySub[$subId])) {
+                    if (!in_array($atpClsId, $allowedAtpClassIdsBySub[$subId], true)) {
+                        continue;
+                    }
+                }
                 $key = $a['material_id'] . ':' . $a['type'];
-                if (!isset($assessmentsBySub[$a['subject_id']][$key])) {
-                    $assessmentsBySub[$a['subject_id']][$key] = $a;
+                if (!isset($assessmentsBySub[$subId][$key])) {
+                    $assessmentsBySub[$subId][$key] = $a;
                 }
             }
 
-            // 2. Ambil seluruh skor formatif milik siswa ini (berbasis ATP)
-            $studentFormatifScores = $this->db->table('material_scores ms')
-                ->select('ms.*, atp.subject_id as atp_subject_id, atp.lingkup_materi as atp_title, atp.urutan as atp_urutan')
+            // 2. Ambil seluruh skor formatif milik siswa ini (berbasis ATP kelas/level & tahun ajaran aktif)
+            $stuFormatifBuilder = $this->db->table('material_scores ms')
+                ->select('ms.*, atp.subject_id as atp_subject_id, atp.class_id as atp_class_id, atp.lingkup_materi as atp_title, atp.urutan as atp_urutan')
                 ->join('alur_tujuan_pembelajaran atp', 'atp.id = ms.material_id', 'inner')
+                ->join('classes c_atp', 'c_atp.id = atp.class_id', 'left')
                 ->where('ms.student_id', $student['id'])
                 ->where('atp.semester', $semester)
-                ->where('ms.score IS NOT NULL', null, false)
+                ->where('ms.score IS NOT NULL', null, false);
+
+            if ($classLevel > 0) {
+                $stuFormatifBuilder->where('c_atp.level', $classLevel);
+            }
+
+            if ($yearStartDT !== '') {
+                $escStart = $this->db->escape($yearStartDT);
+                $stuFormatifBuilder->where("((ms.created_at IS NOT NULL AND ms.created_at >= {$escStart}) OR (ms.created_at IS NULL AND ms.updated_at >= {$escStart}))", null, false);
+            }
+
+            $studentFormatifScores = $stuFormatifBuilder
                 ->orderBy('COALESCE(atp.urutan, 999999)', 'ASC', false)
                 ->orderBy('atp.id', 'ASC')
                 ->orderBy('ms.type', 'ASC')
@@ -288,11 +363,18 @@ class Grades extends BaseController
 
             $scoresMap = [];
             foreach ($studentFormatifScores as $sc) {
+                $subId    = (int) $sc['atp_subject_id'];
+                $atpClsId = (int) ($sc['atp_class_id'] ?? 0);
+                if (isset($allowedAtpClassIdsBySub[$subId]) && !empty($allowedAtpClassIdsBySub[$subId])) {
+                    if (!in_array($atpClsId, $allowedAtpClassIdsBySub[$subId], true)) {
+                        continue;
+                    }
+                }
+
                 $mid   = (int)$sc['material_id'];
                 $mType = $sc['type'];
                 $scoresMap[$mid][$mType] = $sc;
 
-                $subId = $sc['atp_subject_id'];
                 $key   = $mid . ':' . $mType;
                 if (!isset($assessmentsBySub[$subId][$key])) {
                     $assessmentsBySub[$subId][$key] = [
@@ -314,7 +396,7 @@ class Grades extends BaseController
                 ->where('ss.score IS NOT NULL', null, false);
 
             if ($classId > 0) {
-                $sumBuilder->join('student_records sr', 'sr.student_id = ss.student_id AND sr.academic_year_id = ' . (int)$activeYear['id'])
+                $sumBuilder->join('student_records sr', 'sr.student_id = ss.student_id AND sr.academic_year_id = ' . $activeYearId . " AND sr.status = 'aktif'")
                            ->where('sr.class_id', $classId);
             }
             $sumAssessments = $sumBuilder->orderBy('ss.id', 'ASC')->get()->getResultArray();
