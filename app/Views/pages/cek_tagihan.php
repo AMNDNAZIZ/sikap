@@ -2,7 +2,9 @@
   $schoolNameDisplay = strtoupper(trim((string) ($school_name ?? get_setting('school_name', 'ESPATA'))));
   $appSubtitle       = 'INFORMASI PEMBAYARAN & TAGIHAN SISWA';
   $logoFile          = !empty($school_logo) ? $school_logo : get_setting('school_logo', '');
-  $logoUrl           = !empty($logoFile) ? base_url('uploads/logo/' . $logoFile) : base_url('assets/img/logo.png');
+  $logoUrl           = !empty($logoFile) ? base_url('uploads/logo/' . $logoFile) : base_url('uploads/logo/espata.png');
+  $supportContacts   = isset($support_contacts) && is_array($support_contacts) ? $support_contacts : [];
+  $archiveLinks      = isset($archive_links) && is_array($archive_links) ? $archive_links : [];
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -1052,8 +1054,8 @@
               </div>
             <?php endif; ?>
 
-            <!-- Info Rekening & Layanan Bantuan (selalu tampil rapi di bawah seperti di bayaran) -->
-            <?php if (!empty($info_rekening) || !empty($info_call_center)): ?>
+            <!-- Info Rekening, Layanan Bantuan Multi-Kontak & Arsip Tahun Sebelumnya -->
+            <?php if (!empty($info_rekening) || !empty($supportContacts) || !empty($info_call_center) || !empty($archiveLinks)): ?>
               <div class="mt-3">
                 <?php if (!empty($info_rekening)): ?>
                   <div class="card mb-3 shadow-sm" style="border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
@@ -1067,26 +1069,83 @@
                   </div>
                 <?php endif; ?>
 
-                <?php if (!empty($info_call_center)): ?>
-                  <div class="card shadow-sm mb-2" style="border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
+                <?php if (!empty($supportContacts) || !empty($info_call_center)): ?>
+                  <div class="card shadow-sm mb-3" style="border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
                     <div class="card-header bg-light text-dark fw-bold py-2 px-3 border-bottom d-flex align-items-center gap-2" style="font-size: 0.85rem;">
                       <i class="bi bi-headset text-primary"></i>
                       <span>LAYANAN BANTUAN &amp; KONFIRMASI</span>
                     </div>
-                    <div class="card-body p-3" style="font-size: 0.88rem; line-height: 1.6; color: #334155;">
-                      <div><?= nl2br(esc($info_call_center)) ?></div>
-                      <?php
-                        $digitsWa = preg_replace('/[^0-9]/', '', (string) $info_call_center);
-                        if (strlen($digitsWa) >= 9 && strlen($digitsWa) <= 15):
-                            $waHref = 'https://wa.me/' . finance_format_wa_phone($digitsWa);
-                      ?>
-                        <a href="<?= esc($waHref) ?>" target="_blank" rel="noopener"
-                          class="btn btn-success d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fw-semibold mt-2"
-                          style="border-radius: 12px; font-size: 0.88rem;">
-                          <i class="bi bi-whatsapp fs-5"></i>
-                          <span>Hubungi via WhatsApp</span>
-                        </a>
+                    <div class="card-body p-3" style="font-size: 0.88rem; line-height: 1.5; color: #334155;">
+                      <?php if (!empty($supportContacts)): ?>
+                        <div class="d-flex flex-column gap-2">
+                          <?php foreach ($supportContacts as $contact): ?>
+                            <?php
+                              $cLabel    = trim((string) ($contact['label'] ?? 'Layanan Bantuan & Konfirmasi'));
+                              $cName     = trim((string) ($contact['name'] ?? ''));
+                              $cPhone    = trim((string) ($contact['phone'] ?? ''));
+                              $cDigitsWa = preg_replace('/[^0-9]/', '', $cPhone);
+                              $cWaHref   = (strlen($cDigitsWa) >= 8 && strlen($cDigitsWa) <= 15)
+                                  ? ('https://wa.me/' . finance_format_wa_phone($cDigitsWa))
+                                  : '';
+                            ?>
+                            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 p-2 px-3 rounded-3 border bg-light bg-opacity-50">
+                              <div>
+                                <div class="fw-bold text-dark" style="font-size: 0.85rem;"><?= esc($cLabel) ?></div>
+                                <div class="text-muted" style="font-size: 0.84rem;">
+                                  <?php if ($cName !== ''): ?>
+                                    <span class="fw-semibold text-secondary"><?= esc($cName) ?></span> &bull;
+                                  <?php endif; ?>
+                                  <span class="font-monospace text-dark"><?= esc($cPhone) ?></span>
+                                </div>
+                              </div>
+                              <?php if ($cWaHref !== ''): ?>
+                                <a href="<?= esc($cWaHref) ?>" target="_blank" rel="noopener noreferrer"
+                                  class="btn btn-success btn-sm d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fw-semibold flex-shrink-0"
+                                  style="border-radius: 10px; font-size: 0.82rem;">
+                                  <i class="bi bi-whatsapp"></i>
+                                  <span>Chat WhatsApp</span>
+                                </a>
+                              <?php endif; ?>
+                            </div>
+                          <?php endforeach; ?>
+                        </div>
+                      <?php else: ?>
+                        <div><?= nl2br(esc($info_call_center)) ?></div>
+                        <?php
+                          $digitsWa = preg_replace('/[^0-9]/', '', (string) $info_call_center);
+                          if (strlen($digitsWa) >= 9 && strlen($digitsWa) <= 15):
+                              $waHref = 'https://wa.me/' . finance_format_wa_phone($digitsWa);
+                        ?>
+                          <a href="<?= esc($waHref) ?>" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-success d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fw-semibold mt-2"
+                            style="border-radius: 12px; font-size: 0.88rem;">
+                            <i class="bi bi-whatsapp fs-5"></i>
+                            <span>Hubungi via WhatsApp</span>
+                          </a>
+                        <?php endif; ?>
                       <?php endif; ?>
+                    </div>
+                  </div>
+                <?php endif; ?>
+
+                <?php if (!empty($archiveLinks)): ?>
+                  <div class="card shadow-sm mb-2" style="border-radius: 16px; border: 1px solid #cbd5e1; overflow: hidden;">
+                    <div class="card-header bg-light text-dark fw-bold py-2 px-3 border-bottom d-flex align-items-center gap-2" style="font-size: 0.85rem;">
+                      <i class="bi bi-archive text-success"></i>
+                      <span>ARSIP PEMBAYARAN TAHUN SEBELUMNYA</span>
+                    </div>
+                    <div class="card-body p-3" style="font-size: 0.86rem; color: #475569;">
+                      <p class="mb-2">Untuk melihat riwayat pembayaran siswa pada tahun-tahun ajaran sebelumnya, silakan akses tautan portal arsip berikut:</p>
+                      <div class="d-flex flex-wrap gap-2">
+                        <?php foreach ($archiveLinks as $arch): ?>
+                          <a href="<?= esc($arch['url']) ?>" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-2 px-3 py-2 fw-semibold"
+                            style="border-radius: 10px;">
+                            <i class="bi bi-box-arrow-up-right"></i>
+                            <span><?= esc($arch['label']) ?></span>
+                          </a>
+                        <?php endforeach; ?>
+                      </div>
                     </div>
                   </div>
                 <?php endif; ?>

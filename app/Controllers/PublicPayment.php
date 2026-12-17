@@ -22,7 +22,10 @@ class PublicPayment extends BaseController
     {
         $nis = trim((string) $this->request->getGet('nis'));
         $school = (new \App\Models\SchoolModel())->first() ?: [];
-        $schoolPhone = $school['phone'] ?? get_setting('school_phone', '');
+        $schoolPhone     = $school['phone'] ?? get_setting('school_phone', '');
+        $infoCallCenter  = (string) get_setting('finance_info_call_center', $schoolPhone);
+        $supportContacts = finance_get_support_contacts($infoCallCenter);
+        $archiveLinks    = finance_get_archive_links();
 
         $data = [
             'title'             => 'Informasi Pembayaran & Tagihan',
@@ -33,7 +36,9 @@ class PublicPayment extends BaseController
             'school_website'    => $school['website'] ?? '',
             'prakata'           => get_setting('finance_prakata', ''),
             'info_rekening'     => get_setting('finance_info_rekening', ''),
-            'info_call_center'  => get_setting('finance_info_call_center', $schoolPhone),
+            'info_call_center'  => $infoCallCenter,
+            'support_contacts'  => $supportContacts,
+            'archive_links'     => $archiveLinks,
             'mode'              => get_setting('payment_source_mode', 'internal'),
         ];
 

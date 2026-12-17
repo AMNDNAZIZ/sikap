@@ -219,6 +219,10 @@ class SettingsController extends BaseController
             'no_hp_sekolah'  => $kontak,
         ];
 
+        $rawCallCenter   = (string) ($this->settingsModel->getValue('finance_info_call_center') ?? '');
+        $supportContacts = finance_get_support_contacts($rawCallCenter);
+        $archiveLinks    = finance_get_archive_links();
+
         $data = [
             'title'                      => 'Pengaturan & Integrasi Pembayaran',
             'payment_source_mode'        => $this->settingsModel->getValue('payment_source_mode') ?? 'internal',
@@ -228,7 +232,9 @@ class SettingsController extends BaseController
             'finance_persentase_yayasan' => (float)($this->settingsModel->getValue('finance_persentase_yayasan') ?? 0),
             'finance_prakata'            => $this->settingsModel->getValue('finance_prakata') ?? '',
             'finance_info_rekening'      => $this->settingsModel->getValue('finance_info_rekening') ?? '',
-            'finance_info_call_center'   => $this->settingsModel->getValue('finance_info_call_center') ?? '',
+            'finance_info_call_center'   => $rawCallCenter,
+            'support_contacts'           => $supportContacts,
+            'archive_links'              => $archiveLinks,
             'finance_wa_token'           => $this->settingsModel->getValue('finance_wa_token') ?? '',
             'finance_wa_sender'          => $this->settingsModel->getValue('finance_wa_sender') ?? '',
             'finance_wa_template'        => $tplTagihan,
@@ -247,6 +253,8 @@ class SettingsController extends BaseController
      */
     public function savePayment()
     {
+        helper(['finance']);
+
         $mode            = trim((string)$this->request->getPost('payment_source_mode')) ?: 'internal';
         $apiUrl          = trim((string)$this->request->getPost('payment_api_url'));
         $apiKey          = trim((string)$this->request->getPost('payment_api_key'));
@@ -254,7 +262,20 @@ class SettingsController extends BaseController
         $persenYayasan   = (float)$this->request->getPost('finance_persentase_yayasan');
         $prakata         = trim((string)$this->request->getPost('finance_prakata'));
         $infoRekening    = trim((string)$this->request->getPost('finance_info_rekening'));
-        $callCenter      = trim((string)$this->request->getPost('finance_info_call_center'));
+
+        $contactLabels   = (array) ($this->request->getPost('support_contact_label') ?? []);
+        $contactNames    = (array) ($this->request->getPost('support_contact_name') ?? []);
+        $contactPhones   = (array) ($this->request->getPost('support_contact_phone') ?? []);
+        $supportContacts = finance_sanitize_support_contacts($contactLabels, $contactNames, $contactPhones);
+
+        $archiveLabels   = (array) ($this->request->getPost('archive_link_label') ?? []);
+        $archiveUrls     = (array) ($this->request->getPost('archive_link_url') ?? []);
+        $archiveLinks    = finance_sanitize_archive_links($archiveLabels, $archiveUrls);
+
+        $callCenter = !empty($supportContacts)
+            ? finance_format_primary_call_center($supportContacts)
+            : trim((string)$this->request->getPost('finance_info_call_center'));
+
         $waToken         = trim((string)$this->request->getPost('finance_wa_token'));
         $waSender        = trim((string)$this->request->getPost('finance_wa_sender'));
         $waTemplate      = trim((string)$this->request->getPost('finance_wa_template'));
@@ -268,6 +289,8 @@ class SettingsController extends BaseController
         $this->settingsModel->setValue('finance_prakata', $prakata);
         $this->settingsModel->setValue('finance_info_rekening', $infoRekening);
         $this->settingsModel->setValue('finance_info_call_center', $callCenter);
+        $this->settingsModel->setValue('finance_support_contacts', json_encode($supportContacts, JSON_UNESCAPED_UNICODE));
+        $this->settingsModel->setValue('finance_archive_links', json_encode($archiveLinks, JSON_UNESCAPED_UNICODE));
         $this->settingsModel->setValue('finance_wa_token', $waToken);
         $this->settingsModel->setValue('finance_wa_sender', $waSender);
         if ($waTemplate !== '') {

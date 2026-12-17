@@ -293,9 +293,98 @@
                             <label class="form-label fw-bold">Informasi Rekening Sekolah (Transfer Bank)</label>
                             <textarea name="finance_info_rekening" class="form-control font-monospace small" rows="3" placeholder="Contoh: Bank BSI No. Rek 1234567890 a.n Yayasan Pendidikan..."><?= esc($finance_info_rekening) ?></textarea>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Kontak Call Center / WhatsApp Konfirmasi</label>
-                            <input type="text" name="finance_info_call_center" class="form-control" value="<?= esc($finance_info_call_center) ?>" placeholder="Contoh: 0812-3456-7890 (Bendahara Sekolah)">
+                        <div class="mb-4">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <div>
+                                    <label class="form-label fw-bold mb-0">
+                                        <i class="bi bi-whatsapp text-success me-1"></i>Layanan Bantuan &amp; Konfirmasi (Multi-Nomor WhatsApp)
+                                    </label>
+                                    <div class="text-muted small">Tambahkan satu atau beberapa kontak, misal nomor khusus <strong>Konfirmasi Transfer</strong> dan nomor khusus <strong>Informasi / Pembayaran Lainnya</strong>.</div>
+                                </div>
+                                <button type="button" class="btn btn-outline-success btn-sm rounded-pill fw-semibold" id="btnAddSupportContact" onclick="addSupportContactRow()">
+                                    <i class="bi bi-plus-circle me-1"></i>Tambah Nomor
+                                </button>
+                            </div>
+                            <div id="supportContactsContainer" class="d-flex flex-column gap-2">
+                                <?php
+                                    $contactsList = !empty($support_contacts) ? $support_contacts : [['label' => 'Konfirmasi Transfer & SPP', 'name' => '', 'phone' => '']];
+                                    foreach ($contactsList as $contactItem):
+                                ?>
+                                <div class="row g-2 align-items-center border rounded-3 p-2 bg-light support-contact-row">
+                                    <div class="col-md-4">
+                                        <label class="form-label extra-small fw-semibold text-muted mb-1">Label / Keperluan</label>
+                                        <input type="text" name="support_contact_label[]" class="form-control form-control-sm"
+                                            value="<?= esc($contactItem['label'] ?? '') ?>"
+                                            placeholder="Misal: Konfirmasi Transfer &amp; SPP">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label extra-small fw-semibold text-muted mb-1">Nama Narahubung (Opsional)</label>
+                                        <input type="text" name="support_contact_name[]" class="form-control form-control-sm"
+                                            value="<?= esc($contactItem['name'] ?? '') ?>"
+                                            placeholder="Misal: Bendahara / Ibu Dina">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label extra-small fw-semibold text-muted mb-1">Nomor WhatsApp</label>
+                                        <input type="text" name="support_contact_phone[]" class="form-control form-control-sm"
+                                            value="<?= esc($contactItem['phone'] ?? '') ?>"
+                                            placeholder="0812-3456-7890">
+                                    </div>
+                                    <div class="col-md-1 text-end pt-md-3">
+                                        <button type="button" class="btn btn-outline-danger btn-sm" title="Hapus nomor ini" onclick="removeDynamicRow(this, 'support-contact-row', '#supportContactsContainer', true)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="form-text text-muted extra-small mt-1">
+                                Kontak pada baris pertama otomatis disinkronkan sebagai <code>{no_hp_sekolah}</code> untuk notifikasi WhatsApp otomatis.
+                            </div>
+                        </div>
+
+                        <hr class="my-3">
+
+                        <div class="mb-2">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <div>
+                                    <label class="form-label fw-bold mb-0">
+                                        <i class="bi bi-archive text-primary me-1"></i>Tautan Eksternal Arsip Pembayaran Tahun Sebelumnya
+                                        <span class="badge bg-secondary-subtle text-secondary border ms-1">Opsional</span>
+                                    </label>
+                                    <div class="text-muted small">Opsional: isi jika sekolah memiliki portal arsip pembayaran tahun ajaran / lulusan sebelumnya. Jika dibiarkan kosong, bagian arsip tidak akan tampil di halaman <code>/cek-tagihan</code>.</div>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill fw-semibold" id="btnAddArchiveLink" onclick="addArchiveLinkRow()">
+                                    <i class="bi bi-plus-circle me-1"></i>Tambah Tautan Arsip
+                                </button>
+                            </div>
+                            <div id="archiveLinksContainer" class="d-flex flex-column gap-2">
+                                <?php foreach (($archive_links ?? []) as $archiveItem): ?>
+                                <div class="row g-2 align-items-center border rounded-3 p-2 bg-light archive-link-row">
+                                    <div class="col-md-5">
+                                        <label class="form-label extra-small fw-semibold text-muted mb-1">Judul / Keterangan Tahun</label>
+                                        <input type="text" name="archive_link_label[]" class="form-control form-control-sm"
+                                            value="<?= esc($archiveItem['label'] ?? '') ?>"
+                                            placeholder="Misal: Arsip Pembayaran TA 2024/2025 &amp; Sebelumnya">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label extra-small fw-semibold text-muted mb-1">URL Eksternal (https://...)</label>
+                                        <input type="url" name="archive_link_url[]" class="form-control form-control-sm"
+                                            value="<?= esc($archiveItem['url'] ?? '') ?>"
+                                            placeholder="https://arsip.bayaran.sekolah.sch.id">
+                                    </div>
+                                    <div class="col-md-1 text-end pt-md-3">
+                                        <button type="button" class="btn btn-outline-danger btn-sm" title="Hapus tautan arsip" onclick="removeDynamicRow(this, 'archive-link-row', '#archiveLinksContainer', false)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <?php if (empty($archive_links)): ?>
+                            <div id="archiveEmptyHint" class="text-muted extra-small fst-italic mt-1">
+                                Belum ada tautan arsip eksternal (opsional). Klik <strong>+ Tambah Tautan Arsip</strong> apabila ingin menautkan situs arsip tahun sebelumnya.
+                            </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -510,6 +599,74 @@ document.addEventListener('DOMContentLoaded', function() {
     updatePreviewTagihan();
     updatePreviewPembayaran();
 });
+
+function addSupportContactRow() {
+    const container = document.getElementById('supportContactsContainer');
+    if (!container) return;
+    const row = document.createElement('div');
+    row.className = 'row g-2 align-items-center border rounded-3 p-2 bg-light support-contact-row';
+    row.innerHTML = `
+        <div class="col-md-4">
+            <label class="form-label extra-small fw-semibold text-muted mb-1">Label / Keperluan</label>
+            <input type="text" name="support_contact_label[]" class="form-control form-control-sm" placeholder="Misal: Informasi &amp; Pengaduan">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label extra-small fw-semibold text-muted mb-1">Nama Narahubung (Opsional)</label>
+            <input type="text" name="support_contact_name[]" class="form-control form-control-sm" placeholder="Misal: Tata Usaha Keuangan">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label extra-small fw-semibold text-muted mb-1">Nomor WhatsApp</label>
+            <input type="text" name="support_contact_phone[]" class="form-control form-control-sm" placeholder="0812-3456-7890">
+        </div>
+        <div class="col-md-1 text-end pt-md-3">
+            <button type="button" class="btn btn-outline-danger btn-sm" title="Hapus nomor ini" onclick="removeDynamicRow(this, 'support-contact-row', '#supportContactsContainer', true)">
+                <i class="bi bi-trash"></i>
+            </button>
+        </div>
+    `;
+    container.appendChild(row);
+}
+
+function addArchiveLinkRow() {
+    const container = document.getElementById('archiveLinksContainer');
+    if (!container) return;
+    const hint = document.getElementById('archiveEmptyHint');
+    if (hint) hint.classList.add('d-none');
+    const row = document.createElement('div');
+    row.className = 'row g-2 align-items-center border rounded-3 p-2 bg-light archive-link-row';
+    row.innerHTML = `
+        <div class="col-md-5">
+            <label class="form-label extra-small fw-semibold text-muted mb-1">Judul / Keterangan Tahun</label>
+            <input type="text" name="archive_link_label[]" class="form-control form-control-sm" placeholder="Misal: Arsip Pembayaran TA 2024/2025 &amp; Sebelumnya">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label extra-small fw-semibold text-muted mb-1">URL Eksternal (https://...)</label>
+            <input type="url" name="archive_link_url[]" class="form-control form-control-sm" placeholder="https://arsip.bayaran.sekolah.sch.id">
+        </div>
+        <div class="col-md-1 text-end pt-md-3">
+            <button type="button" class="btn btn-outline-danger btn-sm" title="Hapus tautan arsip" onclick="removeDynamicRow(this, 'archive-link-row', '#archiveLinksContainer', false)">
+                <i class="bi bi-trash"></i>
+            </button>
+        </div>
+    `;
+    container.appendChild(row);
+}
+
+function removeDynamicRow(btn, rowClass, containerSel, keepOneEmpty) {
+    const container = document.querySelector(containerSel);
+    const row = btn.closest('.' + rowClass);
+    if (!container || !row) return;
+    const rows = container.querySelectorAll('.' + rowClass);
+    if (keepOneEmpty && rows.length <= 1) {
+        row.querySelectorAll('input').forEach(inp => { inp.value = ''; });
+        return;
+    }
+    row.remove();
+    if (!keepOneEmpty && container.querySelectorAll('.' + rowClass).length === 0) {
+        const hint = document.getElementById('archiveEmptyHint');
+        if (hint) hint.classList.remove('d-none');
+    }
+}
 
 function toggleModeFields() {
     const isExt = document.getElementById('modeExternal').checked;

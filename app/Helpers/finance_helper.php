@@ -411,3 +411,181 @@ if (!function_exists('finance_wa_direct_url')) {
     }
 }
 
+if (!function_exists('finance_sanitize_support_contacts')) {
+    /**
+     * Sanitasi array input form kontak bantuan & konfirmasi multi-nomor.
+     *
+     * @return array<int, array{label: string, name: string, phone: string}>
+     */
+    function finance_sanitize_support_contacts(array $labels, array $names, array $phones): array
+    {
+        $result = [];
+        $count  = max(count($labels), count($names), count($phones));
+        for ($i = 0; $i < $count; $i++) {
+            $label = trim((string) ($labels[$i] ?? ''));
+            $name  = trim((string) ($names[$i] ?? ''));
+            $phone = trim((string) ($phones[$i] ?? ''));
+            if ($label === '' && $name === '' && $phone === '') {
+                continue;
+            }
+            if ($phone === '') {
+                continue;
+            }
+            $result[] = [
+                'label' => $label !== '' ? $label : 'Layanan Bantuan & Konfirmasi',
+                'name'  => $name,
+                'phone' => $phone,
+            ];
+        }
+        return $result;
+    }
+}
+
+if (!function_exists('finance_parse_legacy_call_center')) {
+    /**
+     * Konversi nilai tunggal lama `finance_info_call_center` menjadi daftar kontak terstruktur.
+     *
+     * @return array<int, array{label: string, name: string, phone: string}>
+     */
+    function finance_parse_legacy_call_center(?string $raw): array
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '' || $raw === '-') {
+            return [];
+        }
+
+        $lines  = preg_split('/[\r\n;]+/', $raw) ?: [];
+        $result = [];
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            $name  = '';
+            $phone = $line;
+            if (preg_match('/^(.*?)\s*\(([^)]+)\)\s*$/', $line, $m)) {
+                $phone = trim($m[1]);
+                $name  = trim($m[2]);
+            }
+            $result[] = [
+                'label' => 'Layanan Bantuan & Konfirmasi',
+                'name'  => $name,
+                'phone' => $phone,
+            ];
+        }
+        return $result;
+    }
+}
+
+if (!function_exists('finance_get_support_contacts')) {
+    /**
+     * Mengambil daftar kontak layanan bantuan & konfirmasi (dengan fallback nilai lama).
+     *
+     * @return array<int, array{label: string, name: string, phone: string}>
+     */
+    function finance_get_support_contacts(?string $legacyCallCenter = null): array
+    {
+        $rawJson = get_setting('finance_support_contacts', null);
+        if (is_string($rawJson) && trim($rawJson) !== '') {
+            $decoded = json_decode($rawJson, true);
+            if (is_array($decoded)) {
+                $normalized = [];
+                foreach ($decoded as $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    $phone = trim((string) ($row['phone'] ?? ''));
+                    if ($phone === '') {
+                        continue;
+                    }
+                    $normalized[] = [
+                        'label' => trim((string) ($row['label'] ?? '')) ?: 'Layanan Bantuan & Konfirmasi',
+                        'name'  => trim((string) ($row['name'] ?? '')),
+                        'phone' => $phone,
+                    ];
+                }
+                return $normalized;
+            }
+        }
+
+        $legacy = $legacyCallCenter !== null
+            ? $legacyCallCenter
+            : (string) get_setting('finance_info_call_center', '');
+
+        return finance_parse_legacy_call_center($legacy);
+    }
+}
+
+if (!function_exists('finance_format_primary_call_center')) {
+    /**
+     * Membentuk teks ringkas kontak utama untuk kompatibilitas placeholder `{no_hp_sekolah}`.
+     */
+    function finance_format_primary_call_center(array $contacts): string
+    {
+        if (empty($contacts)) {
+            return '';
+        }
+        $first = $contacts[0];
+        $phone = trim((string) ($first['phone'] ?? ''));
+        $name  = trim((string) ($first['name'] ?? ''));
+        $label = trim((string) ($first['label'] ?? ''));
+        $note  = $name !== '' ? $name : ($label !== '' && $label !== 'Layanan Bantuan & Konfirmasi' ? $label : '');
+        return $note !== '' ? ($phone . ' (' . $note . ')') : $phone;
+    }
+}
+
+if (!function_exists('finance_sanitize_archive_links')) {
+    /**
+     * Sanitasi daftar tautan eksternal arsip pembayaran tahun sebelumnya (hanya http/https).
+     *
+     * @return array<int, array{label: string, url: string}>
+     */
+    function finance_sanitize_archive_links(array $labels, array $urls): array
+    {
+        $result = [];
+        $count  = max(count($labels), count($urls));
+        for ($i = 0; $i < $count; $i++) {
+            $label = trim((string) ($labels[$i] ?? ''));
+            $url   = trim((string) ($urls[$i] ?? ''));
+            if ($url === '' || !preg_match('#^https?://#i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) {
+                continue;
+            }
+            $result[] = [
+                'label' => $label !== '' ? $label : 'Arsip Pembayaran Tahun Sebelumnya',
+                'url'   => $url,
+            ];
+        }
+        return $result;
+    }
+}
+
+if (!function_exists('finance_get_archive_links')) {
+    /**
+     * Mengambil daftar tautan eksternal arsip pembayaran tahun sebelumnya (opsional).
+     *
+     * @return array<int, array{label: string, url: string}>
+     */
+    function finance_get_archive_links(): array
+    {
+        $rawJson = get_setting('finance_archive_links', '');
+        if (!is_string($rawJson) || trim($rawJson) === '') {
+            return [];
+        }
+        $decoded = json_decode($rawJson, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $labels = [];
+        $urls   = [];
+        foreach ($decoded as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $labels[] = $row['label'] ?? '';
+            $urls[]   = $row['url'] ?? '';
+        }
+        return finance_sanitize_archive_links($labels, $urls);
+    }
+}
+
