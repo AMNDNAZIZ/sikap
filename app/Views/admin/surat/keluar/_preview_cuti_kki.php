@@ -8,7 +8,7 @@ const kkiValues = {
   hari: issuedAt ? new Date(issuedAt + 'T00:00:00').toLocaleDateString('id-ID', {weekday: 'long'}) : '-',
   tanggal: tanggalSurat
 };
-$('#kki-fields input').each(function() {
+$('#kki-fields input, #kki-fields select').each(function() {
   const key = this.name.slice(4);
   kkiValues[key] = this.type === 'date' ? formatIndoDate(this.value) : this.value;
 });
