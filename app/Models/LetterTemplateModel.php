@@ -25,6 +25,14 @@ class LetterTemplateModel extends Model
         'created_by',
     ];
 
+    // Pertahankan referensi surat lama tanpa menampilkan format KKI di bank.
+    public function visibleInBank(): self
+    {
+        return $this->where('is_active', 1)
+            ->groupStart()->where('is_system', 0)->orWhere('code !=', 'cuti_kki')
+            ->orWhere('code', null)->groupEnd();
+    }
+
     /**
      * Get all active templates grouped by category or list
      */
@@ -32,7 +40,7 @@ class LetterTemplateModel extends Model
     {
         $this->ensureDefaultTemplates();
 
-        return $this->where('is_active', 1)
+        return $this->visibleInBank()
                     ->orderBy('is_system', 'DESC')
                     ->orderBy('title', 'ASC')
                     ->findAll();

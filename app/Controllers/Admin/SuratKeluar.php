@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\OutgoingLetterModel;
+use App\Models\LetterTemplateModel;
 use App\Models\IncomingLetterModel;
 use App\Models\QrVerificationModel;
 use App\Models\SchoolModel;
@@ -33,6 +34,7 @@ class SuratKeluar extends BaseController
         'keterangan_lomba'        => 'Ket. Siswa Lomba',
         'keterangan_kjp'          => 'Ket. KJP / Dokumen Khusus',
         'surat_tugas'             => 'Surat Tugas',
+        'cuti_kki'                => 'Surat Cuti KKI',
         'undangan'                => 'Surat Undangan',
         'surat_custom'            => 'Surat Custom / Dinamis',
         'surat_eksternal'         => 'Upload Surat Eksternal',
@@ -205,6 +207,9 @@ class SuratKeluar extends BaseController
 
         // Siapkan dataset lengkap yang akan divalidasi
         $postData = (array) $this->request->getPost();
+        if ($letterType === 'cuti_kki') {
+            $recipientName = trim((string) ($postData['kki_nama1'] ?? ''));
+        }
         $postData['recipient_name'] = $recipientName;
 
         if (empty($postData['subject'])) {
@@ -222,6 +227,12 @@ class SuratKeluar extends BaseController
             'recipient_name' => 'required|min_length[2]',
         ];
 
+        if ($letterType === 'cuti_kki') {
+            if ($this->request->getPost('kki_selesai') < $this->request->getPost('kki_mulai')) {
+                return redirect()->back()->withInput()->with('error', 'Tanggal selesai cuti tidak boleh mendahului tanggal mulai.');
+            }
+            $rules = array_merge($rules, $this->cutiKkiRules());
+        }
         if ($letterType === 'surat_custom') {
             $rules['body_html']    = 'required';
             $rules['header_style'] = 'required|in_list[tengah,kiri_kanan]';
@@ -283,7 +294,7 @@ class SuratKeluar extends BaseController
         // Kumpulkan letter_data spesifik per jenis surat
         $letterData = $this->extractLetterData($letterType);
         $useKop     = (int) ($this->request->getPost('use_kop') ?? 1);
-        $templateId = $this->request->getPost('template_id') ?: null;
+        $templateId = $letterType === 'cuti_kki' ? null : ($this->request->getPost('template_id') ?: null);
 
         // Multi-recipient (untuk lomba)
         $isMulti    = $letterType === 'keterangan_lomba';
@@ -438,7 +449,13 @@ class SuratKeluar extends BaseController
             'issued_at'      => 'required|valid_date',
             'recipient_name' => 'required|min_length[3]',
         ];
-
+        if ($letterType === 'cuti_kki') {
+            unset($rules['recipient_name']);
+            if ($this->request->getPost('kki_selesai') < $this->request->getPost('kki_mulai')) {
+                return redirect()->back()->withInput()->with('error', 'Tanggal selesai cuti tidak boleh mendahului tanggal mulai.');
+            }
+            $rules = array_merge($rules, $this->cutiKkiRules());
+        }
         if ($letterType === 'surat_custom') {
             $rules['body_html']    = 'required';
             $rules['header_style'] = 'required|in_list[tengah,kiri_kanan]';
@@ -459,14 +476,14 @@ class SuratKeluar extends BaseController
         $letterData      = $this->extractLetterData($letterType);
         $recipientDetail = $this->extractRecipientDetail();
         $useKop          = (int) ($this->request->getPost('use_kop') ?? 1);
-        $templateId      = $this->request->getPost('template_id') ?: null;
+        $templateId      = $letterType === 'cuti_kki' ? null : ($this->request->getPost('template_id') ?: null);
         $classificationCode = trim($this->request->getPost('classification_code') ?? '');
 
         $updateData = [
             'issued_at'           => $this->request->getPost('issued_at'),
             'subject'             => $this->request->getPost('subject'),
             'sifat'               => $this->request->getPost('sifat') ?: 'Biasa',
-            'recipient_name'      => $this->request->getPost('recipient_name'),
+            'recipient_name'      => $letterType === 'cuti_kki' ? $letterData['kki_nama1'] : $this->request->getPost('recipient_name'),
             'recipient_detail'    => json_encode($recipientDetail),
             'letter_data'         => json_encode($letterData),
             'use_kop'             => $useKop,
@@ -746,6 +763,23 @@ class SuratKeluar extends BaseController
 
     // ─── Private Helpers ──────────────────────────────────────────────
 
+    private function cutiKkiRules(): array
+    {
+        $rules = [
+            'kki_mulai' => 'required|valid_date[Y-m-d]',
+            'kki_selesai' => 'required|valid_date[Y-m-d]',
+            'kki_tempat' => 'required|max_length[150]',
+            'kki_kota' => 'required|max_length[100]',
+        ];
+        foreach ([1, 2] as $i) {
+            $rules["kki_nama$i"] = 'required|min_length[2]|max_length[150]';
+            $rules["kki_nip$i"] = 'required|max_length[40]';
+            $rules["kki_jabatan$i"] = 'required|max_length[100]';
+            $rules["kki_unit$i"] = 'required|max_length[150]';
+        }
+        return $rules;
+    }
+
     private function extractLetterData(string $type): array
     {
         $post = $this->request->getPost();
@@ -797,6 +831,7 @@ class SuratKeluar extends BaseController
                 'ref_letter_subject'   => $post['ref_letter_subject'] ?? '',
                 'ref_letter_from'      => $post['ref_letter_from'] ?? '',
             ],
+            'cuti_kki' => array_map('trim', array_intersect_key($post, $this->cutiKkiRules())),
             'undangan' => [
                 'sifat'        => $post['sifat'] ?? 'Biasa',
                 'event_day'    => $post['event_day'] ?? '',
@@ -906,6 +941,9 @@ class SuratKeluar extends BaseController
 
             if ($letter['letter_type'] === 'surat_custom') {
                 $bodyHtml = $letter['letter_data']['body_html'] ?? '';
+                $viewData['isCutiKki'] = !empty($letter['template_id'])
+                    && (new LetterTemplateModel())->where('code', 'cuti_kki')
+                        ->where('is_system', 1)->find($letter['template_id']) !== null;
                 $viewData['processed_body'] = $this->processPlaceholders($bodyHtml, $letter, $school, $settings);
             }
 

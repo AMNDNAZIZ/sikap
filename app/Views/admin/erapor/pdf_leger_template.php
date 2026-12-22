@@ -242,7 +242,7 @@
           </td>
           <td style="width: 50%;">
             <?= esc($kota) ?>, <?= $tglCetak ?><br>
-            <strong>Wali Kelas <?= esc($class['name']) ?></strong>
+            <strong><?= esc(\App\Helpers\SignatureHelper::formatWaliKelasTitle($class['name'] ?? '')) ?></strong>
             <div class="signature-space">
               <?php if (!empty($waliKelas['sig_base64'])): ?>
                 <img src="<?= $waliKelas['sig_base64'] ?>" alt="TTD Wali Kelas" class="signature-img">

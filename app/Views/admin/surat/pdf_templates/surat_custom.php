@@ -2,6 +2,7 @@
 // 🎯 Standar Skill Diterapkan: api-design-quality-review (PDF Template Layout)
 // Refs: rekap-file-md/TandaTanganCap/Implementation-Plan-TandaTanganCap.md
 // Template Custom / Dinamis
+$isCutiKki = $isCutiKki ?? false;
 $ld    = $letter['letter_data'] ?? [];
 $bulan = ['','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 $tgl   = date('d', strtotime($letter['issued_at'])) . ' ' . $bulan[(int)date('m', strtotime($letter['issued_at']))] . ' ' . date('Y', strtotime($letter['issued_at']));
@@ -91,6 +92,14 @@ if (!empty($letter['recipient_name'])) {
     .surat-custom-body .todo-list li {
         margin-bottom: 4px;
     }
+    <?php if ($isCutiKki): ?>
+    .surat-custom-body, .surat-custom-body p { line-height: 1.25; }
+    .surat-custom-body p { margin-bottom: 6px; }
+    .surat-custom-body table { margin: 6px 0 !important; page-break-inside: avoid; }
+    .surat-custom-body td { text-align: left; padding: 1px 0; }
+    .surat-custom-body td:first-child { width: 24%; }
+    .surat-custom-body table:last-child td:first-child { width: 60%; }
+    <?php endif; ?>
 </style>
 
 <?php if ($headerStyle === 'tengah'): ?>
@@ -149,27 +158,34 @@ if (!empty($letter['recipient_name'])) {
 </div>
 
 <!-- Footer Tanda Tangan & QR (Tabel 2-Kolom anti-pecah halaman) -->
-<table style="width: 100%; margin-top: 24px; border-collapse: collapse; page-break-inside: avoid;">
+<table style="width: 100%; margin-top: <?= $isCutiKki ? 10 : 24 ?>px; border-collapse: collapse; page-break-inside: avoid;">
     <tr>
-        <td style="width: 45%; vertical-align: top; text-align: left; padding: 0;">
+        <td style="width: <?= $isCutiKki ? 20 : 45 ?>%; vertical-align: top; text-align: left; padding: 0;">
             <div class="qr-wrap" style="text-align: center; display: inline-block;">
                 <img src="<?= $qr_data_url ?>" alt="QR" style="width: 65px; height: 65px; display: block; margin: 0 auto;">
                 <p style="font-size: 8.5px; margin: 3px 0 0 0; color: #444;">Scan untuk verifikasi</p>
             </div>
         </td>
-        <td style="width: 55%; vertical-align: top; text-align: center; padding: 0;">
+        <td style="width: <?= $isCutiKki ? 60 : 55 ?>%; vertical-align: top; text-align: center; padding: 0;">
             <div style="font-size: 13.5px; line-height: 1.4; position: relative;">
+                <?php if ($isCutiKki): ?>
+                    <strong>MENGETAHUI,<br>KEPALA SEKOLAH</strong>
+                <?php else: ?>
                 <?php if ($headerStyle === 'tengah'): ?>
                     <?= esc($school['city'] ?? 'Jakarta') ?>, <?= $tgl ?><br>
                 <?php endif; ?>
                 Kepala <?= esc($school['name'] ?? 'Sekolah') ?>
+                <?php endif; ?>
                 <div class="signature-space" style="height: 65px;"></div>
                 <div class="seal-space"></div>
+                <?php if (!$isCutiKki): ?>
                 <div class="signature-space" style="height: 48px;"></div>
+                <?php endif; ?>
                 <strong style="text-decoration: underline;"><?= esc((!empty($letter['principal_name_snapshot']) && $letter['principal_name_snapshot'] !== '-') ? $letter['principal_name_snapshot'] : ($school['headmaster'] ?? '-')) ?></strong><br>
                 NIP <?= esc((!empty($letter['principal_nip_snapshot']) && $letter['principal_nip_snapshot'] !== '-') ? $letter['principal_nip_snapshot'] : ($school['principal_nip'] ?? '-')) ?>
             </div>
         </td>
+        <?php if ($isCutiKki): ?><td style="width:20%"></td><?php endif; ?>
     </tr>
 </table>
 

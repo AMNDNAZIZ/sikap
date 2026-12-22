@@ -170,7 +170,7 @@
         </div>
         <div class="col-6">
           <p class="mb-1"><?= esc($kota) ?>, <?= $tglCetak ?></p>
-          <p class="fw-bold mb-0">Wali Kelas <?= esc($class['name']) ?></p>
+          <p class="fw-bold mb-0"><?= esc(\App\Helpers\SignatureHelper::formatWaliKelasTitle($class['name'] ?? '')) ?></p>
           <div class="signature-space">
             <?php if (!empty($waliKelas['sig_base64'])): ?>
               <img src="<?= $waliKelas['sig_base64'] ?>" alt="TTD Wali Kelas" class="signature-img">

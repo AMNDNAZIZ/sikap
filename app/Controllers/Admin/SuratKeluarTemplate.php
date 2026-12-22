@@ -20,7 +20,7 @@ class SuratKeluarTemplate extends BaseController
     public function getTemplates()
     {
         $category = $this->request->getGet('category');
-        $query = $this->model->where('is_active', 1);
+        $query = $this->model->visibleInBank();
 
         if (!empty($category)) {
             $query->where('category', $category);
