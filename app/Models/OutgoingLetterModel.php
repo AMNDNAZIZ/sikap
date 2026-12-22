@@ -6,6 +6,64 @@ use CodeIgniter\Model;
 
 class OutgoingLetterModel extends Model
 {
+    public const REGISTER_TYPES = ['register_sk' => 'Surat Keputusan', 'register_surat' => 'Registrasi Surat Biasa'];
+    public const REGISTER_STATUS = ['registered' => 'Terdaftar', 'active' => 'Terbit', 'cancelled' => 'Dibatalkan', 'revoked' => 'Dicabut'];
+
+    public static function decisionNumber(int $sequence, int $year): string
+    {
+        return sprintf('%02d Tahun %04d', $sequence, $year);
+    }
+
+    public function estimateSequence(int $year, bool $sk): int
+    {
+        $max = $this->db->table($this->table)->selectMax('sequence_number')
+            ->where($sk ? 'letter_type' : 'letter_type !=', 'register_sk')
+            ->where('YEAR(issued_at)', $year)->get()->getRowArray();
+        $counter = $sk ? null : $this->db->table('letter_number_sequences')->where('year', $year)->get()->getRowArray();
+        return max((int) ($max['sequence_number'] ?? 0), (int) ($counter['last_sequence'] ?? 0)) + 1;
+    }
+
+    public function reserveNumber(array $data, string $manual, int $padding): int
+    {
+        $year = (int) substr($data['issued_at'], 0, 4);
+        $sk = $data['letter_type'] === 'register_sk';
+        $db = $this->db;
+        $db->transBegin();
+        try {
+            // Kunci satu baris per tahun sampai nomor tersimpan. SK tidak menaikkan penghitung biasa.
+            $db->query('INSERT INTO letter_number_sequences (year, last_sequence, updated_at)
+                VALUES (?, 0, NOW()) ON DUPLICATE KEY UPDATE last_sequence = last_sequence', [$year]);
+            if ($sk) {
+                $seq = $manual === '' ? $this->estimateSequence($year, true) : (int) $manual;
+                $number = self::decisionNumber($seq, $year);
+                while ($manual === '' && $this->where('letter_number', $number)->first()) {
+                    $number = self::decisionNumber(++$seq, $year);
+                }
+            } elseif ($manual !== '') {
+                preg_match('/^\d{1,9}/', $manual, $match);
+                $seq = (int) ($match[0] ?? 0);
+                $number = $manual;
+                $db->query('UPDATE letter_number_sequences SET last_sequence = GREATEST(last_sequence, ?), updated_at = NOW() WHERE year = ?', [$seq, $year]);
+            } else {
+                do {
+                    $seq = $this->getNextSequenceNumber($year);
+                    $number = self::buildLetterNumber($seq, $year, $padding, $data['classification_code']);
+                } while ($this->where('letter_number', $number)->first());
+            }
+            if ($this->where('letter_number', $number)->first()) {
+                throw new \DomainException('Nomor tersebut sudah digunakan. Silakan pilih nomor lain.');
+            }
+            $id = $this->insert($data + ['letter_number' => $number, 'sequence_number' => $seq]);
+            if (!$id || !$db->transStatus() || !$db->transCommit()) {
+                throw new \RuntimeException('Registrasi gagal disimpan.');
+            }
+            return (int) $id;
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            throw $e;
+        }
+    }
+
     protected $table         = 'outgoing_letters';
     protected $primaryKey    = 'id';
     protected $useTimestamps = true;
@@ -127,6 +185,7 @@ class OutgoingLetterModel extends Model
         // Ensure seq is at least MAX(sequence_number) + 1 from outgoing_letters for this year
         $maxRow = $db->table('outgoing_letters')
                      ->selectMax('sequence_number')
+                ->where('letter_type !=', 'register_sk')
                      ->where('YEAR(issued_at)', $year)
                      ->get()->getRowArray();
 

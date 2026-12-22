@@ -74,7 +74,7 @@ class SuratKeluar extends BaseController
             'totalPages'   => ceil($result['total'] / $result['limit']),
             'stats'        => $stats,
             'filter'       => $params,
-            'letter_types' => self::LETTER_TYPES,
+            'letter_types' => self::LETTER_TYPES + OutgoingLetterModel::REGISTER_TYPES,
         ]);
     }
 
@@ -108,6 +108,7 @@ class SuratKeluar extends BaseController
         $seqRow = $this->model->db->table('letter_number_sequences')->where('year', $year)->get()->getRowArray();
         $maxRow = $this->model->db->table('outgoing_letters')
                      ->selectMax('sequence_number')
+                ->where('letter_type !=', 'register_sk')
                      ->where('YEAR(issued_at)', $year)
                      ->get()->getRowArray();
         $curLastSeq = max((int)($seqRow['last_sequence'] ?? 0), (int)($maxRow['sequence_number'] ?? 0));
@@ -377,6 +378,9 @@ class SuratKeluar extends BaseController
     public function edit(int $id)
     {
         $letter = $this->model->find($id);
+        if (isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? ''])) {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id));
+        }
         if (!$letter) {
             return redirect()->to(base_url('admin/surat-keluar'))->with('error', 'Surat tidak ditemukan.');
         }
@@ -427,6 +431,9 @@ class SuratKeluar extends BaseController
     public function update(int $id)
     {
         $letter = $this->model->find($id);
+        if (isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? ''])) {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id));
+        }
         if (!$letter) {
             return redirect()->to(base_url('admin/surat-keluar'))->with('error', 'Surat tidak ditemukan.');
         }
@@ -539,6 +546,9 @@ class SuratKeluar extends BaseController
     public function duplicate(int $id)
     {
         $letter = $this->model->find($id);
+        if (isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? ''])) {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id));
+        }
         if (!$letter) {
             return redirect()->to(base_url('admin/surat-keluar'))->with('error', 'Surat tidak ditemukan.');
         }
@@ -561,6 +571,9 @@ class SuratKeluar extends BaseController
     public function detail(int $id)
     {
         $letter = $this->model->find($id);
+        if (isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? ''])) {
+            return $this->registrationDetail($letter);
+        }
         if (! $letter) {
             return redirect()->to(base_url('admin/surat-keluar'))->with('error', 'Surat tidak ditemukan.');
         }
@@ -600,6 +613,9 @@ class SuratKeluar extends BaseController
     public function downloadPdf(int $id)
     {
         $letter = $this->model->find($id);
+        if (isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? ''])) {
+            return $this->archiveDownload($letter);
+        }
         if (! $letter) {
             return redirect()->back()->with('error', 'Surat tidak ditemukan.');
         }
@@ -665,6 +681,9 @@ class SuratKeluar extends BaseController
         }
 
         $letter = $this->model->find($id);
+        if (isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? ''])) {
+            return redirect()->to(base_url('admin/surat-keluar/detail/' . $id));
+        }
         if (! $letter) {
             return redirect()->back()->with('error', 'Surat tidak ditemukan.');
         }
@@ -1330,6 +1349,9 @@ class SuratKeluar extends BaseController
     public function viewPdf(int $id)
     {
         $letter = $this->model->find($id);
+        if (isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? ''])) {
+            return $this->archiveDownload($letter);
+        }
         if (! $letter) {
             return redirect()->back()->with('error', 'Surat tidak ditemukan.');
         }
@@ -1384,6 +1406,8 @@ class SuratKeluar extends BaseController
 
         return redirect()->back()->with('error', 'File PDF tidak ditemukan.');
     }
+
+    use RegistersLetters;
 
     private function generateUuid4(): string
     {

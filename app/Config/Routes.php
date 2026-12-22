@@ -447,6 +447,10 @@ $routes->group('admin', ['namespace' => 'App\Controllers\Admin'], function ($rou
 
     // Surat Keluar
     $routes->get('surat-keluar', 'SuratKeluar::index', $auth127);
+    $routes->get('surat-keluar/registrasi/(surat|sk)', 'SuratKeluar::registrationForm/$1', $auth127);
+    $routes->post('surat-keluar/registrasi/(surat|sk)', 'SuratKeluar::registerNumber/$1', $auth127);
+    $routes->post('surat-keluar/registrasi/(:num)/(terbit|batal|cabut|arsip)', 'SuratKeluar::changeRegistration/$1/$2', $auth127);
+    $routes->get('surat-keluar/register-sk/(xlsx|pdf)', 'SuratKeluar::exportDecisions/$1', $auth127);
     $routes->get('surat-keluar/create', 'SuratKeluar::create', $auth127);
     $routes->post('surat-keluar/store', 'SuratKeluar::store', $auth127);
     $routes->get('surat-keluar/edit/(:num)', 'SuratKeluar::edit/$1', $auth127);

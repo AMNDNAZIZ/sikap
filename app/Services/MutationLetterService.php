@@ -98,6 +98,7 @@ class MutationLetterService
         if ($this->db->tableExists('outgoing_letters')) {
             $maxRow = $this->db->table('outgoing_letters')
                 ->selectMax('sequence_number')
+                ->where('letter_type !=', 'register_sk')
                 ->where('YEAR(issued_at)', $year)
                 ->get()->getRowArray();
             $curLastSeq = max($curLastSeq, (int) ($maxRow['sequence_number'] ?? 0));
