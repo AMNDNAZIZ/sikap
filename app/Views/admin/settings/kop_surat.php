@@ -89,6 +89,10 @@
                         </div>
                     </div>
 
+                    <label class="form-check mb-3">
+                        <input type="checkbox" class="form-check-input" name="register_pdf_required" value="1" <?= !empty($register_pdf_required) ? 'checked' : '' ?>>
+                        Wajib unggah PDF final sebelum menerbitkan surat dan SK dari registrasi nomor
+                    </label>
                     <!-- Live Estimation Box -->
                     <div class="p-3 bg-light rounded-3 border mb-3">
                         <div class="text-uppercase fw-semibold text-muted mb-1" style="font-size:0.65rem; letter-spacing:0.05em;">Estimasi Nomor Surat Berikutnya:</div>

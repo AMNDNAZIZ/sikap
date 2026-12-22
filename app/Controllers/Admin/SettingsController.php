@@ -23,6 +23,7 @@ class SettingsController extends BaseController
         $seqRow = $db->table('letter_number_sequences')->where('year', $year)->get()->getRowArray();
         $maxRow = $db->table('outgoing_letters')
                      ->selectMax('sequence_number')
+                ->where('letter_type !=', 'register_sk')
                      ->where('YEAR(issued_at)', $year)
                      ->get()->getRowArray();
         $curLastSeq = max((int)($seqRow['last_sequence'] ?? 0), (int)($maxRow['sequence_number'] ?? 0));
@@ -32,6 +33,7 @@ class SettingsController extends BaseController
             'kop_surat'                   => $this->settingsModel->getValue('kop_surat'),
             'current_year'                => $year,
             'last_sequence'               => $curLastSeq,
+            'register_pdf_required' => $this->settingsModel->getValue('register_pdf_required'),
             'letter_number_padding'       => (int) ($this->settingsModel->getValue('letter_number_padding') ?? 3),
             'default_classification_code' => $this->settingsModel->getValue('default_classification_code') ?? 'PK.01.01',
             // Tanda Tangan & Cap Sekolah
@@ -63,6 +65,8 @@ class SettingsController extends BaseController
 
         $this->settingsModel->setValue('letter_number_padding', (string) $padding);
         $this->settingsModel->setValue('default_classification_code', $defaultCode ?: 'PK.01.01');
+
+        $this->settingsModel->setValue('register_pdf_required', $this->request->getPost('register_pdf_required') === '1' ? '1' : '0');
 
         $nextNum = \App\Models\OutgoingLetterModel::buildLetterNumber($lastSequence + 1, $year, $padding, $defaultCode);
 
