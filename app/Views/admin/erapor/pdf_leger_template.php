@@ -107,8 +107,13 @@
 </head>
 <body>
 
-  <!-- Fallback HTML Kop Surat (jika useKop true & kop_base64 tidak disuntikkan/kosong) -->
-  <?php if (!empty($useKop) && empty($kop_base64)): ?>
+  <?php if (!empty($useKop) && !empty($legerLetterhead)): ?>
+    <div style="width: 100%; text-align: center; margin-bottom: 4px;">
+      <img src="<?= esc($legerLetterhead['src'], 'attr') ?>" alt="Kop surat"
+           style="display: block; margin: 0 auto; width: <?= number_format($legerLetterhead['widthMm'], 2, '.', '') ?>mm; height: <?= number_format($legerLetterhead['heightMm'], 2, '.', '') ?>mm;">
+    </div>
+    <div style="border-top: 2px solid #000; margin-top: 5px; margin-bottom: 15px;"></div>
+  <?php elseif (!empty($useKop)): ?>
     <div class="kop-html">
       <table class="kop-table">
         <tr>

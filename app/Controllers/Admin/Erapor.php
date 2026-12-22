@@ -2634,6 +2634,9 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
         $logoBase64 = $this->_imageToBase64($school['logo'] ?? '');
 
         $pdfGenerator = new \App\Libraries\PdfGenerator();
+        $legerLetterhead = $useKop
+            ? \App\Libraries\LegerPdfLetterhead::prepare($pdfGenerator->getKopBase64())
+            : null;
         $safeClassName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $class['name']);
         $safeYearName  = preg_replace('/[^A-Za-z0-9_\-]/', '-', $year['year'] ?? '');
         $semLabelFile  = ucfirst($semesterLabel);
@@ -2658,6 +2661,9 @@ KEMBALIKAN HANYA kalimat hasil perbaikan tanpa tanda petik, tanpa pengantar, dan
                 'useKop'           => $useKop,
                 'useSignature'     => $useSignature,
                 'logo_base64'      => $logoBase64 ?: null,
+                // Kop leger dirender oleh templat agar ukurannya terkendali.
+                'kop_base64'       => null,
+                'legerLetterhead'  => $legerLetterhead,
             ],
             $filename,
             'landscape',
