@@ -91,4 +91,27 @@ class SignatureHelper
         // Wajib PNG transparan — paksa mime image/png
         return 'data:image/png;base64,' . base64_encode($data);
     }
+
+    /**
+     * Format label penandatangan Wali/Guru Kelas agar tidak terjadi pengulangan kata "Kelas"
+     * ketika nama kelas sudah diawali kata "Kelas" (contoh: "Kelas 4" -> "Wali Kelas 4").
+     */
+    public static function formatWaliKelasTitle(?string $className, string $prefix = 'Wali Kelas'): string
+    {
+        $prefix = trim($prefix);
+        $cleanName = trim((string)$className);
+
+        if ($cleanName === '') {
+            return $prefix;
+        }
+
+        // Hapus awalan "Kelas" (case-insensitive) jika diikuti spasi atau berdiri sendiri
+        $cleanName = trim((string)preg_replace('/^\s*kelas(?:\s+|$)/i', '', $cleanName));
+
+        if ($cleanName === '') {
+            return $prefix;
+        }
+
+        return $prefix . ' ' . $cleanName;
+    }
 }

@@ -1520,7 +1520,7 @@ class Attendance extends BaseController
         }
 
         // Default adalah Wali Kelas
-        $signerTitle = 'Guru Kelas / Wali Kelas ' . ($class['name'] ?? '');
+        $signerTitle = \App\Helpers\SignatureHelper::formatWaliKelasTitle($class['name'] ?? '', 'Guru Kelas / Wali Kelas');
         $signerTeacher = $waliKelas;
         $mapelName = '';
 
@@ -1528,7 +1528,7 @@ class Attendance extends BaseController
             $isWali = (!empty($class['teacher_id']) && (int)$class['teacher_id'] === $targetTeacherId);
 
             if ($isWali) {
-                $signerTitle = 'Guru Kelas / Wali Kelas ' . ($class['name'] ?? '');
+                $signerTitle = \App\Helpers\SignatureHelper::formatWaliKelasTitle($class['name'] ?? '', 'Guru Kelas / Wali Kelas');
                 $signerTeacher = $waliKelas ?? $teacherModel->find($targetTeacherId);
             } else {
                 // Guru yang membuka adalah Guru Mapel di kelas ini

@@ -685,6 +685,9 @@
         </div>
 
         <!-- G: Undangan -->
+        <div class="dynamic-section" data-type="cuti_kki" style="display:none">
+          <?php $kki = $duplicated_letter['letter_data'] ?? []; include __DIR__ . '/_cuti_kki.php'; ?>
+        </div>
         <div class="card border-0 shadow-sm mb-4 dynamic-section" data-type="undangan" style="display:none;">
           <div class="card-header bg-light fw-semibold py-2"><i class="bi bi-calendar-event me-2"></i>Detail Undangan</div>
           <div class="card-body row g-3">
@@ -742,7 +745,7 @@
           </div>
           
           <div class="card-body row g-3">
-            <input type="hidden" name="template_id" id="selected_template_id" value="">
+            <input type="hidden" name="template_id" id="selected_template_id" value="<?= (int) ($duplicated_letter['template_id'] ?? 0) ?: '' ?>">
 
             <div class="col-md-6">
               <label class="form-label fw-semibold">Gaya Header Kop Surat <span class="text-danger">*</span></label>
@@ -1176,6 +1179,7 @@ const RECIPIENT_MAP = {
   'keterangan_lomba':        'multi',
   'keterangan_kjp':          'siswa',
   'surat_tugas':             'guru',
+  'cuti_kki':                'guru',
   'undangan':                'undangan',
   'surat_custom':            'custom',
 };
@@ -1467,7 +1471,8 @@ $('input[name="letter_type"]').on('change', function() {
   const isInitialLoad = (selectedType === null);
   selectedType = this.value;
   $('#section-common').show();
-  $('#section-recipient').show();
+  $('#section-recipient').toggle(selectedType !== 'cuti_kki');
+  $('#kki-fields').prop('disabled', selectedType !== 'cuti_kki');
   $('#section-dynamic').show();
   $('#btn-submit-surat').prop('disabled', false);
   $('#selected-type-badge').show();
@@ -2093,6 +2098,7 @@ $('#form-surat-keluar').on('submit', function(e) {
     $('#subject').val(defaultSubj);
   }
 
+  if (selectedType === 'cuti_kki') $('#recipient_name').val($('#kki_nama1').val());
   // Sinkronisasi nama penerima sesuai jenis surat
   let rName = ($('#recipient_name').val() || '').trim();
 
@@ -3131,6 +3137,9 @@ $('#btn-preview-surat').on('click', function() {
 
   // ── Inject ke modal ──
   $('#preview-kop-area').html(kopHtml);
+  if (selectedType === 'cuti_kki') {
+    <?php include __DIR__ . '/_preview_cuti_kki.php'; ?>
+  }
   $('#preview-header-area').html(headerHtml);
   $('#preview-body-area').html(bodyStyle + bodyHtml + ttdHtml);
 

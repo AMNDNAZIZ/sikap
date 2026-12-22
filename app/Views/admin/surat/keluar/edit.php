@@ -164,6 +164,7 @@ $recType  = $letter['recipient_type'] ?? 'siswa';
       </div>
 
       <!-- Section 2: Data Penerima Naskah -->
+      <?php if ($letter['letter_type'] !== 'cuti_kki'): ?>
       <div class="card border-0 shadow-sm rounded-3 mb-4">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center gap-2">
           <span class="badge rounded-circle bg-primary bg-opacity-10 text-primary p-2">
@@ -207,6 +208,9 @@ $recType  = $letter['recipient_type'] ?? 'siswa';
         </div>
       </div>
 
+      <?php else: ?>
+        <?php $kki = $ld; include __DIR__ . '/_cuti_kki.php'; ?>
+      <?php endif; ?>
       <!-- Section 3: Format & Isi Spesifik Surat -->
       <?php if ($letter['letter_type'] === 'surat_custom'): ?>
         <div class="card border-0 shadow-sm rounded-3 mb-4">
@@ -1301,7 +1305,7 @@ $('#btn-preview-surat').on('click', function() {
     }
     bodyHtml = processedBody;
 
-  } else {
+  } else if (LETTER_TYPE !== 'cuti_kki') {
     // Default preview fallback for standard letter types
     headerHtml = `
       <div style="text-align:center;margin-bottom:24px;">
@@ -1322,7 +1326,7 @@ $('#btn-preview-surat').on('click', function() {
   }
 
   // TTD & QR Code simulation
-  const ttdHtml = `
+  let ttdHtml = `
     <table style="width:100%; border-collapse:collapse; margin-top:35px; page-break-inside:avoid;">
       <tr>
         <td style="width:50%; vertical-align:bottom; text-align:left;">
@@ -1370,6 +1374,9 @@ $('#btn-preview-surat').on('click', function() {
     </style>`;
 
   $('#preview-kop-area').html(kopHtml);
+  if (LETTER_TYPE === 'cuti_kki') {
+    <?php include __DIR__ . '/_preview_cuti_kki.php'; ?>
+  }
   $('#preview-header-area').html(headerHtml);
   $('#preview-body-area').html(bodyStyle + bodyHtml + ttdHtml);
 

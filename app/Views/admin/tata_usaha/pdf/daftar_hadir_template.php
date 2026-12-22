@@ -160,7 +160,7 @@ foreach ($siswaPerKelas as $kelasIdx => $kelasData):
             <td style="width:50%;">
                 <div class="ttd-box">
                     <?= esc($sekolah['city_regency'] ?? 'Kota') ?>, <?= esc($tanggalPdf) ?><br>
-                    Wali Kelas <?= esc($namaKelas) ?>
+                    <?= esc(\App\Helpers\SignatureHelper::formatWaliKelasTitle($namaKelas ?? '')) ?>
                 </div>
             </td>
         </tr>
@@ -193,7 +193,7 @@ foreach ($siswaPerKelas as $kelasIdx => $kelasData):
     <?php elseif ($showWali): ?>
     <div class="ttd-wrapper">
         <?= esc($sekolah['city_regency'] ?? 'Kota') ?>, <?= esc($tanggalPdf) ?><br>
-        Wali Kelas <?= esc($namaKelas) ?>
+        <?= esc(\App\Helpers\SignatureHelper::formatWaliKelasTitle($namaKelas ?? '')) ?>
         <span class="ttd-line"></span>
         <strong><?= esc(!empty($waliName) ? $waliName : '______________________') ?></strong><br>
         NIP <?= esc(!empty($waliNip) ? $waliNip : '-') ?>

@@ -279,7 +279,7 @@
       </td>
       <td style="width: 50%;">
         <?= esc($titimangsaCity) ?>, <?= esc($titimangsaDate) ?><br>
-        <?= esc($signerTitle ?? ('Guru Kelas / Wali Kelas ' . ($class['name'] ?? ''))) ?>
+        <?= esc($signerTitle ?? \App\Helpers\SignatureHelper::formatWaliKelasTitle($class['name'] ?? '', 'Guru Kelas / Wali Kelas')) ?>
         <div class="ttd-space">
           <?php if (!empty($signerSigBase64)): ?>
             <img src="<?= $signerSigBase64 ?>" class="ttd-img" alt="TTD Guru">

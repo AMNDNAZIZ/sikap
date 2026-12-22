@@ -99,7 +99,7 @@
     $kepsekNip  = !empty($school['principal_nip']) ? $school['principal_nip'] : '-';
     $signerName = !empty($signerTeacher['name']) ? $signerTeacher['name'] : (!empty($waliKelas['name']) ? $waliKelas['name'] : 'Wali Kelas');
     $signerNip  = !empty($signerTeacher['nip']) ? $signerTeacher['nip'] : (!empty($waliKelas['nip']) ? $waliKelas['nip'] : '-');
-    $signerLabel = !empty($signerTitle) ? $signerTitle : ('Wali Kelas ' . ($class['name'] ?? ''));
+    $signerLabel = !empty($signerTitle) ? $signerTitle : \App\Helpers\SignatureHelper::formatWaliKelasTitle($class['name'] ?? '');
     $sigImg = !empty($signerSigBase64) ? $signerSigBase64 : (!empty($waliSigBase64) ? $waliSigBase64 : '');
   ?>
   <div class="signature-section">

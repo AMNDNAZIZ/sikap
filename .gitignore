@@ -108,3 +108,5 @@ php_errors.log
 EAO-*.md
 scratch_*.php
 *.jsonl
+
+.tmp.driveupload/

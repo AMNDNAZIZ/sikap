@@ -142,7 +142,7 @@ function fmt($val) {
             </td>
             <td>
                 <?= esc($kota) ?>, <?= esc($titimangsaDate ?? date('d F Y')) ?><br>
-                <strong>Wali Kelas <?= esc($rekap['class']['name'] ?? '') ?></strong>
+                <strong><?= esc(\App\Helpers\SignatureHelper::formatWaliKelasTitle($rekap['class']['name'] ?? '')) ?></strong>
                 <div class="signature-space">
                     <?php if (!empty($waliSigBase64)): ?>
                         <img src="<?= $waliSigBase64 ?>" alt="TTD Wali Kelas" class="signature-img">
