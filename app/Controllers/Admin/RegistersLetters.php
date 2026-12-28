@@ -51,7 +51,7 @@ trait RegistersLetters
             return redirect()->back()->withInput()->with('error', 'Periksa tanggal dan isian wajib. Nomor manual SK harus berupa angka positif.');
         }
         $manual = $post['mode'] === 'manual' ? $post['manual'] : '';
-        if (!$sk && preg_match('/^\d+\s+tahun\s+\d{4}$/i', $manual)) {
+        if (!$sk && OutgoingLetterModel::isDecisionNumber($manual)) {
             return redirect()->back()->withInput()->with('error', 'Gunakan Registrasi Nomor SK untuk format ini.');
         }
         $settings = new SettingsModel();

@@ -54,7 +54,7 @@ class AgendaSurat extends BaseController
             'in_stats'     => $inStats,
             'filter'       => $params,
             'totalPages'   => ceil(($tab === 'keluar' ? $outResult['total'] : $inResult['total']) / 50),
-            'letter_types' => SuratKeluar::LETTER_TYPES,
+            'letter_types' => SuratKeluar::LETTER_TYPES + OutgoingLetterModel::REGISTER_TYPES,
         ]);
     }
 
@@ -96,12 +96,12 @@ class AgendaSurat extends BaseController
         foreach ($outgoing as $i => $r) {
             $row = $i + 2;
             $sh->setCellValue('A' . $row, $i + 1);
-            $sh->setCellValue('B' . $row, $r['letter_number']);
+            $sh->setCellValueExplicit('B' . $row, $r['letter_number'], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sh->setCellValue('C' . $row, date('d/m/Y', strtotime($r['issued_at'])));
-            $sh->setCellValue('D' . $row, SuratKeluar::LETTER_TYPES[$r['letter_type']] ?? $r['letter_type']);
-            $sh->setCellValue('E' . $row, $r['recipient_name']);
-            $sh->setCellValue('F' . $row, $r['subject']);
-            $sh->setCellValue('G' . $row, ucfirst($r['status']));
+            $sh->setCellValue('D' . $row, OutgoingLetterModel::REGISTER_TYPES[$r['letter_type']] ?? SuratKeluar::LETTER_TYPES[$r['letter_type']] ?? $r['letter_type']);
+            $sh->setCellValueExplicit('E' . $row, $r['recipient_name'], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sh->setCellValueExplicit('F' . $row, $r['subject'], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sh->setCellValue('G' . $row, OutgoingLetterModel::REGISTER_STATUS[$r['status']] ?? ucfirst($r['status']));
         }
 
         foreach (range('A', 'G') as $col) {
