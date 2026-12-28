@@ -959,13 +959,9 @@
                 </div>
               <?php endif; ?>
             </div>
-            
-            <?php if (!empty($todaySchedule)): ?>
-              <!-- Collapsible schedule list for holidays -->
-              <div class="collapse" id="holidayScheduleCollapse">
-                <div class="border-top">
-            <?php endif; ?>
-          <?php elseif (empty($todaySchedule)): ?>
+          <?php endif; ?>
+
+          <?php if (!$isHoliday && empty($todaySchedule)): ?>
             <div class="p-5 text-center text-muted">
               <i class="bi bi-calendar-x fs-1 opacity-50 mb-3 d-block"></i>
               <h6 class="fw-semibold mb-2">Tidak ada jadwal pelajaran</h6>
@@ -974,7 +970,12 @@
                 <i class="bi bi-plus-circle me-1"></i> Buat Jadwal
               </a>
             </div>
-          <?php else: ?>
+          <?php elseif (!empty($todaySchedule)): ?>
+            <?php if ($isHoliday): ?>
+              <!-- Collapsible schedule list for holidays -->
+              <div class="collapse" id="holidayScheduleCollapse">
+                <div class="border-top">
+            <?php endif; ?>
             <!-- Timeline Indicator -->
             <?php 
               $currentTime = date('H:i');
@@ -1496,5 +1497,7 @@ $(function() {
 .spin { animation: spin 0.8s linear infinite; display: inline-block; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 </style>
+
+</div><!-- end dashboard-modern -->
 
 <?= $this->endSection() ?>

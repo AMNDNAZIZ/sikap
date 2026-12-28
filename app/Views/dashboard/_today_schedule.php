@@ -126,13 +126,9 @@
                     </div>
                 <?php endif; ?>
             </div>
-            
-            <?php if (!empty($schedules)): ?>
-                <!-- Collapsible schedule list for holidays -->
-                <div class="collapse" id="holidayScheduleCollapse">
-                    <div class="border-top">
-            <?php endif; ?>
-        <?php elseif (empty($schedules)): ?>
+        <?php endif; ?>
+
+        <?php if (!$isHoliday && empty($schedules)): ?>
             <div class="p-5 text-center text-muted">
                 <i class="bi bi-calendar-x fs-1 opacity-50 mb-3 d-block"></i>
                 <h6 class="fw-semibold mb-2">Tidak ada jadwal pelajaran</h6>
@@ -143,7 +139,12 @@
                     </a>
                 <?php endif; ?>
             </div>
-        <?php else: ?>
+        <?php elseif (!empty($schedules)): ?>
+            <?php if ($isHoliday): ?>
+                <!-- Collapsible schedule list for holidays -->
+                <div class="collapse" id="holidayScheduleCollapse">
+                    <div class="border-top">
+            <?php endif; ?>
             <!-- Timeline Indicator -->
             <?php 
                 $currentTime = date('H:i');
