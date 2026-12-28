@@ -8,7 +8,13 @@
     <i class="bi bi-heart-pulse text-primary fs-5"></i>
     <h5 class="fw-bold mb-0"><?= $title ?></h5>
   </div>
-  <p class="text-muted small mb-3">Ajukan sesi konseling/curhat dengan Guru BK.</p>
+  <?php
+    $isSdLevel      = ((int) ($schoolLevel ?? (is_school_sd() ? 1 : 2)) === 1);
+    $hasBkFlag      = !empty($hasBk);
+    $hasHomeroomFlg = !empty($hasHomeroom);
+    $counselorLabel = ($isSdLevel && !$hasBkFlag) ? 'Wali Kelas' : 'Guru BK';
+  ?>
+  <p class="text-muted small mb-3">Ajukan sesi konseling/curhat dengan <?= esc($counselorLabel) ?>.</p>
 
   <?php if (session()->getFlashdata('success')): ?>
     <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
@@ -93,16 +99,27 @@
               <div class="mb-3">
                 <label class="form-label fw-semibold small">Ditujukan Kepada</label>
                 <select name="counselor_teacher_id" class="form-select">
-                  <?php if (count($counselors) > 1): ?>
-                    <option value="">Semua (Guru BK & Wali Kelas)</option>
+                  <?php if (!$isSdLevel && $hasBkFlag): ?>
+                    <option value="">Guru BK Kelas (Bawaan)</option>
                   <?php endif; ?>
                   <?php foreach ($counselors as $c): ?>
-                    <option value="<?= $c['teacher_id'] ?>">
+                    <option value="<?= (int) $c['teacher_id'] ?>">
                       <?= esc($c['name']) ?> (<?= esc($c['role_label']) ?>)
                     </option>
                   <?php endforeach; ?>
+                  <?php if (!$isSdLevel && $hasBkFlag && $hasHomeroomFlg): ?>
+                    <option value="bk_and_homeroom">Guru BK &amp; Wali Kelas</option>
+                  <?php endif; ?>
                 </select>
-                <div class="form-text">Pilih guru yang ingin Anda temui untuk berkonsultasi.</div>
+                <div class="form-text">
+                  <?php if ($isSdLevel && !$hasBkFlag): ?>
+                    Pengajuan akan dikirim khusus ke Wali Kelas Anda.
+                  <?php elseif (!$isSdLevel && $hasBkFlag): ?>
+                    Bawaannya hanya dikirim ke Guru BK kelas Anda, kecuali Anda memilih Wali Kelas secara spesifik.
+                  <?php else: ?>
+                    Pilih guru yang ingin Anda temui untuk berkonsultasi.
+                  <?php endif; ?>
+                </div>
               </div>
             <?php endif; ?>
             <div class="mb-3">
@@ -113,7 +130,7 @@
             <div class="mb-3">
               <label class="form-label fw-semibold small">Usulan Tanggal & Waktu <span class="text-danger">*</span></label>
               <input type="datetime-local" name="proposed_date" class="form-control" required>
-              <div class="form-text">Guru BK mungkin akan menyesuaikan waktu ini.</div>
+              <div class="form-text"><?= esc($counselorLabel) ?> mungkin akan menyesuaikan waktu ini.</div>
             </div>
             <div class="alert alert-info py-2 small mb-3">
               <i class="bi bi-info-circle me-1"></i> Data Anda dijamin <strong>kerahasiaannya</strong>.

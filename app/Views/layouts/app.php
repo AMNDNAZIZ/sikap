@@ -1356,6 +1356,7 @@
 
     /* ── update badge angka di navbar ── */
     function updateBadge(count) {
+      count = parseInt(count, 10) || 0;
       if (count > 0) {
         var label = count > 99 ? '99+' : count;
         $badge.text(label).show();
@@ -1382,14 +1383,26 @@
 
     /* ── polling jumlah unread (ringan, setiap 30 detik) ── */
     function pollCount() {
-      $.getJSON(NOTIF_COUNT_URL, function(res) {
-        updateBadge(res.count || 0);
+      $.ajax({
+        url: NOTIF_COUNT_URL,
+        dataType: 'json',
+        cache: false
+      }).done(function(res) {
+        updateBadge(res && typeof res.count !== 'undefined' ? res.count : 0);
       }).fail(function(xhr) {
         if (xhr.status === 401) window.location.href = "<?= base_url('login') ?>";
       });
     }
     pollCount();
     setInterval(pollCount, 30000);
+
+    // Segarkan angka badge saat pengguna kembali melalui tombol Back browser (bfcache)
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) {
+        notifLoaded = false;
+        pollCount();
+      }
+    });
 
     /* ── muat isi dropdown saat dibuka ── */
     $('#notifDropdownBtn').on('click', function () {
@@ -1401,10 +1414,14 @@
       $list.html('<div class="text-center py-3"><span class="spinner-border spinner-border-sm text-secondary"></span></div>');
       $empty.hide();
 
-      $.getJSON(NOTIF_RECENT_URL, function(res) {
+      $.ajax({
+        url: NOTIF_RECENT_URL,
+        dataType: 'json',
+        cache: false
+      }).done(function(res) {
         notifLoaded = true;
-        var items = res.items || [];
-        updateBadge(res.unread || 0);
+        var items = (res && res.items) ? res.items : [];
+        updateBadge(res && typeof res.unread !== 'undefined' ? res.unread : 0);
 
         if (items.length === 0) {
           $list.html('');
@@ -1415,10 +1432,23 @@
         var html = '';
         items.forEach(function(n) { html += renderItem(n); });
         $list.html(html);
-
-        // Saat dropdown ditutup, izinkan reload fresh berikutnya
+      }).fail(function(xhr) {
+        if (xhr.status === 401) {
+          window.location.href = "<?= base_url('login') ?>";
+          return;
+        }
+        $list.html('<div class="text-center text-muted py-3 small">Gagal memuat notifikasi.</div>');
       });
     }
+
+    // Perbarui status unread secara langsung saat item diklik sebelum berpindah halaman
+    $list.on('click', '.notif-item.unread', function () {
+      $(this).removeClass('unread');
+      if (prevCount > 0) {
+        updateBadge(prevCount - 1);
+      }
+      notifLoaded = false;
+    });
 
     // Reset notifLoaded saat dropdown ditutup agar data selalu fresh
     document.getElementById('notifDropdownBtn').addEventListener('hide.bs.dropdown', function() {
@@ -1431,11 +1461,27 @@
       e.stopPropagation();
       var data = {};
       data[CSRF_NAME] = CSRF_HASH;
-      $.post(NOTIF_READ_ALL, data, function() {
-        // Perbarui UI: hapus class unread dari semua item
+      var $btn = $(this);
+      $btn.prop('disabled', true);
+
+      $.post(NOTIF_READ_ALL, data, function(res) {
         $list.find('.notif-item.unread').removeClass('unread');
-        updateBadge(0);
+        updateBadge(res && typeof res.unread !== 'undefined' ? res.unread : 0);
         notifLoaded = false; // paksa reload next open
+      }, 'json').fail(function(xhr) {
+        if (xhr.status === 401) {
+          window.location.href = "<?= base_url('login') ?>";
+          return;
+        }
+        if (xhr.status === 403) {
+          if (confirm('Sesi halaman sudah kedaluwarsa. Muat ulang halaman agar dapat menandai semua notifikasi sebagai dibaca?')) {
+            window.location.reload();
+          }
+          return;
+        }
+        alert('Gagal menandai notifikasi sebagai dibaca. Silakan coba lagi.');
+      }).always(function() {
+        $btn.prop('disabled', false);
       });
     });
 

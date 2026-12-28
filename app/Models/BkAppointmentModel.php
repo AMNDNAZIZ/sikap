@@ -34,7 +34,7 @@ class BkAppointmentModel extends Model
             $activeYearId = $ay['id'] ?? null;
         } catch (\Throwable $e) {}
 
-        $builder = $this->select('bk_appointments.*, students.name as student_name, students.nis, COALESCE(c_active.name, c_rec.name, c_direct.name) as class_name, users.fullname as counselor_name')
+        $builder = $this->select('bk_appointments.*, students.name as student_name, students.nis, COALESCE(c_active.id, c_rec.id, c_direct.id) as student_class_id, COALESCE(c_active.name, c_rec.name, c_direct.name) as class_name, users.fullname as counselor_name')
                         ->join('students', 'students.id = bk_appointments.student_id')
                         ->join('student_records sr_active', 'sr_active.student_id = students.id AND sr_active.status = "aktif"' . ($activeYearId ? ' AND sr_active.academic_year_id = ' . (int)$activeYearId : ''), 'left')
                         ->join('classes c_active', 'c_active.id = sr_active.class_id', 'left')

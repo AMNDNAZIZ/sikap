@@ -33,10 +33,20 @@
             </div>
         <?php endif; ?>
 
+        <?php if (!empty($accessRestricted)): ?>
+            <div class="alert alert-info d-flex align-items-start gap-2" role="alert">
+                <i class="bi bi-shield-lock-fill fs-5 mt-1"></i>
+                <div>
+                    <strong>Akses Dibatasi Demi Privasi Siswa</strong><br>
+                    <span class="small">Daftar dan rincian janji temu konseling hanya dapat dilihat dan diproses oleh <strong>Wali Kelas</strong> atau <strong>Guru BK</strong> yang menangani siswa bersangkutan.</span>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <div class="card">
             <div class="card-body">
                 <div class="table-responsive">
-                    <table class="table table-striped table-hover dataTable">
+                    <table class="table table-striped table-hover <?= !empty($appointments) ? 'dataTable' : '' ?>">
                         <thead>
                             <tr>
                                 <th>No</th>
@@ -48,6 +58,15 @@
                             </tr>
                         </thead>
                         <tbody>
+                            <?php if (empty($appointments)): ?>
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-4">
+                                        <?= !empty($accessRestricted)
+                                            ? 'Tidak ada data yang ditampilkan untuk akun Anda.'
+                                            : 'Belum ada pengajuan janji temu konseling untuk kelas/siswa yang Anda tangani.' ?>
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
                             <?php $no = 1; foreach ($appointments as $row) : ?>
                                 <tr>
                                     <td><?= $no++ ?></td>

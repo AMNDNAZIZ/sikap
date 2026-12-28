@@ -48,7 +48,9 @@ class Notifications extends BaseController
         $uid   = $this->userId();
         $count = $uid ? $this->notifModel->countUnread($uid) : 0;
 
-        return $this->response->setJSON(['count' => $count]);
+        return $this->response
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setJSON(['count' => $count]);
     }
 
     // =========================================================
@@ -70,10 +72,12 @@ class Notifications extends BaseController
         }
         unset($n);
 
-        return $this->response->setJSON([
-            'items'  => $items,
-            'unread' => $this->notifModel->countUnread($uid),
-        ]);
+        return $this->response
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setJSON([
+                'items'  => $items,
+                'unread' => $uid ? $this->notifModel->countUnread($uid) : 0,
+            ]);
     }
 
     // =========================================================
@@ -127,14 +131,19 @@ class Notifications extends BaseController
         if ($notif && (int) $notif['user_id'] === $uid) {
             $this->notifModel->markRead($id, $uid);
             $redirectParam = $this->request->getGet('redirect');
-            $targetUrl = !empty($redirectParam) ? $redirectParam : ($notif['url'] ?? null);
+            $targetUrl     = $this->sanitizeRedirectUrl($redirectParam, $notif['url'] ?? null);
         } else {
             $targetUrl = null;
         }
 
-        // Jika dipanggil via AJAX, kembalikan JSON
+        // Jika dipanggil via AJAX, kembalikan JSON beserta jumlah unread terbaru
         if ($this->requireAjax()) {
-            return $this->response->setJSON(['success' => true]);
+            return $this->response
+                ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+                ->setJSON([
+                    'success' => true,
+                    'unread'  => $uid ? $this->notifModel->countUnread($uid) : 0,
+                ]);
         }
 
         // Redirect ke URL tujuan notifikasi, atau ke halaman list
@@ -148,9 +157,45 @@ class Notifications extends BaseController
     public function markAllRead(): \CodeIgniter\HTTP\Response
     {
         $uid = $this->userId();
-        $this->notifModel->markAllRead($uid);
+        if ($uid) {
+            $this->notifModel->markAllRead($uid);
+        }
 
-        return $this->response->setJSON(['success' => true]);
+        return $this->response
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setJSON([
+                'success' => true,
+                'unread'  => $uid ? $this->notifModel->countUnread($uid) : 0,
+            ]);
+    }
+
+    // ─── Helper: cegah Open Redirect (hanya izinkan URL satu origin/internal) ─
+    private function sanitizeRedirectUrl(?string $candidate, ?string $fallback): ?string
+    {
+        $chosen = !empty($candidate) ? trim($candidate) : (!empty($fallback) ? trim($fallback) : '');
+        if ($chosen === '') {
+            return null;
+        }
+
+        // Path relatif internal aman (tidak boleh protocol-relative '//evil.com')
+        if (str_starts_with($chosen, '/') && !str_starts_with($chosen, '//')) {
+            return base_url(ltrim($chosen, '/'));
+        }
+
+        $targetHost = parse_url($chosen, PHP_URL_HOST);
+        $baseHost   = parse_url(base_url(), PHP_URL_HOST);
+        $scheme     = strtolower((string) parse_url($chosen, PHP_URL_SCHEME));
+
+        if ($targetHost && $baseHost && strcasecmp($targetHost, $baseHost) === 0 && in_array($scheme, ['http', 'https'], true)) {
+            return $chosen;
+        }
+
+        // Fallback ke URL tersimpan di DB bila lolos validasi
+        if (!empty($fallback) && $fallback !== $chosen) {
+            return $this->sanitizeRedirectUrl($fallback, null);
+        }
+
+        return null;
     }
 
     // ─── Helper: waktu relatif (e.g. "5 menit lalu") ─────────────────────

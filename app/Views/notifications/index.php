@@ -124,24 +124,40 @@ document.addEventListener('DOMContentLoaded', function () {
   var MARK_ALL_URL  = "<?= base_url('notifications/read-all') ?>";
 
   // Tandai semua dibaca
-  document.getElementById('btnMarkAllRead').addEventListener('click', function () {
-    var data = {};
-    data[CSRF_NAME] = CSRF_HASH;
-    $.post(MARK_ALL_URL, data, function (res) {
-      if (res.success) {
-        // Hapus visual unread dari semua item di halaman ini
-        document.querySelectorAll('.notif-unread').forEach(function (el) {
-          el.classList.remove('notif-unread');
-        });
-        document.querySelectorAll('.notif-dot').forEach(function (el) {
-          el.style.display = 'none';
-        });
-        // Reset badge navbar
-        var badge = document.getElementById('notifBadge');
-        if (badge) { badge.textContent = '0'; badge.style.display = 'none'; }
-      }
+  var btnMarkAll = document.getElementById('btnMarkAllRead');
+  if (btnMarkAll) {
+    btnMarkAll.addEventListener('click', function () {
+      var data = {};
+      data[CSRF_NAME] = CSRF_HASH;
+      btnMarkAll.disabled = true;
+      $.post(MARK_ALL_URL, data, function (res) {
+        if (res && res.success) {
+          document.querySelectorAll('.notif-unread').forEach(function (el) {
+            el.classList.remove('notif-unread');
+          });
+          document.querySelectorAll('.notif-dot').forEach(function (el) {
+            el.style.display = 'none';
+          });
+          var badge = document.getElementById('notifBadge');
+          if (badge) { badge.textContent = '0'; badge.style.display = 'none'; }
+        }
+      }, 'json').fail(function (xhr) {
+        if (xhr.status === 401) {
+          window.location.href = "<?= base_url('login') ?>";
+          return;
+        }
+        if (xhr.status === 403) {
+          if (confirm('Sesi halaman sudah kedaluwarsa. Muat ulang halaman agar dapat menandai semua notifikasi sebagai dibaca?')) {
+            window.location.reload();
+          }
+          return;
+        }
+        alert('Gagal menandai notifikasi sebagai dibaca. Silakan coba lagi.');
+      }).always(function () {
+        btnMarkAll.disabled = false;
+      });
     });
-  });
+  }
 });
 </script>
 <?= $this->endSection() ?>
