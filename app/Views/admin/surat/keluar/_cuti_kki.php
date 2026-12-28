@@ -4,6 +4,20 @@
     <p class="small text-muted">Tanggal surat digunakan sebagai tanggal serah terima.</p>
     <?php
     $unit = $school['name'] ?? '';
+    $staffOptions = [];
+    foreach ($teachers ?? [] as $person) {
+        $name = trim((string) ($person['name'] ?? ''));
+        if ($name === '' || (int) ($person['is_active'] ?? 1) !== 1) {
+            continue;
+        }
+        $number = trim((string) ($person['nip'] ?? ''));
+        $staffOptions[] = [
+            'name' => $name,
+            'number' => $number === '-' ? '' : $number,
+            'role' => trim((string) ($person['jenis_ptk'] ?? '')),
+        ];
+    }
+    usort($staffOptions, static fn ($a, $b) => strcasecmp($a['name'], $b['name']));
     $groups = [
         'Waktu dan tempat' => [
             'mulai' => ['Mulai cuti', ''], 'selesai' => ['Selesai cuti', ''],
@@ -25,8 +39,30 @@
         ?>
           <div class="col-md-6">
             <label class="form-label small mb-1" for="<?= $field ?>"><?= esc($caption) ?></label>
+            <?php if (str_starts_with($key, 'nama')):
+                $party = substr($key, -1);
+                $savedName = (string) old($field, $kki[$field] ?? '', false);
+                $nipField = 'kki_nip' . $party;
+                $savedNumber = (string) old($nipField, $kki[$nipField] ?? '', false);
+                $matched = false;
+            ?>
+              <select class="form-select" id="<?= $field ?>" name="<?= $field ?>" data-nip-target="<?= $nipField ?>" required>
+                <option value="">Pilih guru atau tendik</option>
+                <?php foreach ($staffOptions as $person):
+                    $selected = !$matched && $person['name'] === $savedName && $person['number'] === $savedNumber;
+                    $matched = $matched || $selected;
+                    $description = implode(' · ', array_filter([$person['name'], $person['role'], $person['number']], 'strlen'));
+                ?>
+                  <option value="<?= esc($person['name']) ?>" data-nip="<?= esc($person['number']) ?>" <?= $selected ? 'selected' : '' ?>><?= esc($description) ?></option>
+                <?php endforeach; ?>
+                <?php if (!$matched && $savedName !== ''): ?>
+                  <option selected value="<?= esc($savedName) ?>" data-nip="<?= esc($savedNumber) ?>"><?= esc($savedName) ?> (data surat)</option>
+                <?php endif; ?>
+              </select>
+            <?php else: ?>
             <input class="form-control" type="<?= $isDate ? 'date' : 'text' ?>" required
                    id="<?= $field ?>" name="<?= $field ?>" value="<?= esc(old($field, $kki[$field] ?? $default, false)) ?>">
+            <?php endif; ?>
           </div>
         <?php endforeach; ?>
       </div>
@@ -35,6 +71,13 @@
 </fieldset>
 <script>
 (() => {
+  document.querySelectorAll('#kki-fields select[data-nip-target]').forEach(select => {
+    select.addEventListener('change', () => {
+      const number = document.getElementById(select.dataset.nipTarget);
+      number.value = select.selectedOptions[0]?.dataset.nip || '';
+      number.placeholder = number.value ? '' : 'Masukkan NIP/NIKKI';
+    });
+  });
   const start = document.getElementById('kki_mulai');
   const setMinimum = () => document.getElementById('kki_selesai').min = start.value;
   start.addEventListener('input', setMinimum);
