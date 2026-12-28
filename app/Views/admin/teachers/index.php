@@ -1,3 +1,4 @@
+<?php // Standar skill minimalist-ui dan owasp-top-10-web. ?>
 <?= $this->extend('layouts/app') ?>
 <?= $this->section('content') ?>
 
@@ -57,6 +58,7 @@
           <tr>
             <th width="40">#</th>
             <th>NIP</th>
+            <th>NIKKI</th>
             <th>Nama</th>
             <th>Jenis Kelamin</th>
             <th>Telepon</th>
@@ -68,13 +70,14 @@
         <tbody>
           <?php if (empty($teachers)): ?>
             <tr>
-              <td colspan="8" class="text-center text-muted py-4">Tidak ada data guru.</td>
+              <td colspan="9" class="text-center text-muted py-4">Tidak ada data guru.</td>
             </tr>
           <?php else: ?>
             <?php foreach ($teachers as $i => $t): ?>
               <tr class="<?= !$t['is_active'] ? 'table-secondary text-muted' : '' ?>">
                 <td><?= $i + 1 ?></td>
                 <td><?= esc($t['nip'] ?? '-') ?></td>
+                <td><?= ($t['employment_status'] ?? '') === 'KKI' ? esc($t['nikki'] ?? '-') : '-' ?></td>
                 <td>
                   <?= esc($t['name']) ?>
                   <?php if (!$t['is_active']): ?>
@@ -167,7 +170,7 @@
             <div class="form-check">
               <input class="form-check-input" type="radio" name="import_format" id="formatBiasa" value="biasa" checked>
               <label class="form-check-label" for="formatBiasa">
-                📋 Template Sederhana (NIP, Nama, Email, JK)
+                📋 Template Sederhana (NIP, Nama, Email, JK, Status Kepegawaian, NIKKI)
               </label>
             </div>
             <div class="form-check">
@@ -187,7 +190,7 @@
               <label class="form-label">Pilih File Excel (.xlsx / .xls)</label>
               <input type="file" name="file_excel" class="form-control" accept=".xlsx, .xls">
               <div class="form-text">
-                Format: kolom A=NIP, B=Nama, C=Email, D=JK (L/P).
+                Format: kolom A=NIP, B=Nama, C=Email, D=JK (L/P). Kolom opsional E=Status Kepegawaian, F=NIKKI (teks khusus KKI).
                 <a href="<?= base_url('admin/teachers/downloadTemplate') ?>" class="fw-bold">Download Template.</a>
               </div>
             </div>
@@ -202,7 +205,7 @@
               <label class="form-label">Pilih File Tarikan Dapodik (.xlsx / .xls)</label>
               <input type="file" id="fileDapodik" class="form-control" accept=".xlsx, .xls">
               <div class="form-text">
-                File dari: <strong>Dapodik → Data PTK → Daftar Guru / Daftar Tenaga Kependidikan → Ekspor</strong>
+                File dari: <strong>Dapodik → Data PTK → Daftar Guru / Daftar Tenaga Kependidikan → Ekspor</strong>. Untuk status KKI, tambahkan kolom NIKKI berformat teks jika diperlukan.
               </div>
             </div>
             <div class="mb-3">
@@ -233,7 +236,7 @@
               <table class="table table-sm table-bordered table-striped" id="tablePreview">
                 <thead class="table-dark">
                   <tr>
-                    <th>Nama</th><th>NIP</th><th>NUPTK</th><th>JK</th><th>Jenis PTK</th><th>Status</th><th>Action</th>
+                    <th>Nama</th><th>NIP</th><th>NIKKI</th><th>NUPTK</th><th>JK</th><th>Jenis PTK</th><th>Status</th><th>Action</th>
                   </tr>
                 </thead>
                 <tbody id="previewBody"></tbody>
@@ -337,14 +340,13 @@ function previewDapodik() {
     var tbody = document.getElementById('previewBody');
     tbody.innerHTML = '';
     data.preview.forEach(function(row) {
-      var actionBadge = row.action === 'INSERT'
-        ? '<span class="badge bg-success">INSERT</span>'
-        : '<span class="badge bg-warning text-dark">UPDATE</span>';
-      tbody.innerHTML +=
-        '<tr><td>' + (row.nama||'-') + '</td><td>' + (row.nip||'-') + '</td>' +
-        '<td>' + (row.nuptk||'-') + '</td><td>' + (row.jk||'-') + '</td>' +
-        '<td>' + (row.jenis_ptk||'-') + '</td><td>' + (row.status_kepegawaian||'-') + '</td>' +
-        '<td>' + actionBadge + '</td></tr>';
+      const tr = tbody.insertRow();
+      [row.nama, row.nip, row.nikki, row.nuptk, row.jk, row.jenis_ptk, row.status_kepegawaian]
+        .forEach(value => { tr.insertCell().textContent = value || '-'; });
+      const badge = document.createElement('span');
+      badge.className = row.action === 'INSERT' ? 'badge bg-success' : 'badge bg-warning text-dark';
+      badge.textContent = row.action;
+      tr.insertCell().appendChild(badge);
     });
 
     var dt = new DataTransfer();

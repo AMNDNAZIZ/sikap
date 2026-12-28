@@ -1,3 +1,4 @@
+<?php // Standar skill minimalist-ui. ?>
 <?= $this->extend('layouts/app') ?>
 <?= $this->section('content') ?>
 
@@ -139,20 +140,7 @@
         <!-- Tab 3: Kepegawaian & Sertifikasi -->
         <div class="tab-pane fade" id="employment" role="tabpanel">
           <div class="row g-3">
-            <div class="col-md-6">
-              <label class="form-label">Status Kepegawaian</label>
-              <select name="employment_status" class="form-select">
-                <option value="">- Pilih Status -</option>
-                <option value="PNS">PNS</option>
-                <option value="PPPK">PPPK</option>
-                <option value="GTY/PTY">GTY/PTY</option>
-                <option value="Honorer Sekolah">Honorer Sekolah</option>
-              </select>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">NIP (Jika Ada)</label>
-              <input type="text" name="nip" class="form-control">
-            </div>
+            <?php include __DIR__ . '/_employment.php'; ?>
             <div class="col-md-6">
               <label class="form-label">NUPTK</label>
               <input type="text" name="nuptk" class="form-control">
