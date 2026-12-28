@@ -1,4 +1,5 @@
 <?php
+// Standar skill database-design-quality-review.
 
 namespace App\Models;
 
@@ -12,6 +13,7 @@ class TeacherModel extends Model
     protected $allowedFields = [
         'name',
         'nip',
+        'nikki',
         'nuptk',
         'nik',
         'gender',
@@ -47,6 +49,33 @@ class TeacherModel extends Model
         'is_active',
         'is_koordinator_ekskul',
     ];
+
+    // Status selain KKI dan sel impor kosong tidak menimpa nomor yang sudah tersimpan.
+    public static function employmentFields(mixed $status, mixed $nikki, bool $import = false): array
+    {
+        if ($status !== null && !is_string($status)) {
+            throw new \InvalidArgumentException('Status kepegawaian tidak valid.');
+        }
+        $status = trim($status ?? '');
+        if (strcasecmp($status, 'KKI') !== 0) {
+            return $import && $status === '' ? [] : ['employment_status' => $status];
+        }
+
+        $fields = ['employment_status' => 'KKI'];
+        if ($nikki === null) {
+            return $fields;
+        }
+        if (!is_scalar($nikki) || mb_strlen(trim((string) $nikki)) > 50) {
+            throw new \InvalidArgumentException('NIKKI harus berupa teks maksimal 50 karakter.');
+        }
+
+        $number = trim((string) $nikki);
+        if (!$import || $number !== '') {
+            $fields['nikki'] = $number === '' ? null : $number;
+        }
+
+        return $fields;
+    }
 
     public function withUser()
     {

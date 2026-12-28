@@ -1,4 +1,5 @@
 <?php
+// Standar skill api-design-quality-review dan owasp-top-10-web.
 
 namespace App\Controllers\Admin;
 
@@ -106,6 +107,11 @@ class Teachers extends BaseController
         helper('security'); // Load security helper
         
         $post = $this->request->getPost();
+        try {
+            $employment = TeacherModel::employmentFields($post['employment_status'] ?? null, $post['nikki'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->back()->withInput()->with('error', $e->getMessage());
+        }
 
         $username = !empty($post['nip'])
             ? strtolower($post['nip'])
@@ -189,7 +195,7 @@ class Teachers extends BaseController
             'city' => $post['city'] ?? null,
             'province' => $post['province'] ?? null,
             'postal_code' => $post['postal_code'] ?? null,
-            'employment_status' => $post['employment_status'] ?? null,
+            ...$employment,
             'appointing_agency' => $post['appointing_agency'] ?? null,
             'appointment_sk' => $post['appointment_sk'] ?? null,
             'appointment_tmt' => $post['appointment_tmt'] ?: null,
@@ -248,6 +254,12 @@ class Teachers extends BaseController
         require_permission('teachers.update');
         
         $post = $this->request->getPost();
+        try {
+            $employment = TeacherModel::employmentFields($post['employment_status'] ?? null, $post['nikki'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->back()->withInput()->with('error', $e->getMessage());
+        }
+
         $teacher = $this->teacherModel->find($id);
 
         if (!$teacher) {
@@ -318,7 +330,7 @@ class Teachers extends BaseController
             'city' => $post['city'] ?? null,
             'province' => $post['province'] ?? null,
             'postal_code' => $post['postal_code'] ?? null,
-            'employment_status' => $post['employment_status'] ?? null,
+            ...$employment,
             'appointing_agency' => $post['appointing_agency'] ?? null,
             'appointment_sk' => $post['appointment_sk'] ?? null,
             'appointment_tmt' => $post['appointment_tmt'] ?: null,
@@ -431,11 +443,18 @@ class Teachers extends BaseController
         $sheet->setCellValue('C1', 'EMAIL');
         $sheet->setCellValue('D1', 'JENIS KELAMIN (L/P)');
 
+        $sheet->setCellValue('E1', 'STATUS KEPEGAWAIAN');
+        $sheet->setCellValue('F1', 'NIKKI');
+        $sheet->getStyle('F:F')->getNumberFormat()->setFormatCode('@');
+
         // Column widths
         $sheet->getColumnDimension('A')->setAutoSize(true);
         $sheet->getColumnDimension('B')->setAutoSize(true);
         $sheet->getColumnDimension('C')->setAutoSize(true);
         $sheet->getColumnDimension('D')->setAutoSize(true);
+
+        $sheet->getColumnDimension('E')->setAutoSize(true);
+        $sheet->getColumnDimension('F')->setAutoSize(true);
 
         $writer = new Xlsx($spreadsheet);
         $filename = 'template_import_guru.xlsx';
@@ -469,7 +488,9 @@ class Teachers extends BaseController
 
             $successCount = 0;
             $skipCount = 0;
-            $errors = [];
+            $errorCount = 0;
+            $hasStatus = strtoupper(trim($sheetData[0][4] ?? '')) === 'STATUS KEPEGAWAIAN';
+            $hasNikki = strtoupper(trim($sheetData[0][5] ?? '')) === 'NIKKI';
 
             // Skip header (row 0)
             for ($i = 1; $i < count($sheetData); $i++) {
@@ -481,6 +502,16 @@ class Teachers extends BaseController
                 $name = trim($row[1] ?? '');
                 $email = trim($row[2] ?? '');
                 $gender = strtoupper(trim($row[3] ?? 'L'));
+                try {
+                    $employment = TeacherModel::employmentFields(
+                        $hasStatus ? (string) ($row[4] ?? '') : null,
+                        $hasNikki ? ($row[5] ?? null) : null,
+                        true
+                    );
+                } catch (\InvalidArgumentException $e) {
+                    $errorCount++;
+                    continue;
+                }
 
                 if (empty($email)) {
                     $username = !empty($nip) ? strtolower($nip) : strtolower(str_replace(' ', '', $name));
@@ -515,6 +546,7 @@ class Teachers extends BaseController
                 // 2. Buat Guru
                 $this->teacherModel->insert([
                     'nip' => $nip ?: null,
+                    ...$employment,
                     'name' => $name,
                     'email' => $email,
                     'gender' => ($gender == 'P') ? 'P' : 'L',
@@ -529,6 +561,8 @@ class Teachers extends BaseController
             }
 
             $message = "Berhasil mengimpor $successCount data guru.";
+            if ($errorCount > 0)
+                $message .= " $errorCount baris dilewati karena NIKKI melebihi 50 karakter.";
             if ($skipCount > 0)
                 $message .= " Melompati $skipCount data (sudah ada).";
 
@@ -625,6 +659,8 @@ class Teachers extends BaseController
                         'nama'              => $nama,
                         'nuptk'             => $nuptk,
                         'nip'               => $nip,
+                        'nikki'             => strcasecmp($get($row, 'Status Kepegawaian'), 'KKI') === 0
+                            ? $get($row, 'NIKKI') : '',
                         'jk'                => $get($row, 'JK'),
                         'status_kepegawaian' => $get($row, 'Status Kepegawaian'),
                         'jenis_ptk'         => $get($row, 'Jenis PTK'),
@@ -702,6 +738,7 @@ class Teachers extends BaseController
             $updateCount  = 0;
             $skipCount    = 0;
             $errorCount   = 0;
+            $invalidNikki = 0;
 
             for ($i = 5; $i < count($sheetData); $i++) {
                 $row  = $sheetData[$i];
@@ -745,6 +782,13 @@ class Teachers extends BaseController
                     $existing = $this->teacherModel->where('nip', $nip)->first();
                 }
 
+                try {
+                    $employment = TeacherModel::employmentFields($get($row, 'Status Kepegawaian'), $get($row, 'NIKKI'), true);
+                } catch (\InvalidArgumentException $e) {
+                    $invalidNikki++;
+                    continue;
+                }
+
                 $teacherData = [
                     'name'               => $nama,
                     'nip'                => $nip,
@@ -763,7 +807,7 @@ class Teachers extends BaseController
                     'village'            => $get($row, 'Desa/Kelurahan') ?: null,
                     'district'           => $get($row, 'Kecamatan') ?: null,
                     'postal_code'        => $get($row, 'Kode Pos') ?: null,
-                    'employment_status'  => $get($row, 'Status Kepegawaian') ?: null,
+                    ...$employment,
                     'jenis_ptk'          => $get($row, 'Jenis PTK') ?: null,
                     'functional_position' => $get($row, 'Tugas Tambahan') ?: null,
                     'appointment_sk'     => $get($row, 'SK Pengangkatan') ?: null,
@@ -846,6 +890,7 @@ class Teachers extends BaseController
             $message = "Import Dapodik selesai: $successCount data baru ditambahkan";
             if ($updateCount > 0) $message .= ", $updateCount diperbarui";
             if ($skipCount > 0)   $message .= ", $skipCount dilewati (duplikat)";
+            if ($invalidNikki > 0) $message .= ", $invalidNikki dilewati (NIKKI melebihi 50 karakter)";
             if ($errorCount > 0)  $message .= ", $errorCount gagal (konflik akun)";
             $message .= '.';
 
