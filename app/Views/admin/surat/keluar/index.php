@@ -73,6 +73,11 @@
             <i class="bi bi-pencil-square text-primary"></i>Buat via Editor Sistem
           </a>
         </li>
+        <?php foreach (['surat' => 'Registrasi Nomor Surat', 'sk' => 'Registrasi Nomor SK'] as $kind => $label): ?>
+          <li><a class="dropdown-item py-2 small" href="<?= base_url('admin/surat-keluar/registrasi/' . $kind) ?>">
+            <i class="bi bi-qr-code me-2 text-primary"></i><?= $label ?>
+          </a></li>
+        <?php endforeach; ?>
         <li>
           <a class="dropdown-item py-2 small d-flex align-items-center gap-2" href="<?= base_url('admin/surat-keluar/create-eksternal') ?>">
             <i class="bi bi-upload text-info"></i>Upload PDF Eksternal
@@ -186,6 +191,22 @@ $getSortIcon = function(string $column) use ($currentSort, $currentOrder) {
 };
 ?>
 
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <nav class="nav nav-pills small me-auto">
+    <?php foreach (['' => 'Semua', 'ordinary' => 'Surat Biasa', 'register_sk' => 'Surat Keputusan'] as $type => $label): ?>
+      <a class="nav-link <?= $filter['letter_type'] === $type ? 'active' : '' ?>" href="<?= base_url('admin/surat-keluar?letter_type=' . $type) ?>"><?= $label ?></a>
+    <?php endforeach; ?>
+  </nav>
+  <?php if ($filter['letter_type'] === 'register_sk'): ?>
+    <form class="d-flex gap-2 align-items-center" method="get">
+      <label for="sk-year" class="small text-nowrap">Buku Register SK</label>
+      <input type="number" name="year" id="sk-year" class="form-control form-control-sm" style="width:6rem" value="<?= date('Y') ?>" min="1000" max="9999" required>
+      <?php foreach (['xlsx' => 'Excel', 'pdf' => 'PDF'] as $format => $label): ?>
+        <button class="btn btn-outline-primary btn-sm" formaction="<?= base_url('admin/surat-keluar/register-sk/' . $format) ?>"><?= $label ?></button>
+      <?php endforeach; ?>
+    </form>
+  <?php endif; ?>
+</div>
 <!-- ===== FILTER CARD ===== -->
 <div class="card border-0 shadow-xs rounded-3 mb-4">
   <div class="card-body p-3">
@@ -212,7 +233,7 @@ $getSortIcon = function(string $column) use ($currentSort, $currentOrder) {
         <label class="form-label form-label-sm fw-semibold mb-1 text-muted" style="font-size:0.75rem;">Jenis Format</label>
         <select name="letter_type" class="form-select form-select-sm" id="filter-type">
           <option value="">Semua Jenis</option>
-          <?php foreach ($letter_types as $key => $label): ?>
+          <?php foreach (['ordinary' => 'Semua Surat Biasa'] + $letter_types as $key => $label): ?>
             <option value="<?= $key ?>" <?= $filter['letter_type'] === $key ? 'selected' : '' ?>><?= $label ?></option>
           <?php endforeach; ?>
         </select>
@@ -221,6 +242,8 @@ $getSortIcon = function(string $column) use ($currentSort, $currentOrder) {
         <label class="form-label form-label-sm fw-semibold mb-1 text-muted" style="font-size:0.75rem;">Status</label>
         <select name="status" class="form-select form-select-sm" id="filter-status">
           <option value="">Semua</option>
+          <option value="registered" <?= $filter['status'] === 'registered' ? 'selected' : '' ?>>Terdaftar</option>
+          <option value="cancelled" <?= $filter['status'] === 'cancelled' ? 'selected' : '' ?>>Dibatalkan</option>
           <option value="active"  <?= $filter['status'] === 'active'  ? 'selected' : '' ?>>Aktif</option>
           <option value="revoked" <?= $filter['status'] === 'revoked' ? 'selected' : '' ?>>Dicabut</option>
         </select>
@@ -368,7 +391,12 @@ function applySortCombo(val) {
                   <span class="text-secondary"><?= esc($l['subject']) ?></span>
                 </td>
                 <td>
-                  <?php if ($l['status'] === 'active'): ?>
+                  <?php if (isset(\App\Models\OutgoingLetterModel::REGISTER_TYPES[$l['letter_type']])): ?>
+                    <span class="badge rounded-pill bg-<?= match ($l['status']) { 'active' => 'success', 'registered' => 'warning text-dark', 'cancelled' => 'secondary', default => 'danger' } ?>">
+                      <?= \App\Models\OutgoingLetterModel::REGISTER_STATUS[$l['status']] ?? 'Tidak aktif' ?>
+                    </span>
+                    <small class="d-block text-muted"><?= $l['pdf_path'] ? 'PDF tersedia' : 'Tanpa arsip' ?></small>
+                  <?php elseif ($l['status'] === 'active'): ?>
                     <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-0.5">
                       <i class="bi bi-check-circle-fill me-1"></i>Aktif
                     </span>
@@ -384,7 +412,11 @@ function applySortCombo(val) {
                        class="action-btn-pill btn btn-outline-primary btn-sm" title="Lihat Detail">
                       <i class="bi bi-eye"></i>
                     </a>
-                    <?php if (($l['letter_type'] ?? '') === 'mutasi_keluar'): ?>
+                    <?php if (isset(\App\Models\OutgoingLetterModel::REGISTER_TYPES[$l['letter_type']])): ?>
+                      <?php if ($l['pdf_path']): ?>
+                        <a class="btn btn-sm btn-outline-success" title="Unduh arsip" href="<?= base_url('admin/surat-keluar/download/' . $l['id']) ?>"><i class="bi bi-file-earmark-pdf"></i></a>
+                      <?php endif; ?>
+                    <?php elseif (($l['letter_type'] ?? '') === 'mutasi_keluar'): ?>
                       <a href="<?= base_url('admin/surat-keluar/download-pdf/' . $l['id']) ?>"
                          target="_blank"
                          class="action-btn-pill btn btn-outline-success btn-sm" title="Cetak Paket Mutasi F4">

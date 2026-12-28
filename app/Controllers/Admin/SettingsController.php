@@ -19,14 +19,7 @@ class SettingsController extends BaseController
     public function kopSurat()
     {
         $year = (int) date('Y');
-        $db   = \Config\Database::connect();
-        $seqRow = $db->table('letter_number_sequences')->where('year', $year)->get()->getRowArray();
-        $maxRow = $db->table('outgoing_letters')
-                     ->selectMax('sequence_number')
-                ->where('letter_type !=', 'register_sk')
-                     ->where('YEAR(issued_at)', $year)
-                     ->get()->getRowArray();
-        $curLastSeq = max((int)($seqRow['last_sequence'] ?? 0), (int)($maxRow['sequence_number'] ?? 0));
+        $curLastSeq = (new \App\Models\OutgoingLetterModel())->estimateSequence($year, false) - 1;
 
         $data = [
             'title'                       => 'Pengaturan Persuratan & Kop Surat',

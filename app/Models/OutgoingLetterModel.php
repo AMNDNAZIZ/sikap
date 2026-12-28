@@ -9,6 +9,21 @@ class OutgoingLetterModel extends Model
     public const REGISTER_TYPES = ['register_sk' => 'Surat Keputusan', 'register_surat' => 'Registrasi Surat Biasa'];
     public const REGISTER_STATUS = ['registered' => 'Terdaftar', 'active' => 'Terbit', 'cancelled' => 'Dibatalkan', 'revoked' => 'Dicabut'];
 
+    public static function isDecisionNumber(string $number): bool
+    {
+        return (bool) preg_match('/^\d+\s+tahun\s+\d{4}$/i', trim($number));
+    }
+
+    public static function verificationStatus(?string $status): string
+    {
+        return match ($status) {
+            null => 'not_found',
+            'active' => 'valid',
+            'registered', 'cancelled' => $status,
+            default => 'revoked',
+        };
+    }
+
     public static function decisionNumber(int $sequence, int $year): string
     {
         return sprintf('%02d Tahun %04d', $sequence, $year);
@@ -40,7 +55,7 @@ class OutgoingLetterModel extends Model
                     $number = self::decisionNumber(++$seq, $year);
                 }
             } elseif ($manual !== '') {
-                preg_match('/^\d{1,9}/', $manual, $match);
+                preg_match('/^\d{1,9}(?!\d)/', $manual, $match);
                 $seq = (int) ($match[0] ?? 0);
                 $number = $manual;
                 $db->query('UPDATE letter_number_sequences SET last_sequence = GREATEST(last_sequence, ?), updated_at = NOW() WHERE year = ?', [$seq, $year]);
@@ -147,7 +162,9 @@ class OutgoingLetterModel extends Model
         if (!empty($params['date_to'])) {
             $builder->where('issued_at <=', $params['date_to']);
         }
-        if (!empty($params['letter_type'])) {
+        if (($params['letter_type'] ?? '') === 'ordinary') {
+            $builder->where('letter_type !=', 'register_sk');
+        } elseif (!empty($params['letter_type'])) {
             $builder->where('letter_type', $params['letter_type']);
         }
         if (!empty($params['status'])) {
@@ -185,7 +202,7 @@ class OutgoingLetterModel extends Model
         // Ensure seq is at least MAX(sequence_number) + 1 from outgoing_letters for this year
         $maxRow = $db->table('outgoing_letters')
                      ->selectMax('sequence_number')
-                ->where('letter_type !=', 'register_sk')
+                     ->where('letter_type !=', 'register_sk')
                      ->where('YEAR(issued_at)', $year)
                      ->get()->getRowArray();
 

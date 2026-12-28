@@ -58,12 +58,14 @@ class Verify extends BaseController
             ]);
         }
 
+        $status = OutgoingLetterModel::verificationStatus($letter['status'] ?? null);
+
         // Log akses verifikasi jika format UUID valid
         if (preg_match($uuidPattern, $qrCodeId)) {
             $qrModel->logVerification(
                 $qrCodeId,
                 $letter ? (int) $letter['id'] : null,
-                $letter ? ($letter['status'] === 'active' ? 'valid' : 'revoked') : 'not_found'
+                $status
             );
         }
 
@@ -77,7 +79,11 @@ class Verify extends BaseController
             ]);
         }
 
-        $status = ($letter['status'] ?? 'active') === 'active' ? 'valid' : 'revoked';
+        $registration = isset(OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type']]);
+        if ($registration) {
+            $letter['letter_type_label'] = OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type']];
+            $letter['recipient_name'] = 'Dirahasiakan';
+        }
 
         // Privasi publik untuk surat mutasi keluar: samarkan nama siswa, tanpa NIK/NISN/berkas
         $isMutationLetter = (($letter['letter_type'] ?? '') === 'mutasi_keluar');
