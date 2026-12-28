@@ -2996,6 +2996,7 @@ class AdministrasiGuru extends BaseController
 
         $data['title'] = 'Edit Modul Ajar';
         $data['modul'] = $modul;
+        $data['atp'] = !empty($modul['atp_id']) ? $this->atpModel->find($modul['atp_id']) : null;
         $data['class_id'] = $classId;
         $data['subject'] = $this->subjectModel->find($modul['subject_id']);
         
@@ -3043,6 +3044,7 @@ class AdministrasiGuru extends BaseController
         }
 
         $data['modul'] = $modul;
+        $data['atp'] = !empty($modul['atp_id']) ? $this->atpModel->find($modul['atp_id']) : null;
         $data['class_id'] = $classId;
         $data['subject'] = $this->subjectModel->find($modul['subject_id']);
         $school = $this->schoolModel->getProfile();

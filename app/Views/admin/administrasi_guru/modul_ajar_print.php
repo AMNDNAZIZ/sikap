@@ -2,7 +2,11 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Cetak Modul Ajar - <?= esc($subject['name']) ?></title>
+    <?php
+        $printSemVal   = (int) ($atp['semester'] ?? 0);
+        $printSemLabel = $printSemVal === 1 ? 'Semester 1 (Ganjil)' : ($printSemVal === 2 ? 'Semester 2 (Genap)' : '');
+    ?>
+    <title>Cetak Modul Ajar - <?= esc($subject['name']) ?><?= $printSemLabel ? ' - ' . esc($printSemLabel) : '' ?></title>
     <?= $this->include('partials/favicon') ?>
     <style>
         @page {
@@ -91,6 +95,8 @@
         }
         .badge-success { background: #d1e7dd; color: #0f5132; }
         .badge-warning { background: #fff3cd; color: #664d03; }
+        .badge-sem-1 { background: #cfe2ff; color: #084298; }
+        .badge-sem-2 { background: #cff4fc; color: #055160; }
         
         .btn-sig-upload {
             background: #e7f1ff;
@@ -189,6 +195,14 @@
         </div>
 
         <div class="toolbar-center">
+            <?php if ($printSemLabel !== ''): ?>
+            <div class="sig-option-group">
+                <span class="sig-badge <?= $printSemVal === 1 ? 'badge-sem-1' : 'badge-sem-2' ?>" style="font-size: 11px;">
+                    <?= esc($printSemLabel) ?>
+                </span>
+            </div>
+            <div class="toolbar-separator"></div>
+            <?php endif; ?>
             <!-- Opsi TTD Kepala Sekolah -->
             <div class="sig-option-group">
                 <label class="sig-label">

@@ -7,8 +7,19 @@
 </div>
 
 <div class="card shadow mb-4">
-    <div class="card-header py-3 bg-primary text-white">
-        <h6 class="m-0 font-weight-bold">Penyesuaian Modul: <?= esc($subject['name']) ?></h6>
+    <div class="card-header py-3 bg-primary text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h6 class="m-0 font-weight-bold">
+            Penyesuaian Modul: <?= esc($subject['name']) ?>
+            <?php if (!empty($atp['lingkup_materi'])): ?>
+                <span class="fw-normal opacity-75"> &mdash; <?= esc($atp['lingkup_materi']) ?></span>
+            <?php endif; ?>
+        </h6>
+        <?php $semVal = (int) ($atp['semester'] ?? 0); ?>
+        <?php if ($semVal === 1): ?>
+            <span class="badge bg-light text-primary border">Semester 1 (Ganjil)</span>
+        <?php elseif ($semVal === 2): ?>
+            <span class="badge bg-info text-dark border border-light">Semester 2 (Genap)</span>
+        <?php endif; ?>
     </div>
     <div class="card-body">
         <div class="alert alert-info py-2">

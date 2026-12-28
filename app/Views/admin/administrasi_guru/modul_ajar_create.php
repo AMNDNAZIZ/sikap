@@ -40,6 +40,19 @@
                         <td class="fw-bold text-primary">: <?= esc($atp['lingkup_materi'] ?? '-') ?></td>
                     </tr>
                     <tr>
+                        <td class="text-muted">Semester</td>
+                        <td>:
+                            <?php $semVal = (int) ($atp['semester'] ?? 0); ?>
+                            <?php if ($semVal === 1): ?>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">1 (Ganjil)</span>
+                            <?php elseif ($semVal === 2): ?>
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">2 (Genap)</span>
+                            <?php else: ?>
+                                -
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <tr>
                         <td class="text-muted">Alokasi Waktu</td>
                         <td>: <?= esc($atp['alokasi_waktu'] ?? 4) ?> JP</td>
                     </tr>

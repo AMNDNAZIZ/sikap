@@ -147,24 +147,58 @@
             <strong>Mode Guru Tunggal:</strong> Modul berlaku untuk semua kelas se-level yang Anda ampu. Tidak perlu membuat modul terpisah per kelas.
         </div>
         <?php endif; ?>
+        <?php
+            $countSem1 = 0;
+            $countSem2 = 0;
+            foreach (($atp_list ?? []) as $_atpItem) {
+                $s = (int) ($_atpItem['semester'] ?? 0);
+                if ($s === 1) {
+                    $countSem1++;
+                } elseif ($s === 2) {
+                    $countSem2++;
+                }
+            }
+        ?>
+        <?php if (!empty($atp_list)): ?>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Filter semester" id="modulSemesterFilter">
+                <button type="button" class="btn btn-dark active" data-filter-sem="all">
+                    Semua <span class="badge bg-light text-dark ms-1"><?= count($atp_list) ?></span>
+                </button>
+                <button type="button" class="btn btn-outline-primary" data-filter-sem="1">
+                    Semester 1 (Ganjil) <span class="badge bg-primary-subtle text-primary ms-1"><?= $countSem1 ?></span>
+                </button>
+                <button type="button" class="btn btn-outline-info" data-filter-sem="2">
+                    Semester 2 (Genap) <span class="badge bg-info-subtle text-info-emphasis ms-1"><?= $countSem2 ?></span>
+                </button>
+            </div>
+            <div class="small text-muted">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">1 (Ganjil)</span>
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">2 (Genap)</span>
+            </div>
+        </div>
+        <?php endif; ?>
         <div class="table-responsive">
-        <table class="table table-bordered table-hover align-middle">
+        <table class="table table-bordered table-hover align-middle" id="modulAjarTable">
             <thead class="table-info text-center">
                 <tr>
                     <th width="50">No</th>
                     <th>Elemen CP</th>
                     <th>Lingkup Materi / Tujuan Pembelajaran</th>
+                    <th width="125">Semester</th>
                     <th width="120">Status Modul</th>
                     <th width="220">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($atp_list)): ?>
-                    <tr><td colspan="5" class="text-center">Belum ada Alur Tujuan Pembelajaran untuk filter ini.</td></tr>
+                    <tr><td colspan="6" class="text-center">Belum ada Alur Tujuan Pembelajaran untuk filter ini.</td></tr>
                 <?php else: ?>
-                    <?php $no = 1; foreach ($atp_list as $atp): ?>
-                        <tr>
-                            <td class="text-center fw-bold"><?= $no++ ?></td>
+                    <?php $no = 1; foreach ($atp_list as $atp):
+                        $semVal = (int) ($atp['semester'] ?? 0);
+                    ?>
+                        <tr class="modul-ajar-row" data-semester="<?= $semVal ?>">
+                            <td class="text-center fw-bold modul-row-no"><?= $no++ ?></td>
                             <td class="fw-bold text-success">
                                 <?php foreach ($atp['elemen_list'] ?? [] as $el): ?>
                                     <div><?= esc($el['elemen'] ?? '-') ?></div>
@@ -179,6 +213,19 @@
                                             <li><?= esc($tp['kode_tp']) ?>: <?= esc($tp['deskripsi']) ?></li>
                                         <?php endforeach; ?>
                                     </ul>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-center">
+                                <?php if ($semVal === 1): ?>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                        1 (Ganjil)
+                                    </span>
+                                <?php elseif ($semVal === 2): ?>
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                        2 (Genap)
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge bg-light text-muted border">-</span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-center">
@@ -314,6 +361,11 @@
                             </td>
                         </tr>
                     <?php endforeach; ?>
+                    <tr id="modulEmptyFilteredRow" class="d-none">
+                        <td colspan="6" class="text-center text-muted py-3">
+                            Belum ada Alur Tujuan Pembelajaran pada semester ini.
+                        </td>
+                    </tr>
                 <?php endif; ?>
             </tbody>
         </table>
@@ -1308,6 +1360,33 @@
         } else {
             if (confirm(`Hapus LKPD Pertemuan ${pertemuan}?`)) doDelete();
         }
+    });
+
+    // Filter cepat semester pada daftar Modul Ajar
+    $('#modulSemesterFilter button').on('click', function() {
+        const selectedSem = String($(this).data('filter-sem'));
+
+        $('#modulSemesterFilter button').each(function() {
+            const sem = String($(this).data('filter-sem'));
+            $(this).removeClass('active btn-dark btn-primary btn-info btn-outline-dark btn-outline-primary btn-outline-info');
+            if (sem === selectedSem) {
+                $(this).addClass('active ' + (sem === 'all' ? 'btn-dark' : (sem === '1' ? 'btn-primary' : 'btn-info')));
+            } else {
+                $(this).addClass(sem === 'all' ? 'btn-outline-dark' : (sem === '1' ? 'btn-outline-primary' : 'btn-outline-info'));
+            }
+        });
+
+        let visibleNo = 1;
+        $('.modul-ajar-row').each(function() {
+            const rowSem = String($(this).data('semester'));
+            const show = (selectedSem === 'all' || rowSem === selectedSem);
+            $(this).toggleClass('d-none', !show);
+            if (show) {
+                $(this).find('.modul-row-no').text(visibleNo++);
+            }
+        });
+
+        $('#modulEmptyFilteredRow').toggleClass('d-none', visibleNo > 1);
     });
 </script>
 <?= $this->endSection() ?>
