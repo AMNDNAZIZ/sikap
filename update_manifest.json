@@ -1,8 +1,8 @@
 {
     "version": "2.0.8",
-    "generated": "2026-12-28 08:02:25",
-    "last_update": "2026-12-28 08:02",
-    "total_files": 1670,
+    "generated": "2026-12-28 08:09:01",
+    "last_update": "2026-12-28 08:09",
+    "total_files": 1671,
     "files": {
         "app/.htaccess": "0a949a74edc566be1e1944fbfab681a5",
         "app/Commands/CbtCutoverGateCommand.php": "f23ca3dbc25e38701982f52c86cf25ac",
@@ -24,7 +24,7 @@
         "app/Config/Boot/testing.php": "f762cf55203cf351ab14b426cc8f0fa1",
         "app/Config/CURLRequest.php": "25cb8216ca21482e2a741a4125dc43ca",
         "app/Config/Cache.php": "389279d19e9c97f5636c303ae1e20d0f",
-        "app/Config/Constants.php": "4c8e8b05e73768312ae514c3f46d080d",
+        "app/Config/Constants.php": "2e4a68d8995fdf1b4c36fdb9e8511a53",
         "app/Config/ContentSecurityPolicy.php": "1f03c92db436ad342f76e9c9853fb87d",
         "app/Config/Cookie.php": "ef001213082a6ad18e1feb0dead43fee",
         "app/Config/Cors.php": "64ec76507e0b4bfe5c2d0887aad12ea4",
@@ -319,6 +319,7 @@
         "app/Database/Migrations/2026-12-10-083500_AddShowLandingPageToSchoolProfile.php": "80a85438e9f3ebdb3bad1d32087760d6",
         "app/Database/Migrations/2026-12-16-000001_CreateLegerArchivesTable.php": "682c8fa843cc4a138712a7c3d9738db6",
         "app/Database/Migrations/2026-12-17-100000_CreateRaporSemesterPublicationsTable.php": "155e66aa7ca786347f70760a3a830600",
+        "app/Database/Migrations/2026-12-28-080500_CleanupLegacyBkAppointmentNotifications.php": "a73dad536dc13c78381a280fd4163cd3",
         "app/Database/Migrations/README_MIGRASI.md": "a460a9d695044d861cfc21213b9f35aa",
         "app/Database/Seeds/LetterTemplateSeeder.php": "24ce684ab84a7f872a95c195de4731e4",
         "app/Database/Seeds/NewPermissionsSeeder.php": "e55645ef12053bf687323e6427ab40c7",
