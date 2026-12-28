@@ -102,10 +102,15 @@
         </div>
       <?php endif; ?>
 
-      <?php if ($status === 'valid'): ?>
+      <?php $registration = isset(\App\Models\OutgoingLetterModel::REGISTER_TYPES[$letter['letter_type'] ?? '']); ?>
+      <?php if (in_array($status, ['registered', 'cancelled'], true)): ?>
+        <h2 class="h5"><?= $status === 'registered' ? 'Terdaftar · Belum terbit' : 'Registrasi dibatalkan' ?></h2>
+        <p><?= esc($letter['letter_number']) ?></p>
+        <p class="alert alert-warning">Nomor ini tidak berlaku sebagai bukti penerbitan surat.</p>
+      <?php elseif ($status === 'valid'): ?>
         <!-- STATUS 1: VALID & ASLI -->
         <div class="badge bg-success badge-status mb-4 d-inline-block shadow-sm">
-          <i class="bi bi-patch-check-fill me-1"></i> SURAT VALID &amp; ASLI
+          <i class="bi bi-patch-check-fill me-1"></i> <?= $registration ? 'NOMOR SURAT TERBIT' : 'SURAT VALID &amp; ASLI' ?>
         </div>
         <div class="card bg-light border-0 text-start mb-4 rounded-3">
           <div class="card-body p-3">
@@ -138,15 +143,19 @@
                 <td><?= esc($letter['subject']) ?></td>
               </tr>
               <tr>
-                <th class="text-muted">Diterbitkan</th>
+                <th class="text-muted"><?= $registration ? 'Diregistrasi' : 'Diterbitkan' ?></th>
                 <td class="small text-secondary"><?= date('d F Y, H:i', strtotime($letter['created_at'])) ?> WIB</td>
               </tr>
             </table>
           </div>
         </div>
         <p class="text-muted small mb-3">
+          <?php if ($registration): ?>
+          Cocokkan nomor, tanggal, dan perihal dengan dokumen Anda. QR ini memverifikasi data register. Perubahan isi berkas tidak diperiksa.
+          <?php else: ?>
           Surat ini diterbitkan secara resmi oleh <strong><?= esc($school['name'] ?? 'pihak sekolah') ?></strong>
           dan keaslian isinya terverifikasi dalam pangkalan data resmi.
+          <?php endif; ?>
         </p>
         <?php if (($letter['letter_type'] ?? '') === 'surat_eksternal'): ?>
         <p class="text-muted small fst-italic mb-3">

@@ -134,13 +134,15 @@
                   <td><?= $i + 1 ?></td>
                   <td class="fw-semibold font-monospace small"><?= esc($l['letter_number']) ?></td>
                   <td><?= date('d/m/Y', strtotime($l['issued_at'])) ?></td>
-                  <td><span class="badge bg-secondary" style="font-size:0.72rem;"><?= esc($letter_types[$l['letter_type']] ?? $l['letter_type']) ?></span></td>
+                  <td><span class="badge bg-secondary" style="font-size:0.72rem;"><?= esc(\App\Models\OutgoingLetterModel::REGISTER_TYPES[$l['letter_type']] ?? $letter_types[$l['letter_type']] ?? $l['letter_type']) ?></span></td>
                   <td><?= esc($l['recipient_name']) ?></td>
                   <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="<?= esc($l['subject']) ?>"><?= esc($l['subject']) ?></td>
-                  <td><?= $l['status'] === 'active' ? '<span class="badge bg-success">Aktif</span>' : '<span class="badge bg-danger">Dicabut</span>' ?></td>
+                  <td><span class="badge bg-<?= match ($l['status']) { 'active' => 'success', 'registered' => 'warning text-dark', 'cancelled' => 'secondary', default => 'danger' } ?>"><?= \App\Models\OutgoingLetterModel::REGISTER_STATUS[$l['status']] ?? 'Tidak aktif' ?></span></td>
                   <td>
                     <a href="<?= base_url('admin/surat-keluar/detail/' . $l['id']) ?>" class="btn btn-outline-primary btn-sm" title="Detail"><i class="bi bi-eye"></i></a>
-                    <a href="<?= base_url('admin/surat-keluar/download/' . $l['id']) ?>" class="btn btn-outline-success btn-sm" title="PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+                    <?php if (!isset(\App\Models\OutgoingLetterModel::REGISTER_TYPES[$l['letter_type']]) || $l['pdf_path']): ?>
+                      <a href="<?= base_url('admin/surat-keluar/download/' . $l['id']) ?>" class="btn btn-outline-success btn-sm" title="PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+                    <?php endif ?>
                   </td>
                 </tr>
               <?php endforeach; ?>
