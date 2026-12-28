@@ -204,7 +204,59 @@ class CbtAktivitas extends BaseController
             }
         }
 
-        $classes = $this->db->table('classes')->select('id, name')->get()->getResultArray();
+        $classes = $this->db->table('classes')
+            ->select('id, name')
+            ->orderBy('name', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        // Petakan daftar kelas eksak sesuai penjadwalan (class_codes) per jadwal ujian
+        $classById   = [];
+        $classByName = [];
+        foreach ($classes as $cls) {
+            $cid = (int) $cls['id'];
+            $classById[$cid] = $cls;
+            $normName = preg_replace('/\s+/', ' ', strtolower(trim((string) $cls['name'])));
+            $classByName[$normName] = $cls;
+        }
+
+        foreach ($sessions as &$session) {
+            $rawCodes = $session['class_codes'] ?? '';
+            $parsedCodes = [];
+            if (is_string($rawCodes)) {
+                $decoded = json_decode($rawCodes, true);
+                if (is_array($decoded)) {
+                    $parsedCodes = $decoded;
+                } elseif (trim($rawCodes) !== '') {
+                    $parsedCodes = explode(',', $rawCodes);
+                }
+            } elseif (is_array($rawCodes)) {
+                $parsedCodes = $rawCodes;
+            }
+
+            $matchedMap = [];
+            foreach ($parsedCodes as $code) {
+                $codeStr = trim((string) $code);
+                if ($codeStr === '') {
+                    continue;
+                }
+                if (ctype_digit($codeStr) && isset($classById[(int) $codeStr])) {
+                    $c = $classById[(int) $codeStr];
+                    $matchedMap[(int) $c['id']] = ['id' => (int) $c['id'], 'name' => $c['name']];
+                } else {
+                    $norm = preg_replace('/\s+/', ' ', strtolower($codeStr));
+                    if (isset($classByName[$norm])) {
+                        $c = $classByName[$norm];
+                        $matchedMap[(int) $c['id']] = ['id' => (int) $c['id'], 'name' => $c['name']];
+                    }
+                }
+            }
+
+            $matchedList = array_values($matchedMap);
+            usort($matchedList, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
+            $session['target_classes'] = $matchedList;
+        }
+        unset($session);
 
         return view('admin/cbt/aktivitas/index', [
             'sessions' => $sessions,

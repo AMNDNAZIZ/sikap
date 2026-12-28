@@ -558,7 +558,7 @@ foreach ($sessions as $s) {
                                 <!-- Unduh Nilai -->
                                 <button type="button" class="btn-sub-action btn-unduh-nilai"
                                     data-id="<?= $s['test_id'] ?>" data-name="<?= esc($s['subject_name']) ?>"
-                                    data-classes="<?= esc($s['class_codes'] ?? '[]') ?>"
+                                    data-classes="<?= esc(json_encode($s['target_classes'] ?? [])) ?>"
                                     title="Unduh Nilai Siswa">
                                     <i class="fas fa-file-download text-success"></i>
                                     <span>Nilai</span>
@@ -654,7 +654,7 @@ foreach ($sessions as $s) {
                                 <td class="text-center">
                                     <button class="btn btn-sm btn-outline-success btn-unduh-nilai"
                                         data-id="<?= $s['test_id'] ?>" data-name="<?= esc($s['subject_name']) ?>"
-                                        data-classes="<?= esc($s['class_codes'] ?? '[]') ?>"
+                                        data-classes="<?= esc(json_encode($s['target_classes'] ?? [])) ?>"
                                         title="Unduh Nilai">
                                         <i class="fas fa-download"></i>
                                     </button>
@@ -667,7 +667,7 @@ foreach ($sessions as $s) {
                                         </a>
                                         <button class="btn btn-sm btn-outline-secondary btn-analisis-download"
                                             data-id="<?= $s['test_id'] ?>" data-name="<?= esc($s['subject_name']) ?>"
-                                            data-classes="<?= esc($s['class_codes'] ?? '[]') ?>"
+                                            data-classes="<?= esc(json_encode($s['target_classes'] ?? [])) ?>"
                                             title="Unduh Analisis">
                                             <i class="fas fa-download"></i>
                                         </button>
@@ -736,11 +736,12 @@ foreach ($sessions as $s) {
                     <div class="mb-3">
                         <label for="classSelect" class="form-label fw-bold">Pilih Kelas:</label>
                         <select id="classSelect" name="class" class="form-select" style="height: 44px; border-radius: 10px;">
-                            <option value="all">Semua Kelas</option>
+                            <option value="all">Semua Kelas Peserta</option>
                             <?php foreach ($classes as $cls): ?>
                                 <option value="<?= esc($cls['id']) ?>"><?= esc($cls['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
+                        <div class="form-text small text-muted mt-1" id="nilaiClassHint"></div>
                     </div>
                     <button type="submit" class="btn btn-success w-100 fw-bold py-2 mb-3 rounded-3">
                         <i class="fas fa-file-excel me-1"></i> Unduh File Excel
@@ -1094,39 +1095,72 @@ foreach ($sessions as $s) {
         });
 
 
-        // Helper untuk filter dropdown kelas sesuai peserta ujian
-        function filterClassOptions($select, rawClasses, defaultAllValue) {
-            let classCodes = [];
+        // Master daftar seluruh kelas (untuk fallback bila jadwal tidak memiliki class_codes valid)
+        const ALL_CLASSES = <?= json_encode(array_map(static fn($c) => ['id' => (int) $c['id'], 'name' => (string) $c['name']], $classes), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+        // Bangun ulang isi <option> sesuai kelas yang dijadwalkan pada ujian
+        // (menggantikan toggle/hide pada <option> & pengecekan :visible yang gagal saat modal tertutup)
+        function populateClassOptions($select, rawClasses, defaultOption, $hintEl) {
+            let parsed = [];
             try {
-                classCodes = typeof rawClasses === 'string' ? JSON.parse(rawClasses) : (Array.isArray(rawClasses) ? rawClasses : []);
+                parsed = typeof rawClasses === 'string'
+                    ? JSON.parse(rawClasses)
+                    : (Array.isArray(rawClasses) ? rawClasses : []);
             } catch (e) {
-                classCodes = [];
+                parsed = [];
             }
 
-            $select.find('option').each(function () {
-                const optVal = $(this).val();
-                const optText = $(this).text().trim().toLowerCase();
-                if (!optVal || optVal === defaultAllValue) {
-                    $(this).show();
-                    return;
-                }
-                if (Array.isArray(classCodes) && classCodes.length > 0) {
-                    const match = classCodes.some(c => {
-                        const cStr = String(c).trim().toLowerCase();
-                        return cStr === String(optVal).toLowerCase() || 
-                               cStr === optText || 
-                               optText.includes(cStr) || 
-                               cStr.includes(optText);
-                    });
-                    $(this).toggle(match);
-                } else {
-                    $(this).show();
-                }
+            const targetList = [];
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                parsed.forEach(item => {
+                    if (item && typeof item === 'object' && item.id && item.name) {
+                        targetList.push({ id: String(item.id), name: String(item.name) });
+                    } else if (item !== null && typeof item !== 'object') {
+                        const needle = String(item).trim().toLowerCase();
+                        const found = ALL_CLASSES.find(c =>
+                            String(c.id) === needle || c.name.trim().toLowerCase() === needle
+                        );
+                        if (found && !targetList.some(t => t.id === String(found.id))) {
+                            targetList.push({ id: String(found.id), name: found.name });
+                        }
+                    }
+                });
+            }
+
+            const isFiltered = targetList.length > 0;
+            const finalList = isFiltered
+                ? targetList
+                : ALL_CLASSES.map(c => ({ id: String(c.id), name: c.name }));
+
+            $select.empty();
+
+            if (defaultOption && !(isFiltered && finalList.length === 1 && defaultOption.value === 'all')) {
+                const defaultLabel = (defaultOption.value === 'all' && isFiltered)
+                    ? 'Semua Kelas Peserta (' + finalList.length + ' kelas)'
+                    : defaultOption.label;
+                $select.append($('<option>', { value: defaultOption.value, text: defaultLabel }));
+            }
+
+            finalList.forEach(c => {
+                $select.append($('<option>', { value: c.id, text: c.name }));
             });
 
-            const visible = $select.find('option:not([value=""]):not([value="' + defaultAllValue + '"]):visible').length;
-            if (visible === 0) {
-                $select.find('option').show();
+            if (isFiltered && finalList.length === 1) {
+                $select.val(finalList[0].id);
+            } else if (defaultOption) {
+                $select.val(defaultOption.value);
+            }
+
+            if ($hintEl && $hintEl.length) {
+                if (isFiltered) {
+                    $hintEl.text(
+                        finalList.length === 1
+                            ? 'Ujian ini hanya dijadwalkan untuk kelas ' + finalList[0].name + '.'
+                            : 'Menampilkan ' + finalList.length + ' kelas sesuai penjadwalan ujian ini.'
+                    );
+                } else {
+                    $hintEl.text('Daftar kelas penjadwalan belum tercatat, menampilkan seluruh kelas.');
+                }
             }
         }
 
@@ -1136,11 +1170,15 @@ foreach ($sessions as $s) {
             const btn = $(this).closest('.btn-unduh-nilai');
             const id = btn.attr('data-id') || btn.data('id');
             const name = btn.attr('data-name') || btn.data('name') || '';
-            const rawClasses = btn.attr('data-classes') || btn.data('classes') || '[]';
+            const rawClasses = btn.attr('data-classes') || '[]';
             $('#nilaiTestId').val(id);
-            $('#modalUnduhNilai .modal-title').html('<i class="fas fa-download me-2"></i> Unduh Nilai: ' + name);
-            filterClassOptions($('#classSelect'), rawClasses, 'all');
-            $('#classSelect').val('all');
+            $('#modalUnduhNilai .modal-title').html('<i class="fas fa-download me-2"></i> Unduh Nilai: ' + $('<span>').text(name).html());
+            populateClassOptions(
+                $('#classSelect'),
+                rawClasses,
+                { value: 'all', label: 'Semua Kelas' },
+                $('#nilaiClassHint')
+            );
             openModalSafe('modalUnduhNilai');
         });
 
@@ -1148,13 +1186,13 @@ foreach ($sessions as $s) {
             e.preventDefault();
             const id = $('#nilaiTestId').val();
             const kelas = $('#classSelect').val();
-            window.location.href = `<?= site_url('admin/cbt/aktivitas/unduhNilai/') ?>${id}?class=${kelas}`;
+            window.location.href = `<?= site_url('admin/cbt/aktivitas/unduhNilai/') ?>${encodeURIComponent(id)}?class=${encodeURIComponent(kelas)}`;
         });
 
         window.exportUntukEspata = function() {
             const id = $('#nilaiTestId').val();
             if (!id) { alert('Test ID tidak ditemukan.'); return; }
-            window.location.href = `<?= site_url('admin/cbt/aktivitas/exportNilai/') ?>${id}`;
+            window.location.href = `<?= site_url('admin/cbt/aktivitas/exportNilai/') ?>${encodeURIComponent(id)}`;
         };
 
         // 6. Modal Unduh Analisis
@@ -1163,12 +1201,16 @@ foreach ($sessions as $s) {
             const btn = $(this).closest('.btn-analisis-download');
             const id = btn.attr('data-id') || btn.data('id');
             const name = btn.attr('data-name') || btn.data('name') || '';
-            const rawClasses = btn.attr('data-classes') || btn.data('classes') || '[]';
-            $('#modalUnduhAnalisis .modal-title').html('<i class="fas fa-download me-2"></i> Download Analisis: ' + name);
+            const rawClasses = btn.attr('data-classes') || '[]';
+            $('#modalUnduhAnalisis .modal-title').html('<i class="fas fa-download me-2"></i> Download Analisis: ' + $('<span>').text(name).html());
             $('#modalUnduhAnalisis').data('test-id', id);
             $('#analisisClassSection').addClass('d-none');
-            filterClassOptions($('#analisisClassSelect'), rawClasses, null);
-            $('#analisisClassSelect').val('');
+            populateClassOptions(
+                $('#analisisClassSelect'),
+                rawClasses,
+                { value: '', label: '-- Pilih Kelas --' },
+                null
+            );
             openModalSafe('modalUnduhAnalisis');
         });
 
